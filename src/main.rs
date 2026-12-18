@@ -424,7 +424,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
         if let Some(text) = seed_text {
             let msg = format!(
                 "--seed takes a number (decimal or 0x hex), got '{}'",
-                printable(text)
+                echoed(text)
             );
             // A second `--seed` is refused like a second `--break`: one of
             // the two would be ignored, and the run wouldn't be the one the
@@ -436,7 +436,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
         } else if count.is_none() && !arg.starts_with('-') {
             let msg = format!(
                 "verify takes a count from 1 to {MAX_N}, got '{}'",
-                printable(arg)
+                echoed(arg)
             );
             let digits = arg.bytes().all(|b| b.is_ascii_digit());
             let n = arg
@@ -445,7 +445,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
                 .filter(|n| digits && (1..=MAX_N).contains(n));
             count = Some(n.ok_or_else(|| usage(msg, "tapeout verify 500"))?);
         } else {
-            let msg = format!("verify takes [N] [--seed S], got '{}'", printable(arg));
+            let msg = format!("verify takes [N] [--seed S], got '{}'", echoed(arg));
             return Err(usage(msg, HINT));
         }
     }
@@ -485,7 +485,7 @@ fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
     KINDS.iter().copied().find(|&k| k == value).ok_or_else(|| {
         let msg = format!(
             "unknown --break kind '{}': use {}",
-            printable(value),
+            echoed(value),
             kinds_list()
         );
         usage(msg, HINT)
@@ -522,10 +522,7 @@ fn unknown_option(arg: &str) -> Error {
     } else {
         "for NOT write ~a, e.g. tapeout '~a & b'"
     };
-    usage(
-        format!("unknown option '{}'\n{USAGE}", printable(arg)),
-        hint,
-    )
+    usage(format!("unknown option '{}'\n{USAGE}", echoed(arg)), hint)
 }
 
 /// Prints an error to `w` in the standard layout, and returns its
@@ -722,6 +719,22 @@ fn printable(s: &str) -> String {
         .collect()
 }
 // ANCHOR_END: printable
+
+/// A flag value or stray word, echoed back in an error: [`printable`], cut
+/// to its first [`ECHO_MAX`] characters with `...` after, so a 100 KB
+/// argument gets a one-line error instead of 100 KB of terminal. A formula
+/// can't get this long (the 256-byte limit refuses it unread); these values
+/// had no limit. No caret points into them, so cutting one moves nothing.
+fn echoed(s: &str) -> String {
+    match s.char_indices().nth(ECHO_MAX) {
+        Some((cut, _)) => format!("{}...", printable(&s[..cut])),
+        None => printable(s),
+    }
+}
+
+/// How many characters of a value [`echoed`] keeps: room for any real flag,
+/// kind or number, and short enough that the error stays on one line.
+const ECHO_MAX: usize = 40;
 
 /// The block my panic hook prints, built as a pure function so
 /// a test can check it without a real panic.
@@ -1238,6 +1251,22 @@ mod tests {
         );
         assert_eq!(printable("é\u{a0}😀‘’ \u{a1}"), "é?😀‘’ \u{a1}");
         assert_eq!(printable("a\u{202e}b\u{200b}c"), "a?b?c");
+    }
+
+    /// A value up to [`ECHO_MAX`] characters is echoed whole; past that,
+    /// cut at a character boundary (an `é` costs one, not two) with `...`.
+    #[test]
+    fn echoed_cuts_long_values() {
+        let forty = "é".repeat(ECHO_MAX);
+        assert_eq!(echoed(&forty), forty);
+        assert_eq!(echoed(&format!("{forty}x")), format!("{forty}..."));
+        assert_eq!(echoed("a\tb"), "a?b");
+        let huge = "x".repeat(100_000);
+        let err = parse_args(&[OsString::from("a&b"), "--break".into(), huge.into()]);
+        let Err(Error::Usage { msg, .. }) = err else {
+            panic!("{err:?}")
+        };
+        assert!(msg.len() < 120, "{msg}");
     }
 
     /// `verify` reads its count and seed in any order, in both seed

@@ -160,6 +160,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
 | right-to-left override, zero-width space, combining accent, Hangul filler | named by code point; shown as `?` in the echo, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
+| a 100 KB `--break`, `--seed` or count value | echoed as its first 40 characters and `...`, one line | `echoed_cuts_long_values` |
 | uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
 | `&&`, `\|\|`, `==`, `!=` | a hint naming the operator to use | `notation_hints` |
 | non-UTF-8 argument | argument 1 is not valid UTF-8 | `non_utf8_arg_exit_1` |
