@@ -37,6 +37,9 @@ pub mod corrupt;
 // wiring rules.
 pub mod drc;
 pub mod extract;
+// The factory test: every stuck wire that can change an output, and the
+// fewest input rows that catch them all.
+pub mod atpg;
 
 use error::Error;
 use parse::Design;
