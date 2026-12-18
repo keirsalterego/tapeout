@@ -82,7 +82,7 @@ The 2 is the input column and the output column; each cell column is 5 wide; eac
 
 For the running example: width = 2 + 5·2 + (6 + 4 + 1) = 23, and height = 5 + max(4·1, 2·3) = 11. The die is 23 × 11. The test `hero_placement_by_hand` pins every number on the way there: `top` is 5, the gaps start at columns 1, 12 and 21, the cells' corners are at (7, 5) and (16, 5), the die inputs are at (0, 5), (0, 7) and (0, 9), and the output pin is at (22, 6).
 
-The test `die_sizes_match_model` checks five designs against sizes I worked out with a separate model before kickoff: the running example at 23 × 11, the two-way switch at 33 × 15, majority at 43 × 21, and two versions of a full adder at 36 × 20 and 46 × 26. Agreeing with a model written separately, on five designs, pins both the demand count and the height rule.
+The test `die_sizes_match_model` checks five designs against the sizes my plan predicted from the placement and routing rules: the running example at 23 × 11, the two-way switch at 33 × 15, majority at 43 × 21, and two versions of a full adder at 36 × 20 and 46 × 26. Agreeing with a prediction made separately from the code, on five designs, pins both the demand count and the height rule.
 
 ## Rows, and why four sweeps became one
 

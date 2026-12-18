@@ -848,7 +848,7 @@ mod tests {
     /// Detection counts a difference on any output, not just the first. In
     /// the half adder, `co/0` shows only on the carry pin (at a=1 b=1 the sum
     /// is 0 either way), so a check of output 0 alone would call it
-    /// redundant. The sizes are the ones I worked out before kickoff: half adder 18 faults and
+    /// redundant. The sizes are the ones my plan predicted: half adder 18 faults and
     /// 3 tests of 4 rows; the 6-gate adder 34 faults, all catchable, and 6
     /// tests, every row but 000 and 111; the 8-gate adder 40 faults and 6
     /// tests.

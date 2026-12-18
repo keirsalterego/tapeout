@@ -115,10 +115,9 @@
 //!    which the pins reserve on M1 only, so the track crosses them (at (6, 5)
 //!    in the hero).
 //!
-//! Before kickoff I checked this construction on paper and against 105,000
-//! designs with no failure, and the property test in this module checks the
-//! Rust on 500 random netlists, with a shadow owner map that fails if any
-//! tile layer ever holds two nets.
+//! The property test in this module checks the construction on 500 random
+//! netlists, with a shadow owner map that fails if any tile layer ever holds
+//! two nets.
 //!
 //! # What I rejected
 //!

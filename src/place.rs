@@ -51,8 +51,7 @@
 //! keep the drawing readable, and every die size the spec quotes assumes them.
 //!
 //! Which cell goes on top of a column changes neither whether routing works
-//! nor how big the die is: the router's argument never looks at rows, and the
-//! pre-kickoff model of the router confirmed it on three different row orders.
+//! nor how big the die is: the router's argument never looks at rows.
 //! It does change how far the vertical wires run and how tidy the drawing is.
 //! So I order the middle columns with the classic heuristic for drawing
 //! layered graphs (Sugiyama, Tagawa and Toda, 1981;
@@ -795,8 +794,8 @@ mod tests {
         assert_eq!(outs, [(p.width - 1, s.y + 1), (p.width - 1, co.y + 1)]);
     }
 
-    /// The die sizes I worked out by hand before kickoff, from the placement
-    /// and routing rules. Agreeing with an independent
+    /// The die sizes my plan predicted from the placement and routing rules,
+    /// separately from this code. Agreeing with an independent
     /// model on five designs pins the demand count and the height rule.
     #[test]
     fn die_sizes_match_model() {
