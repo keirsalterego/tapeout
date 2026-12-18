@@ -105,3 +105,20 @@ jobs:
           cargo test --release -- --include-ignored
         env:
           TAPEOUT_CASES: "10000"
+
+  coverage:
+    name: coverage (lines and regions)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install "$RUST_PIN" --profile minimal -c llvm-tools-preview && rustup default "$RUST_PIN"
+      - uses: taiki-e/install-action@v2.91.4
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      # The floors sit a little under what I measure, so coverage can only
+      # move up between pushes. I raise them as it rises.
+      - name: Coverage, with a floor
+        run: |
+          cargo llvm-cov --summary-only --fail-under-lines 97 --fail-under-regions 97 | tee coverage.txt
+          { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
