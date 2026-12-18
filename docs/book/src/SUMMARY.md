@@ -13,7 +13,7 @@
 - [Day zero: skeleton, lints, CI and releases](day-zero.md)
 - [Parsing a formula](parsing.md)
 - [Synthesis: from formula to gates]()
-- [Placement: a spot for every gate]()
+- [Placement: a spot for every gate](placement.md)
 - [Routing: drawing the wires]()
 - [Extraction and DRC: reading the metal back]()
 - [LVS: does the layout compute the formula?]()
