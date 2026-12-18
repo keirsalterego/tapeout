@@ -540,9 +540,10 @@ fn break_verdict_lines() {
 fn break_marks_the_spot() {
     for (kind, x, y) in [("short", 0, 6), ("open", 3, 0), ("swap", 7, 5)] {
         let r = tapeout(["--no-color", HERO, "--break", kind]);
-        let row: Vec<char> = r.stdout.lines().nth(y).unwrap().chars().collect();
-        // The hero's inputs are one letter, so the label column is 2 wide.
-        assert_eq!(row[2 + x], 'X', "{kind}: {}", r.stdout);
+        // The outline adds a row on top; the hero's one-letter labels plus a
+        // space and the outline's `║` put tile 0 at column 3.
+        let row: Vec<char> = r.stdout.lines().nth(y + 1).unwrap().chars().collect();
+        assert_eq!(row[3 + x], 'X', "{kind}: {}", r.stdout);
         assert_eq!(r.stdout.matches('X').count(), 1, "{kind}");
     }
 }
@@ -709,7 +710,8 @@ fn verdict_only_on_exit_0() {
 /// box-drawing block.
 #[test]
 fn render_uses_allowed_glyphs() {
-    const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█";
+    // Spec §4.10's set, plus the double lines of the die's outline.
+    const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗╚╝═║";
     for f in tapeout::generate::EXAMPLES {
         let r = tapeout(["--no-color", f]);
         assert_eq!(r.code, 0, "{f}: {}", r.stderr);

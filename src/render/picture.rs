@@ -15,8 +15,9 @@ use crate::place::{Pin, fixtures};
 use crate::rng::Rng;
 use crate::route::Layer;
 
-/// Every glyph spec §4.10 allows in the drawing, besides ASCII.
-const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█";
+/// Every glyph the drawing may use besides ASCII: spec §4.10's set, plus
+/// the double lines of the die's outline.
+const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗╚╝═║";
 
 /// The key line, exactly as spec §4.10 prints it (75 columns).
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
@@ -81,11 +82,33 @@ fn render_matches_grid() {
     for (i, n) in netlists().iter().enumerate() {
         let l = layout(n);
         let text = die(n, &l, None, false);
-        let lines: Vec<Vec<char>> = text.lines().map(|s| s.chars().collect()).collect();
+        let all: Vec<Vec<char>> = text.lines().map(|s| s.chars().collect()).collect();
         let (w, h) = (l.grid.width(), l.grid.height());
-        assert_eq!(lines.len(), h, "netlist {i}");
+        assert_eq!(all.len(), h + 2, "netlist {i}");
+        // The outline: a top and a bottom row of double lines, and one `║`
+        // on each side of every row, outside the tiles.
         let left_w = 1 + n.inputs.iter().map(|(s, _)| s.len()).max().unwrap();
-        for (y, line) in lines.iter().enumerate() {
+        let rule: String = std::iter::repeat_n('═', w).collect();
+        let pad = " ".repeat(left_w);
+        assert_eq!(all[0].iter().collect::<String>(), format!("{pad}╔{rule}╗"));
+        assert_eq!(
+            all[h + 1].iter().collect::<String>(),
+            format!("{pad}╚{rule}╝")
+        );
+        for (y, framed) in all[1..=h].iter().enumerate() {
+            assert_eq!(framed.get(left_w), Some(&'║'), "netlist {i} row {y}");
+            assert_eq!(
+                framed.get(left_w + w + 1),
+                Some(&'║'),
+                "netlist {i} row {y}"
+            );
+            let line: Vec<char> = framed[..left_w]
+                .iter()
+                .chain(&framed[left_w + 1..left_w + 1 + w])
+                .chain(framed.get(left_w + w + 2..).unwrap_or(&[]))
+                .copied()
+                .collect();
+            let line = &line;
             let at = |x: usize| line.get(x).copied().unwrap_or(' ');
             for x in 0..w {
                 let (c, t) = (at(left_w + x), l.grid.at(x, y).unwrap());
@@ -135,7 +158,8 @@ fn key_line_under_die() {
     let r = crate::run(EXAMPLES[0]).unwrap();
     let text = render(&r, false);
     let lines: Vec<&str> = text.lines().collect();
-    let h = r.layout.grid.height();
+    // The die's rows plus the top and bottom of its outline.
+    let h = r.layout.grid.height() + 2;
     assert_eq!(key(false), KEY);
     assert_eq!(KEY.chars().count(), 75);
     assert_eq!(lines[h], KEY);
@@ -178,11 +202,12 @@ fn color_spans_reset() {
 }
 
 /// Spec row `hero_fits_one_screen`: the hero's whole exit-0 output fits
-/// 80 × 24: the 11-row die, the key, the tests line and the three verdicts.
+/// 80 × 24: the 11-row die inside its outline, the key, the tests line and
+/// the three verdicts.
 #[test]
 fn hero_fits_one_screen() {
     let text = rendered(EXAMPLES[0], false);
-    assert_eq!(text.lines().count(), 11 + 5, "{text}");
+    assert_eq!(text.lines().count(), 11 + 2 + 5, "{text}");
     assert_fits(&text, 24, 80);
 }
 
@@ -203,12 +228,20 @@ fn showcase_fits_80x40() {
 fn faults_show_on_the_die() {
     let n = fixtures::hero();
     let mut l = layout(&n);
-    let left_w = 2;
+    // The hero's labels are one letter plus a space; the outline adds one
+    // more column on the left and one row on top.
+    let left_w = 3;
     let c = &l.placement.cells[0];
     let (bx, by) = (c.x + 1, c.y + 1);
     let plain = die(&n, &l, None, false);
     let marked = die(&n, &l, Some((bx, by)), false);
-    let row = |text: &str| text.lines().nth(by).unwrap().chars().collect::<Vec<_>>();
+    let row = |text: &str| {
+        text.lines()
+            .nth(by + 1)
+            .unwrap()
+            .chars()
+            .collect::<Vec<_>>()
+    };
     let (before, after) = (row(&plain), row(&marked));
     assert_eq!(after[left_w + bx], 'X');
     let changed = (0..after.len()).filter(|&i| after[i] != before[i]).count();
@@ -235,17 +268,19 @@ fn faults_show_on_the_die() {
 #[test]
 fn hero_picture() {
     let hero = concat!(
-        "    ●──●\n",
-        "    │●─┼●\n",
-        "    ││●┼┼────────●\n",
-        "    │││││      ●●│\n",
-        "    │││││      │││\n",
-        "a ──●││●┼─▒▒▒▒ │●┼─▒▒▒▒\n",
-        "     ││ │▒ND2──● │▒ND2─── out\n",
-        "b ───●│ ●─▒▒▒▒   ●─▒▒▒▒\n",
-        "      │\n",
-        "c ────●\n",
-        "\n",
+        "  ╔═══════════════════════╗\n",
+        "  ║  ●──●                 ║\n",
+        "  ║  │●─┼●                ║\n",
+        "  ║  ││●┼┼────────●       ║\n",
+        "  ║  │││││      ●●│       ║\n",
+        "  ║  │││││      │││       ║\n",
+        "a ║──●││●┼─▒▒▒▒ │●┼─▒▒▒▒  ║\n",
+        "  ║   ││ │▒ND2──● │▒ND2───║ out\n",
+        "b ║───●│ ●─▒▒▒▒   ●─▒▒▒▒  ║\n",
+        "  ║    │                  ║\n",
+        "c ║────●                  ║\n",
+        "  ║                       ║\n",
+        "  ╚═══════════════════════╝\n",
     );
     let n = fixtures::hero();
     assert_eq!(die(&n, &layout(&n), None, false), hero);

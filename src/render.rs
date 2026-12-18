@@ -42,24 +42,27 @@
 //! A cell is drawn as a shaded block with its standard-cell name across the
 //! middle row (`ND2` is a 2-input NAND, `NR2` a NOR, `XR2` an XOR, `INV` an
 //! inverter). Its pin tiles keep their metal glyph, so every wire is seen
-//! entering its cell. The input names stand to the left of the die and the
-//! output names to its right. Here is the hero, `(a&b)|~c`: two NAND cells,
-//! and every net except the output climbing to a row of its own above the
-//! cells, crossing the others there, and dropping to the pins it feeds (the
-//! test `hero_picture` pins this exact drawing):
+//! entering its cell. A double-line outline marks the die's edge, the input
+//! names stand to its left and the output names to its right. Here is the
+//! hero, `(a&b)|~c`: two NAND cells, and every net except the output
+//! climbing to a row of its own above the cells, crossing the others there,
+//! and dropping to the pins it feeds (the test `hero_picture` pins this
+//! exact drawing):
 //!
 //! ```text
-//!     ●──●
-//!     │●─┼●
-//!     ││●┼┼────────●
-//!     │││││      ●●│
-//!     │││││      │││
-//! a ──●││●┼─▒▒▒▒ │●┼─▒▒▒▒
-//!      ││ │▒ND2──● │▒ND2─── out
-//! b ───●│ ●─▒▒▒▒   ●─▒▒▒▒
-//!       │
-//! c ────●
-//!
+//!   ╔═══════════════════════╗
+//!   ║  ●──●                 ║
+//!   ║  │●─┼●                ║
+//!   ║  ││●┼┼────────●       ║
+//!   ║  │││││      ●●│       ║
+//!   ║  │││││      │││       ║
+//! a ║──●││●┼─▒▒▒▒ │●┼─▒▒▒▒  ║
+//!   ║   ││ │▒ND2──● │▒ND2───║ out
+//! b ║───●│ ●─▒▒▒▒   ●─▒▒▒▒  ║
+//!   ║    │                  ║
+//! c ║────●                  ║
+//!   ║                       ║
+//!   ╚═══════════════════════╝
 //! ```
 //!
 //! # The picture is the checked geometry
@@ -289,9 +292,16 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 // ANCHOR_END: art
 
 // ANCHOR: die
-/// Draws the die: one line per grid row, one glyph per tile, with the input
-/// names on the left and the output names on the right. Every line ends in
-/// `\n`.
+/// Draws the die: one line per grid row, one glyph per tile, inside a
+/// double-line outline, with the input names on the left and the output
+/// names on the right. Every line ends in `\n`.
+///
+/// The outline is the die's edge. Without it the drawing read to a
+/// reviewer as a wiring diagram rather than a chip; with it the input and
+/// output pins sit on the edge the way pads do on a real die. It's drawn in
+/// double lines (`╔═╗║╚╝`) because single lines already mean metal here, and
+/// it's dimmed in colour mode so it frames the wires without competing with
+/// them. It is not part of the grid: no tile lies under it.
 ///
 /// `mark` puts `--break`'s `X` on one tile. `color` wraps each run of
 /// same-coloured tiles in an ANSI span that is closed on the same line.
@@ -304,9 +314,8 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 /// the display name of the net its pin is labelled with in the placement,
 /// so it names what the router was asked to connect there.
 ///
-/// Trailing spaces are trimmed, so an empty row (the die always has one at
-/// the bottom) prints as an empty line, and pasting the output into a
-/// README or a snapshot file leaves no invisible characters behind.
+/// Every row ends at the outline or at an output name, so no line carries
+/// trailing spaces into a README or a snapshot file.
 ///
 /// Each tile looks through the cells once, so the time is O(w · h · cells):
 /// a die is at most 78 tiles wide and a few dozen tall, with at most 8
@@ -323,9 +332,14 @@ pub fn die(n: &Netlist, l: &Layout, mark: Option<(usize, usize)>, color: bool) -
         }
     }
     let left_w = left.iter().map(|s| s.chars().count()).max().unwrap_or(0);
-    let mut out = String::new();
+    let pad = " ".repeat(left_w + 1);
+    let edge = |out: &mut String, text: &str| span(out, text.chars(), CELL, color);
+    let mut out = pad.clone();
+    edge(&mut out, &format!("╔{}╗", "═".repeat(w)));
+    out.push('\n');
     for (y, (name_in, name_out)) in left.iter().zip(&right).enumerate() {
         let mut line = format!("{name_in:>left_w$} ");
+        edge(&mut line, "║");
         let tiles: Vec<_> = (0..w).map(|x| tile(l, x, y, mark)).collect();
         // One span per run of equal colour, not per tile: a 40-tile wire is
         // one escape pair instead of forty.
@@ -333,13 +347,17 @@ pub fn die(n: &Netlist, l: &Layout, mark: Option<(usize, usize)>, color: bool) -
             let style = run.first().map_or("", |t| t.1);
             span(&mut line, run.iter().map(|t| t.0), style, color);
         }
+        edge(&mut line, "║");
         if !name_out.is_empty() {
             line.push(' ');
             line.push_str(name_out);
         }
-        out.push_str(line.trim_end_matches(' '));
+        out.push_str(&line);
         out.push('\n');
     }
+    out.push_str(&pad);
+    edge(&mut out, &format!("╚{}╝", "═".repeat(w)));
+    out.push('\n');
     out
 }
 // ANCHOR_END: die
