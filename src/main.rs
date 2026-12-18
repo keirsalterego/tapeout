@@ -402,7 +402,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
 fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     const HINT: &str = "tapeout verify 500 --seed 0x5EED";
     let mut count = None;
-    let mut seed = SEED;
+    let mut seed = None;
     let mut rest = args.iter().copied();
     while let Some(arg) = rest.next() {
         let seed_text = match arg {
@@ -415,13 +415,23 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
                 "--seed takes a number (decimal or 0x hex), got '{}'",
                 printable(text)
             );
-            seed = parse_seed(text).ok_or_else(|| usage(msg, HINT))?;
+            // A second `--seed` is refused like a second `--break`: one of
+            // the two would be ignored, and the run wouldn't be the one the
+            // command line seems to ask for.
+            if seed.is_some() {
+                return Err(usage("--seed given twice".to_owned(), HINT));
+            }
+            seed = Some(parse_seed(text).ok_or_else(|| usage(msg, HINT))?);
         } else if count.is_none() && !arg.starts_with('-') {
             let msg = format!(
                 "verify takes a count from 1 to {MAX_N}, got '{}'",
                 printable(arg)
             );
-            let n = arg.parse().ok().filter(|n| (1..=MAX_N).contains(n));
+            let digits = arg.bytes().all(|b| b.is_ascii_digit());
+            let n = arg
+                .parse()
+                .ok()
+                .filter(|n| digits && (1..=MAX_N).contains(n));
             count = Some(n.ok_or_else(|| usage(msg, "tapeout verify 500"))?);
         } else {
             let msg = format!("verify takes [N] [--seed S], got '{}'", printable(arg));
@@ -430,7 +440,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     }
     Ok(Cmd::Verify {
         count: count.unwrap_or(DEFAULT_N),
-        seed,
+        seed: seed.unwrap_or(SEED),
     })
 }
 
@@ -958,6 +968,19 @@ mod tests {
                 "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
             ),
             (os(&["verify", "abc"]), "tapeout verify 500"),
+            (os(&["verify", "+5"]), "tapeout verify 500"),
+            (
+                os(&["verify", "--seed", "+7"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
+            (
+                os(&["verify", "--seed", "0x+FF"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
+            (
+                os(&["verify", "--seed", "1", "--seed", "2"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
             (os(&["verify", "0"]), "tapeout verify 500"),
             (os(&["verify", "100001"]), "tapeout verify 500"),
             (

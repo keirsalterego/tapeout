@@ -37,7 +37,7 @@ cargo test                            # every default test, in about a second (R
 
 - **macOS or Linux:** the `curl` line above, then `./tapeout 's = a^b^c; co = a&b | c&(a^b)'`. That's a full adder: it adds the bits a+b+c, with `s` the sum and `co` the carry. `a^b` is built twice, because each output is synthesised separately (see Known limits). Check it yourself: the layout, re-read from its metal, adds. Row 111 gives co=1 s=1, binary 11, which is 3. (test: `truth_tables_match_extracted`)
 - **Windows (PowerShell or cmd):** `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`. Run it from a terminal; double-clicking a console app only flashes a window.
-- **Tests:** `./tapeout verify` (about 2 s) or `cargo test`. `cargo test` runs 306 tests in about 1.2 s once built; cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
+- **Tests:** `./tapeout verify` (about 2 s) or `cargo test`. `cargo test` runs the whole suite in about 1.2 s once built (the count is under Evidence); cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
 
 Limits: 4 inputs, 8 gates, 256 bytes. See [Why the limits](#why-the-limits).
 
@@ -174,7 +174,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | `tapeout verify` vs `tapeout -- verify` | the command vs. the formula `verify` | `verify_word_after_double_dash_is_expression` |
 | `y = a = b`, a repeated output name | refused, with the column of the second `=` or name | `grammar_edge_cases`, `duplicate_output_rejected` |
 | an input or output named `n3` | refused: `n0`, `n1`, ... name the chip's internal wires, and one label must mean one wire | `notation_hints` |
-| `--break` twice | refused: plant one fault per run | `break_unknown_kind_usage` |
+| `--break` or `--seed` twice; `verify +5` | refused: plant one fault per run; one seed per run; counts and seeds are plain digits | `break_unknown_kind_usage`, `every_user_error_has_hint` |
 | a tautology, `a \| ~a` | built, with a note that the output is always 1 (tautologies aren't detected; see Known limits) | `rejects_constant` |
 | **The environment** | | |
 | a closed pipe, `\| head -1` | exit 0, quietly | `broken_pipe_no_panic` |

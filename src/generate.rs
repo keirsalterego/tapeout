@@ -277,9 +277,15 @@ pub fn case_seed(base: u64, index: u64) -> u64 {
 #[must_use]
 pub fn parse_seed(text: &str) -> Option<u64> {
     let hex = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"));
+    // Rust's integer parsers take a leading `+` (`+5`, `0x+FF`). A seed is
+    // copied out of a report, which never prints one, so only digits count;
+    // anything else is refused rather than quietly read as something.
     match hex {
-        Some(digits) => u64::from_str_radix(digits, 16).ok(),
-        None => text.parse().ok(),
+        Some(digits) if digits.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            u64::from_str_radix(digits, 16).ok()
+        }
+        None if text.bytes().all(|b| b.is_ascii_digit()) => text.parse().ok(),
+        _ => None,
     }
 }
 

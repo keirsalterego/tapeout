@@ -387,6 +387,16 @@ impl Error {
                 simplified: false,
                 ..
             } => "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'",
+            // `tapeout --no-color verify` and `tapeout -- verify` reach the
+            // parser as the formula `verify`. Nothing was lost to the shell
+            // there; the word was just in the wrong place.
+            Error::JustWire {
+                input,
+                simplified: false,
+                ..
+            } if input == "verify" => {
+                "verify runs the self-checks only as the first word: tapeout verify"
+            }
             Error::JustWire {
                 simplified: false, ..
             } => {

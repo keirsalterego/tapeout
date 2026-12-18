@@ -792,18 +792,21 @@ fn bare_wire_hints_quoting() {
     );
 }
 
-/// After `--`, `verify` is a formula with one input named `verify`, never
-/// the subcommand.
+/// After `--` or a flag, `verify` is a formula with one input named
+/// `verify`, never the subcommand, and the hint says where the word goes
+/// instead of blaming the shell.
 #[test]
 fn verify_word_after_double_dash_is_expression() {
-    let r = tapeout(["--", "verify"]);
-    assert_eq!(r.code, 1);
-    assert!(
-        r.stderr
-            .starts_with("error: output is just input verify: nothing to fabricate\n"),
-        "{}",
-        r.stderr
-    );
+    for args in [&["--", "verify"][..], &["--no-color", "verify"]] {
+        let r = tapeout(args);
+        assert_eq!(r.code, 1);
+        assert_eq!(
+            r.stderr,
+            "error: output is just input verify: nothing to fabricate\n\
+             hint: verify runs the self-checks only as the first word: tapeout verify\n",
+            "{args:?}"
+        );
+    }
 }
 
 /// `tapeout y = a ^ b` with no quotes arrives as five arguments; they're
