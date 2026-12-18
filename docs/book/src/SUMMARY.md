@@ -5,7 +5,7 @@
 # Part I: Before the clock
 
 - [Why I'm building this](why.md)
-- [The rules I set myself]()
+- [The rules I set myself](rules.md)
 - [A crash course in chip design]()
 
 # Part II: The pipeline
