@@ -33,4 +33,4 @@
 
 - [The README and the demo](readme-demo.md)
 - [How I used AI tools](ai-tools.md)
-- [What I'd do next]()
+- [What I'd do next](next.md)
