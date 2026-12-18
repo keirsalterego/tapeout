@@ -53,7 +53,8 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 use tapeout::error::Error;
 use tapeout::generate::parse_seed;
-use tapeout::render::render;
+use tapeout::plant::{KINDS, kinds_list, plant};
+use tapeout::render::{render, render_break};
 use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
 
 /// The help text (spec §5.2), printed to stdout by `-h` or `--help`.
@@ -75,7 +76,7 @@ const HELP: &str = concat!(
     ": a boolean formula in, a verified two-layer chip layout out
 
 usage:
-  tapeout '<formula>' [--no-color]
+  tapeout '<formula>' [--no-color] [--break KIND]
   tapeout verify [N] [--seed S]  check N random chips (default 1000, about 2 s)
 
 formula:
@@ -87,6 +88,7 @@ formula:
   quote it: '...' in bash, zsh and PowerShell; \"...\" in cmd
 
 options:
+  --break KIND   plant a fault, watch a check catch it: short open swap stuck
   --no-color     plain output (also NO_COLOR=1, TERM=dumb, or when piped)
   -h, --help     this help          -V, --version   version and build
 
@@ -97,6 +99,8 @@ examples:
   tapeout '(a&b)|~c'
   tapeout 's=a^b^c; co=a&b|c&(a^b)'  full adder
   tapeout 'y = s&a | ~s&b'           2-to-1 multiplexer
+  tapeout '(a&b)|~c' --break stuck   a stuck wire, caught by the factory test
+  tapeout '(a&b)|~c' --break short   a design bug, caught by DRC
   tapeout verify                     run the self-checks without Rust
 "
 );
@@ -156,6 +160,9 @@ enum Cmd {
         formula: String,
         /// `--no-color` was given at least once.
         no_color: bool,
+        /// `--break KIND`: the kind of fault to plant, one of
+        /// [`tapeout::plant::KINDS`], or `None` for a normal run.
+        brk: Option<&'static str>,
     },
 }
 
@@ -219,7 +226,7 @@ fn main() -> ExitCode {
 /// panic anywhere in the pipeline can name it.
 fn cli() -> i32 {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let (formula, no_color) = match parse_args(&args) {
+    let run = match parse_args(&args) {
         Ok(Cmd::Help) => return emit(HELP),
         Ok(Cmd::Version) => return emit(&format!("{}\n", version_line())),
         Ok(Cmd::Verify { count, seed }) => {
@@ -238,22 +245,41 @@ fn cli() -> i32 {
                 code
             };
         }
-        Ok(Cmd::Run { formula, no_color }) => (formula, no_color),
+        Ok(Cmd::Run {
+            formula,
+            no_color,
+            brk,
+        }) => (formula, no_color, brk),
         Err(e) => return report(&e, None, &mut io::stderr()),
     };
+    let (formula, no_color, brk) = run;
     let formula = FORMULA.get_or_init(move || formula);
-    match tapeout::run(formula) {
-        Ok(r) => {
-            let color = color_enabled(
-                io::stdout().is_terminal(),
-                std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
-                no_color,
-                std::env::var("TERM").ok().as_deref(),
-                std::env::var_os("WT_SESSION").is_some(),
-                cfg!(windows),
-            );
-            emit(&render(&r, color))
-        }
+    let color = color_enabled(
+        io::stdout().is_terminal(),
+        std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
+        no_color,
+        std::env::var("TERM").ok().as_deref(),
+        std::env::var_os("WT_SESSION").is_some(),
+        cfg!(windows),
+    );
+    let Some(kind) = brk else {
+        return match tapeout::run(formula) {
+            Ok(r) => emit(&render(&r, color)),
+            Err(e) => report(&e, Some(formula), &mut io::stderr()),
+        };
+    };
+    match plant(formula, kind) {
+        // A fault no check caught is a bug in tapeout: the report on stdout
+        // says so in its last line, and stderr gets the bug block.
+        Ok(p) => match emit(&render_break(&p, color)) {
+            0 if !p.caught => {
+                let err = Error::BreakNotCaught {
+                    kind: kind.to_owned(),
+                };
+                report(&err, Some(formula), &mut io::stderr())
+            }
+            code => code,
+        },
         Err(e) => report(&e, Some(formula), &mut io::stderr()),
     }
 }
@@ -295,17 +321,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     if before_dashes().any(|a| a == "-V" || a == "--version") {
         return Ok(Cmd::Version);
     }
-    let mut text = Vec::with_capacity(args.len());
-    for (i, arg) in args.iter().enumerate() {
-        let Some(arg) = arg.to_str() else {
-            let msg = format!("argument {} is not valid UTF-8", i + 1);
-            return Err(usage(
-                msg,
-                "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
-            ));
-        };
-        text.push(arg);
-    }
+    let text = utf8_args(args)?;
     // `verify` is a command only as the very first word: `tapeout -- verify`
     // and `tapeout a verify` stay formulas, so no formula is ever shadowed.
     if let Some((&"verify", rest)) = text.split_first() {
@@ -313,14 +329,25 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     }
     let mut words = Vec::new();
     let mut no_color = false;
+    let mut brk = None;
     let mut flags_over = false;
-    for arg in text {
+    let mut rest = text.into_iter();
+    while let Some(arg) = rest.next() {
         if flags_over || !arg.starts_with('-') {
             words.push(arg);
         } else if arg == "--" {
             flags_over = true;
         } else if arg == "--no-color" {
             no_color = true;
+        } else if arg == "--break" || arg.starts_with("--break=") {
+            let value = arg.strip_prefix("--break=").or_else(|| rest.next());
+            if brk.is_some() {
+                return Err(usage(
+                    "--break given twice".to_owned(),
+                    "plant one fault per run, e.g. tapeout '(a&b)|~c' --break short",
+                ));
+            }
+            brk = Some(break_kind(value)?);
         } else if arg.starts_with("--no-color=") {
             return Err(usage(
                 "--no-color takes no value".to_owned(),
@@ -339,6 +366,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     Ok(Cmd::Run {
         formula: words.join(" "),
         no_color,
+        brk,
     })
 }
 // ANCHOR_END: parse_args
@@ -383,6 +411,43 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     Ok(Cmd::Verify {
         count: count.unwrap_or(DEFAULT_N),
         seed,
+    })
+}
+
+/// Every argument as text, or the error for the first one that isn't valid
+/// UTF-8. The error names the argument's position, not its content, since
+/// the content is exactly what can't be printed.
+fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
+    let mut text = Vec::with_capacity(args.len());
+    for (i, arg) in args.iter().enumerate() {
+        let Some(arg) = arg.to_str() else {
+            let msg = format!("argument {} is not valid UTF-8", i + 1);
+            return Err(usage(
+                msg,
+                "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
+            ));
+        };
+        text.push(arg);
+    }
+    Ok(text)
+}
+
+/// Checks the word after `--break` against [`KINDS`] (spec §5.3 items 32
+/// and 33). The kind comes back as the `&'static str` from the list, so the
+/// rest of the program never holds a kind that isn't one.
+fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
+    const HINT: &str = "tapeout '(a&b)|~c' --break short";
+    let Some(value) = value else {
+        let msg = format!("--break needs a kind: {}", kinds_list());
+        return Err(usage(msg, HINT));
+    };
+    KINDS.iter().copied().find(|&k| k == value).ok_or_else(|| {
+        let msg = format!(
+            "unknown --break kind '{}': use {}",
+            printable(value),
+            kinds_list()
+        );
+        usage(msg, HINT)
     })
 }
 
@@ -475,6 +540,11 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
         Error::VerifyFailed { count, seed } => format!(
             "error: {err}\n{NOT_YOURS}\n{}",
             bug_tail(Some(format!("tapeout verify {count} --seed {seed:#X}")))
+        ),
+        // A missed `--break` reproduces with the same flag.
+        Error::BreakNotCaught { kind } => format!(
+            "error: {err}\n{NOT_YOURS}\n{}",
+            bug_tail(formula_repro(formula).map(|r| format!("{r} --break {kind}")))
         ),
         _ if err.exit_code() == 2 => {
             format!(
@@ -752,6 +822,7 @@ mod tests {
             Ok(Cmd::Run {
                 formula: f.to_owned(),
                 no_color,
+                brk: None,
             })
         };
         assert_eq!(parse_args(&os(&["--frobnicate", "-h"])), Ok(Cmd::Help));
@@ -846,18 +917,11 @@ mod tests {
         assert!(text.ends_with(&format!("\nhint: {hint}\n")), "{text}");
     }
 
-    /// Every exit-1 error that can happen today prints its exact spec §5.3
-    /// hint as its last line, through the real code path: the library for
-    /// formula errors, `parse_args` for command-line ones (items 28 to 31).
-    /// The two exceptions the spec allows, the bare usage and a write
-    /// failure, are checked to have no hint at all. Items 32 to 40 and 46
-    /// (`--break` and `verify`) join when those commands exist.
-    #[test]
-    fn every_user_error_has_hint() {
-        for (f, hint) in formula_hints() {
-            assert_hint(&tapeout::run(&f).expect_err(&f), Some(&f), hint);
-        }
-        let args = [
+    /// The command-line errors of spec §5.3 with their hints: items 28 to
+    /// 31 (options and text), 38 to 40 (`verify`), and 32, 33 and 46
+    /// (`--break`).
+    fn arg_hints() -> Vec<(Vec<OsString>, &'static str)> {
+        vec![
             (os(&["--frobnicate"]), "tapeout --help lists every option"),
             (
                 os(&["-a"]),
@@ -887,9 +951,41 @@ mod tests {
                 os(&["verify", "5", "x"]),
                 "tapeout verify 500 --seed 0x5EED",
             ),
-        ];
-        for (a, hint) in args {
+            (os(&["a&b", "--break"]), "tapeout '(a&b)|~c' --break short"),
+            (
+                os(&["a&b", "--break=frob"]),
+                "tapeout '(a&b)|~c' --break short",
+            ),
+            (
+                os(&["a&b", "--break", "short", "--break", "open"]),
+                "plant one fault per run, e.g. tapeout '(a&b)|~c' --break short",
+            ),
+        ]
+    }
+
+    /// Every exit-1 error prints its exact spec §5.3 hint as its last line,
+    /// through the real code path: the library for formula errors,
+    /// `parse_args` for command-line ones, `plant` for a `--break` with no
+    /// site (items 34 and 35). The two exceptions the spec allows, the bare
+    /// usage and a write failure, are checked to have no hint at all.
+    #[test]
+    fn every_user_error_has_hint() {
+        for (f, hint) in formula_hints() {
+            assert_hint(&tapeout::run(&f).expect_err(&f), Some(&f), hint);
+        }
+        for (a, hint) in arg_hints() {
             assert_hint(&parse_args(&a).expect_err("a usage error"), None, hint);
+        }
+        // Items 34 to 37: a formula with nowhere to plant the fault.
+        for (f, kind, hint) in [
+            (
+                "~a",
+                "swap",
+                "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
+            ),
+            ("~a", "short", "use a formula with two inputs, e.g. 'a & b'"),
+        ] {
+            assert_hint(&tapeout::plant::plant(f, kind).expect_err(f), Some(f), hint);
         }
         for no_hint in [
             parse_args(&[]).unwrap_err(),

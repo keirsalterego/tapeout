@@ -215,3 +215,5 @@ pub fn layout(n: &Netlist) -> Layout {
 pub mod sweep;
 // `tapeout verify`: the self-checks, built into the binary.
 pub mod verify;
+// `--break`: plant a fault on purpose and watch a check catch it.
+pub mod plant;

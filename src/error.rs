@@ -257,6 +257,20 @@ pub enum Error {
         /// The seed the run drew its designs from.
         seed: u64,
     },
+    /// `--break KIND` found no place in this formula's chip to plant that
+    /// kind of fault: a one-input formula has no two inputs to short, a lone
+    /// inverter no two-input gate to swap (spec §5.3 items 34 to 37). The
+    /// user's to fix by picking another formula, so it exits 1.
+    BreakNotApplicable {
+        /// The `--break` kind, one of `plant::KINDS`.
+        kind: String,
+    },
+    /// A fault `--break` planted passed every check. That would mean a
+    /// checker missed a real defect, a bug in tapeout, so it exits 2.
+    BreakNotCaught {
+        /// The `--break` kind that slipped through.
+        kind: String,
+    },
 }
 
 impl Error {
@@ -281,8 +295,12 @@ impl Error {
             | Error::Io(_)
             | Error::TooLarge { .. }
             | Error::Constant { .. }
-            | Error::JustWire { .. } => 1,
-            Error::Drc(_) | Error::Lvs(_) | Error::VerifyFailed { .. } => 2,
+            | Error::JustWire { .. }
+            | Error::BreakNotApplicable { .. } => 1,
+            Error::Drc(_)
+            | Error::Lvs(_)
+            | Error::VerifyFailed { .. }
+            | Error::BreakNotCaught { .. } => 2,
         }
     }
 
@@ -300,9 +318,18 @@ impl Error {
             // disk, so a write failure gets no hint. Nor is there for a layout
             // I got wrong: the formula was fine, and a hint would suggest
             // otherwise. The CLI prints a repro line and a report link instead.
-            Error::Io(_) | Error::Drc(_) | Error::Lvs(_) | Error::VerifyFailed { .. } => {
-                return None;
-            }
+            Error::Io(_)
+            | Error::Drc(_)
+            | Error::Lvs(_)
+            | Error::VerifyFailed { .. }
+            | Error::BreakNotCaught { .. } => return None,
+            Error::BreakNotApplicable { kind } => match kind.as_str() {
+                "swap" => "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
+                "short" => "use a formula with two inputs, e.g. 'a & b'",
+                "open" => "tapeout '(a&b)|~c' --break open",
+                "stuck" => "tapeout '(a&b)|~c' --break stuck",
+                _ => "tapeout '(a&b)|~c' --break short",
+            },
             // The only hint that quotes a name: it tells someone who typed
             // `~~a` on purpose what their formula became.
             Error::JustWire {
@@ -403,21 +430,15 @@ impl fmt::Display for Error {
             // report uses. One violation gets the singular and no "first".
             // An empty list can't come out of `signoff`, but it still prints
             // a true sentence rather than panicking.
-            Error::Drc(found) => {
-                let count = found.len();
-                let s = if count == 1 { "" } else { "s" };
-                write!(f, "{REJECTED} DRC found {count} violation{s}")?;
-                if let Some(v) = found.first() {
-                    let lead = if count == 1 { ":" } else { "; first:" };
-                    let (rule, x, y) = (v.rule.label(), v.x, v.y);
-                    write!(f, "{lead} {rule} at x={x} y={y}: {}", v.detail)?;
-                }
-                Ok(())
-            }
+            Error::Drc(found) => f.write_str(&drc_summary(found)),
             Error::Lvs(line) => write!(f, "{REJECTED} LVS {line}"),
             Error::VerifyFailed { .. } => f.write_str(
                 "verify found a failing design; the lines above give its seed and formula",
             ),
+            Error::BreakNotApplicable { kind } => f.write_str(&no_site(kind)),
+            Error::BreakNotCaught { kind } => {
+                write!(f, "the planted {kind} was not caught by any check")
+            }
         }
     }
 }
@@ -425,6 +446,39 @@ impl fmt::Display for Error {
 /// `Error` is a normal Rust error, so it works with `?` and
 /// `Box<dyn std::error::Error>` in callers that want that. It wraps no other
 /// error, so there's no `source`.
+/// The first line of a DRC rejection: the count, then the first violation
+/// in DRC's order (top-left first), in the same `SHORT at x=2 y=0: ...` form
+/// the `--break` report uses. One violation gets the singular and no
+/// "first". An empty list can't come out of `signoff`, but it still prints a
+/// true sentence rather than panicking.
+fn drc_summary(found: &[Violation]) -> String {
+    let count = found.len();
+    let s = if count == 1 { "" } else { "s" };
+    let mut text = format!("{REJECTED} DRC found {count} violation{s}");
+    if let Some(v) = found.first() {
+        let lead = if count == 1 { ":" } else { "; first:" };
+        let (rule, x, y) = (v.rule.label(), v.x, v.y);
+        text.push_str(&format!("{lead} {rule} at x={x} y={y}: {}", v.detail));
+    }
+    text
+}
+
+/// The message for `--break KIND` on a formula with nowhere to plant that
+/// kind of fault (spec §5.3 items 34 to 37), and item 33's for a kind that
+/// doesn't exist.
+fn no_site(kind: &str) -> String {
+    match kind {
+        "swap" => "--break swap: no two-input cell with two different inputs to swap".to_owned(),
+        "short" => "--break short: needs two inputs to short together".to_owned(),
+        "open" => "--break open: no wire long enough to cut".to_owned(),
+        "stuck" => "--break stuck: no stuck wire here can change an output".to_owned(),
+        other => format!(
+            "unknown --break kind '{other}': use {}",
+            crate::plant::kinds_list()
+        ),
+    }
+}
+
 impl std::error::Error for Error {}
 
 /// Quotes one character for an error message, following the spec's rule.

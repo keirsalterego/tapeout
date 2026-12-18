@@ -133,6 +133,7 @@ use crate::atpg::coverage;
 use crate::drc::Violation;
 use crate::parse::{Design, eval};
 use crate::place::Cell;
+use crate::plant::Planted;
 use crate::route::{Layout, Tile};
 use crate::synth::{GateKind, Netlist};
 
@@ -173,6 +174,22 @@ pub fn render(report: &Report, color: bool) -> String {
     out
 }
 // ANCHOR_END: render
+
+// ANCHOR: render_break
+/// Draws the result of `--break` (spec §5.6): the damaged chip with an `X`
+/// on the tile where the fault was planted, then the `planted:` line, the
+/// three check lines and the `caught:` line (for `stuck`, the test rows come
+/// first). Every line ends in `\n`.
+#[must_use]
+pub fn render_break(p: &Planted, color: bool) -> String {
+    let mut out = die(&p.netlist, &p.layout, Some(p.mark), color);
+    for line in &p.lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+// ANCHOR_END: render_break
 
 /// The colour of the lower metal layer, M1: cyan.
 const M1: &str = "\x1b[36m";

@@ -1,0 +1,370 @@
+//! `--break`: plant a fault on purpose and watch a check catch it.
+//!
+//! # A demonstration you can run
+//!
+//! "DRC and LVS found nothing" sounds the same whether the checkers work or
+//! never look. The test suite shows they work by breaking thousands of
+//! layouts; `--break` puts one of those experiments in the user's hands.
+//! `tapeout '(a&b)|~c' --break short` builds the chip, damages it in a known
+//! way, draws the damage with an `X` on the tile where it was planted, and
+//! shows which check found it. Each kind of damage is one a real chip can
+//! suffer, and each is caught by a different check:
+//!
+//! - **short**: two input wires bridged by a strip of metal, a classic
+//!   manufacturing defect. DRC sees one piece of metal touching two nets.
+//! - **open**: one wire cut in two. DRC sees a net broken into pieces.
+//! - **swap**: the two inputs of one gate wired the wrong way round, *before*
+//!   routing, so the router draws perfectly legal metal to the wrong pins.
+//!   DRC can't object (every wire is well formed); only LVS, which compares
+//!   the drawing with the formula, can. It's the one fault that needs both
+//!   checks to exist.
+//! - **stuck**: no layout damage at all. One wire is held at 0 or 1, the
+//!   factory defect the test set is built to catch, and the minimal test set
+//!   runs against the faulty chip row by row until a row gives the wrong
+//!   answer.
+//!
+//! The sites are fixed, not random, so the same formula always shows the
+//! same fault in the same place: the injector picks the first eligible site
+//! in a fixed order (see [`crate::corrupt`] for short, open and swap). When a
+//! formula has no eligible site (one input can't be shorted to another), the
+//! user gets a clean error with a formula that does work.
+
+use crate::atpg::{Fault, FaultSite, atpg, simulate_with_fault};
+use crate::corrupt::{apply, open_edit, short_edits, swap_edit};
+use crate::error::Error;
+use crate::extract::{extract, pins};
+use crate::parse::parse;
+use crate::render::{
+    DRC_PASS, bits, caught, lvs_pass, not_caught, planted_open, planted_short, planted_stuck,
+    planted_swap, status_line, violation,
+};
+use crate::route::{Layer, Layout};
+use crate::synth::{NetId, Netlist, simulate, synth};
+use crate::{layout, layout_with, signoff};
+
+/// The kinds of fault `--break` can plant, in the order the help lists
+/// them. The help text and every `--break` error message are built from
+/// this list, so adding a kind can't leave one of them stale.
+pub const KINDS: [&str; 4] = ["short", "open", "swap", "stuck"];
+
+/// The kinds as a sentence, `short, open, swap or stuck`, for error
+/// messages.
+#[must_use]
+pub fn kinds_list() -> String {
+    match KINDS.split_last() {
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
+/// The result of `--break`: the chip to draw, where to put the `X`, and the
+/// lines that go under the drawing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planted {
+    /// The netlist, for the cell labels and pin names in the drawing.
+    pub netlist: Netlist,
+    /// The layout as damaged (for `stuck`, the clean layout).
+    pub layout: Layout,
+    /// The tile the `X` replaces: where the fault was planted.
+    pub mark: (usize, usize),
+    /// The lines under the drawing (spec §5.6): for `stuck` the test rows
+    /// first; then the `planted:` line, the three check lines and the
+    /// `caught:` line.
+    pub lines: Vec<String>,
+    /// Whether a check caught the fault. If not, it's a bug in tapeout.
+    pub caught: bool,
+}
+
+// ANCHOR: plant
+/// Builds the chip for `src`, plants a fault of `kind`, and runs the checks
+/// on the damaged chip.
+///
+/// # Errors
+///
+/// Any error the formula itself gets without `--break` (exit 1), and
+/// [`Error::BreakNotApplicable`] when the formula has no site for this
+/// kind of fault (exit 1). A fault that no check catches is *not* an error
+/// here: it comes back with `caught: false`, and the CLI reports it.
+pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
+    let design = parse(src)?;
+    let netlist = synth(&design)?;
+    let none = || Error::BreakNotApplicable {
+        kind: kind.to_owned(),
+    };
+    let (l, mark, planted) = match kind {
+        "short" => {
+            let mut l = layout(&netlist);
+            let (edits, mark) = short_edits(&l).ok_or_else(none)?;
+            let mut inputs = l.placement.io.iter().filter(|p| p.x == 0);
+            let (a, b) = (inputs.next().map(|p| p.net), inputs.next().map(|p| p.net));
+            let (a, b) = (a.ok_or_else(none)?, b.ok_or_else(none)?);
+            let text = planted_short(&netlist.net_name(a), &netlist.net_name(b), mark);
+            edits.iter().for_each(|e| apply(&mut l, e));
+            (l, mark, text)
+        }
+        "open" => {
+            let mut l = layout(&netlist);
+            let (edit, mark) = open_edit(&l).ok_or_else(none)?;
+            let net = net_at(&l, mark).ok_or_else(none)?;
+            apply(&mut l, &edit);
+            (l, mark, planted_open(&netlist.net_name(net), mark))
+        }
+        "swap" => {
+            let (cell, edit) = swap_edit(&netlist).ok_or_else(none)?;
+            let gate = netlist.gates.get(cell).ok_or_else(none)?;
+            let (a, b) = (
+                netlist.net_name(gate.inputs[0]),
+                netlist.net_name(gate.inputs[1]),
+            );
+            let l = layout_with(&netlist, edit);
+            // LVS reports the cell's pin A first: after the swap it is the
+            // first pin in cell order whose metal leads to the wrong net.
+            let pin = l.placement.cells.get(cell).and_then(|c| c.pins.first());
+            let mark = pin.map(|p| (p.x, p.y)).ok_or_else(none)?;
+            (l, mark, planted_swap(&a, &b, cell, gate.kind))
+        }
+        "stuck" => return plant_stuck(&design, netlist),
+        _ => return Err(none()),
+    };
+    Ok(checked(&design, netlist, l, mark, planted, kind))
+}
+// ANCHOR_END: plant
+
+/// Runs signoff on a damaged layout and writes the lines spec §5.6 shows:
+/// `planted:`, then DRC, LVS and ATPG in order, with every check after the
+/// failing one `not run`, then `caught:`.
+fn checked(
+    d: &crate::parse::Design,
+    n: Netlist,
+    l: Layout,
+    mark: (usize, usize),
+    planted: String,
+    kind: &str,
+) -> Planted {
+    let mut lines = vec![planted];
+    let caught_by = match signoff(d, &n, &l) {
+        Err(Error::Drc(found)) => {
+            let first = found.first().map_or_else(String::new, violation);
+            lines.push(status_line("DRC", "FAIL", &first));
+            lines.push(status_line("LVS", "not run", "the layout failed DRC"));
+            lines.push(status_line("ATPG", "not run", "the layout failed DRC"));
+            Some("DRC".to_owned())
+        }
+        Err(Error::Lvs(msg)) => {
+            let how = msg.split(':').next().unwrap_or("structural").to_owned();
+            lines.push(status_line("DRC", "pass", DRC_PASS));
+            lines.push(status_line("LVS", "FAIL", &msg));
+            lines.push(status_line("ATPG", "not run", "the layout failed LVS"));
+            Some(format!("LVS ({how})"))
+        }
+        // Passing every check is the one outcome `--break` must never see;
+        // the CLI turns it into a bug report.
+        Ok(_) | Err(_) => {
+            lines.push(status_line("DRC", "pass", DRC_PASS));
+            lines.push(status_line("LVS", "pass", &lvs_pass(&n)));
+            None
+        }
+    };
+    lines.push(
+        caught_by
+            .as_ref()
+            .map_or_else(|| not_caught(kind), |by| caught(kind, by)),
+    );
+    Planted {
+        netlist: n,
+        layout: l,
+        mark,
+        lines,
+        caught: caught_by.is_some(),
+    }
+}
+
+/// The net whose wire runs through tile `(x, y)` of a clean layout, found
+/// the way the checkers find nets: from the metal's component and the pins
+/// it touches. `None` if the tile holds no metal reaching any pin.
+fn net_at(l: &Layout, (x, y): (usize, usize)) -> Option<NetId> {
+    let e = extract(l);
+    let w = l.grid.width();
+    let comp = [Layer::M1, Layer::M2].into_iter().find_map(|layer| {
+        let node = (y * w + x) * 2 + usize::from(layer == Layer::M2);
+        e.component.get(node).copied().flatten()
+    })?;
+    let at = e.pin_component.iter().position(|&c| c == Some(comp))?;
+    pins(&l.placement).nth(at).map(|p| p.net)
+}
+
+// ANCHOR: plant_stuck
+/// `--break stuck`: hold one wire at a fixed value and run the factory test
+/// against the faulty chip.
+///
+/// The fault is the first stem fault on a gate's output (not a primary
+/// input: the point is a defect *inside* the chip) that any row can detect,
+/// in the fault list's fixed order. Each row of the minimal test set is
+/// applied to the good chip and to the faulty one; a row where an output
+/// differs is a FAIL, and the first FAIL is what the factory would see.
+fn plant_stuck(d: &crate::parse::Design, n: Netlist) -> Result<Planted, Error> {
+    let none = || Error::BreakNotApplicable {
+        kind: "stuck".to_owned(),
+    };
+    let l = layout(&n);
+    let extracted = signoff(d, &n, &l)?;
+    let a = atpg(&extracted);
+    let inputs = extracted.inputs.len();
+    let (fault, net) = a
+        .faults
+        .iter()
+        .zip(&a.detect)
+        .find_map(|(f, &rows)| match f.site {
+            FaultSite::Stem(net) if net.0 >= inputs && rows != 0 => Some((f, net)),
+            _ => None,
+        })
+        .ok_or_else(none)?;
+    let cell = l.placement.cells.get(net.0 - inputs).ok_or_else(none)?;
+    let mark = cell.output().map(|p| (p.x, p.y)).ok_or_else(none)?;
+    let (mut lines, first_fail) = stuck_rows(&extracted, fault, &a.tests);
+    let label = fault.name(&extracted);
+    lines.push(planted_stuck(&extracted.net_name(net), fault.stuck_at));
+    lines.push(status_line("DRC", "pass", DRC_PASS));
+    lines.push(status_line("LVS", "pass", &lvs_pass(&extracted)));
+    let caught_it = first_fail.is_some();
+    match first_fail {
+        Some(line) => {
+            lines.push(status_line("ATPG", "FAIL", &line));
+            lines.push(caught(&format!("stuck wire {label}"), "the factory test"));
+        }
+        None => lines.push(not_caught("stuck wire")),
+    }
+    Ok(Planted {
+        netlist: n,
+        layout: l,
+        mark,
+        lines,
+        caught: caught_it,
+    })
+}
+// ANCHOR_END: plant_stuck
+
+/// The test rows of `--break stuck`: each row of the minimal test set,
+/// applied to the good chip and the faulty one, `ok` where every output
+/// agrees and `FAIL` where one differs. Each line names the first output
+/// that differs, or the first output if none does. Also returns the first
+/// FAIL line without its verdict word, which the ATPG line repeats.
+fn stuck_rows(n: &Netlist, fault: &Fault, tests: &[u32]) -> (Vec<String>, Option<String>) {
+    let mut lines = Vec::new();
+    let mut first_fail = None;
+    for (i, &row) in tests.iter().enumerate() {
+        let (good, bad) = (simulate(n, row), simulate_with_fault(n, fault, row));
+        let out = (0..n.outputs.len())
+            .find(|o| (good ^ bad) >> o & 1 == 1)
+            .unwrap_or(0);
+        let name = n.outputs.get(out).map_or("out", |(s, _)| s.as_str());
+        let line = format!(
+            "test {} of {} ({}): {name} should be {}, chip gives {}",
+            i + 1,
+            tests.len(),
+            bits(row, n.inputs.len()),
+            good >> out & 1,
+            bad >> out & 1
+        );
+        let failed = good != bad;
+        lines.push(format!("{line}  {}", if failed { "FAIL" } else { "ok" }));
+        if failed && first_fail.is_none() {
+            first_fail = Some(line);
+        }
+    }
+    (lines, first_fail)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec §5.6, character for character on the hero (coordinates
+    /// included, since the layout is fixed): each kind is caught by its
+    /// check, the `planted:` line sits right before the check lines, and
+    /// the last line says who caught it.
+    #[test]
+    fn hero_break_blocks_match_the_spec() {
+        let hero = "(a&b)|~c";
+        let short = plant(hero, "short").unwrap();
+        assert!(short.caught);
+        assert_eq!(
+            short.lines[0],
+            "planted: a short between nets a and b at x=0 y=6"
+        );
+        assert!(
+            short.lines[1].starts_with("DRC   FAIL     SHORT at "),
+            "{:?}",
+            short.lines
+        );
+        assert_eq!(short.lines[2], "LVS   not run  the layout failed DRC");
+        assert_eq!(short.lines[3], "ATPG  not run  the layout failed DRC");
+        assert_eq!(short.lines[4], "caught: the planted short was found by DRC");
+
+        let open = plant(hero, "open").unwrap();
+        assert!(open.caught);
+        assert_eq!(open.lines[0], "planted: a cut in net a at x=3 y=0");
+        assert!(open.lines[1].contains(" OPEN at "), "{:?}", open.lines);
+        assert_eq!(open.lines[4], "caught: the planted open was found by DRC");
+
+        let swap = plant(hero, "swap").unwrap();
+        assert_eq!(
+            swap.lines,
+            [
+                "planted: nets a and b swapped on cell 0 (ND2) pins A and B",
+                "DRC   pass     wiring rules: 0 violations",
+                "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)",
+                "ATPG  not run  the layout failed LVS",
+                "caught: the planted swap was found by LVS (structural)",
+            ]
+        );
+
+        let stuck = plant(hero, "stuck").unwrap();
+        assert_eq!(
+            stuck.lines,
+            [
+                "test 1 of 4 (000): out should be 1, chip gives 1  ok",
+                "test 2 of 4 (101): out should be 0, chip gives 1  FAIL",
+                "test 3 of 4 (011): out should be 0, chip gives 1  FAIL",
+                "test 4 of 4 (111): out should be 1, chip gives 1  ok",
+                "planted: net n3 stuck at 0",
+                "DRC   pass     wiring rules: 0 violations",
+                "LVS   pass     the drawn chip computes your formula (pins + 8/8 rows)",
+                "ATPG  FAIL     test 2 of 4 (101): out should be 0, chip gives 1",
+                "caught: the planted stuck wire n3/0 was found by the factory test",
+            ]
+        );
+    }
+
+    /// Every kind is caught on every example and on the full adder: no
+    /// planted fault ever slips past the checks.
+    #[test]
+    fn every_kind_is_caught_on_the_examples() {
+        let mut formulas = crate::generate::EXAMPLES.to_vec();
+        formulas.push("s = a^b^c; co = a&b | c&(a^b)");
+        for src in formulas {
+            for kind in KINDS {
+                match plant(src, kind) {
+                    Ok(p) => assert!(p.caught, "{src} --break {kind}: {:?}", p.lines),
+                    Err(Error::BreakNotApplicable { .. }) => {}
+                    Err(e) => panic!("{src} --break {kind}: {e}"),
+                }
+            }
+        }
+    }
+
+    /// A formula with no site for a kind gets the clean error, not a panic
+    /// or a fake fault (spec §5.3 items 34 and 35).
+    #[test]
+    fn no_site_is_a_clean_error() {
+        for (src, kind) in [("~a", "swap"), ("a&a", "swap"), ("~a", "short")] {
+            assert_eq!(
+                plant(src, kind),
+                Err(Error::BreakNotApplicable {
+                    kind: kind.to_owned()
+                }),
+                "{src} --break {kind}"
+            );
+        }
+    }
+}

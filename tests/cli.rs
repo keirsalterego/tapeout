@@ -42,7 +42,7 @@ const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 N
 const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer chip layout out
 
 usage:
-  tapeout '<formula>' [--no-color]
+  tapeout '<formula>' [--no-color] [--break KIND]
   tapeout verify [N] [--seed S]  check N random chips (default 1000, about 2 s)
 
 formula:
@@ -54,6 +54,7 @@ formula:
   quote it: '...' in bash, zsh and PowerShell; \"...\" in cmd
 
 options:
+  --break KIND   plant a fault, watch a check catch it: short open swap stuck
   --no-color     plain output (also NO_COLOR=1, TERM=dumb, or when piped)
   -h, --help     this help          -V, --version   version and build
 
@@ -64,6 +65,8 @@ examples:
   tapeout '(a&b)|~c'
   tapeout 's=a^b^c; co=a&b|c&(a^b)'  full adder
   tapeout 'y = s&a | ~s&b'           2-to-1 multiplexer
+  tapeout '(a&b)|~c' --break stuck   a stuck wire, caught by the factory test
+  tapeout '(a&b)|~c' --break short   a design bug, caught by DRC
   tapeout verify                     run the self-checks without Rust
 ";
 
@@ -469,6 +472,136 @@ fn verify_same_seed_same_output() {
     let b = tapeout(["verify", "3", "--seed", "7"]);
     assert_eq!(a.code, 0);
     assert_eq!(strip(a.stdout), strip(b.stdout));
+}
+
+/// §7 Task 9d: `short`, `open` and `swap` on the hero and the 6-gate full
+/// adder all exit 0 (the fault was caught), with the `planted:` line right
+/// before the check lines, exactly one FAIL, the later checks `not run`, and
+/// the last line saying who caught it.
+#[test]
+fn break_verdict_lines() {
+    for src in [HERO, "s = a^b^c; co = a&b | c&(a^b)"] {
+        for kind in ["short", "open", "swap"] {
+            let r = tapeout(["--no-color", src, "--break", kind]);
+            assert_eq!(r.code, 0, "{src} {kind}: {}", r.stderr);
+            let lines: Vec<&str> = r.stdout.lines().collect();
+            let n = lines.len();
+            assert!(
+                lines[n - 5].starts_with("planted: "),
+                "{src} {kind}: {lines:?}"
+            );
+            assert_eq!(
+                lines[n - 4..n - 1]
+                    .iter()
+                    .filter(|l| l.contains(" FAIL "))
+                    .count(),
+                1
+            );
+            assert!(lines[n - 2].contains("not run"), "{src} {kind}");
+            assert!(
+                lines[n - 1].starts_with("caught: the planted "),
+                "{src} {kind}"
+            );
+        }
+    }
+}
+
+/// §7 Task 9d: the drawing marks the fault with an `X` on the tile spec
+/// §5.6 names, so the picture shows the damage itself: the middle of the
+/// bridge on the west edge for a short, the cut wire for an open, the
+/// swapped pin for a swap. Rows count from the top of the die, columns
+/// from its west edge, after the input-name column.
+#[test]
+fn break_marks_the_spot() {
+    for (kind, x, y) in [("short", 0, 6), ("open", 3, 0), ("swap", 7, 5)] {
+        let r = tapeout(["--no-color", HERO, "--break", kind]);
+        let row: Vec<char> = r.stdout.lines().nth(y).unwrap().chars().collect();
+        // The hero's inputs are one letter, so the label column is 2 wide.
+        assert_eq!(row[2 + x], 'X', "{kind}: {}", r.stdout);
+        assert_eq!(r.stdout.matches('X').count(), 1, "{kind}");
+    }
+}
+
+/// §7 Task 9d: formulas with no site for the fault get §5.3 items 34 and
+/// 35, exit 1.
+#[test]
+fn break_no_site_exit_1() {
+    for (src, kind, first) in [
+        (
+            "~a",
+            "swap",
+            "error: --break swap: no two-input cell with two different inputs to swap",
+        ),
+        (
+            "a&a",
+            "swap",
+            "error: --break swap: no two-input cell with two different inputs to swap",
+        ),
+        (
+            "~a",
+            "short",
+            "error: --break short: needs two inputs to short together",
+        ),
+    ] {
+        let r = tapeout([src, "--break", kind]);
+        assert_eq!(r.code, 1, "{src} {kind}");
+        assert_eq!(r.stderr.lines().next(), Some(first));
+    }
+}
+
+/// §7 Task 9d: a misspelled kind, a missing one and a second `--break` are
+/// usage errors (§5.3 items 33, 32 and 46), exit 1.
+#[test]
+fn break_unknown_kind_usage() {
+    for (args, first) in [
+        (
+            vec![HERO, "--break", "frob"],
+            "error: unknown --break kind 'frob': use short, open, swap or stuck",
+        ),
+        (
+            vec![HERO, "--break"],
+            "error: --break needs a kind: short, open, swap or stuck",
+        ),
+        (
+            vec![HERO, "--break", "short", "--break", "open"],
+            "error: --break given twice",
+        ),
+    ] {
+        let r = tapeout(args.clone());
+        assert_eq!(r.code, 1, "{args:?}");
+        assert_eq!(r.stderr.lines().next(), Some(first), "{args:?}");
+    }
+}
+
+/// §7 Task 9d: `--help` names every kind in `KINDS`.
+#[test]
+fn break_kinds_in_help() {
+    let help = tapeout(["--help"]).stdout;
+    assert!(help.contains(&tapeout::plant::KINDS.join(" ")), "{help}");
+}
+
+/// §7 Task 9d (`stuck`): on every example and the adder, the stuck wire is
+/// caught by at least one FAIL row of the factory test, and the `X` sits on
+/// a cell's output pin (the driver of the stuck wire).
+#[test]
+fn break_stuck_caught_on_examples() {
+    let mut formulas: Vec<&str> = tapeout::generate::EXAMPLES.to_vec();
+    formulas.push("s = a^b^c; co = a&b | c&(a^b)");
+    for src in formulas {
+        let r = tapeout(["--no-color", src, "--break", "stuck"]);
+        assert_eq!(r.code, 0, "{src}: {}", r.stderr);
+        assert!(r.stdout.contains("  FAIL\n"), "{src}");
+        assert!(
+            r.stdout
+                .lines()
+                .last()
+                .unwrap()
+                .starts_with("caught: the planted stuck wire ")
+        );
+        // XOR cells draw `XR2`; the marker is the one other `X`.
+        let marks = r.stdout.matches('X').count() - r.stdout.matches("XR2").count();
+        assert_eq!(marks, 1, "{src}");
+    }
 }
 
 /// Flags may come after the formula (spec §5.1): `'a&b' --no-color` runs
