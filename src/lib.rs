@@ -46,26 +46,36 @@ use synth::Netlist;
 
 /// Everything one run of tapeout learned about a formula, ready to draw.
 ///
-/// For now it holds only the parsed design. Each stage adds its result here
-/// as it lands (the netlist, the layout, the extracted netlist, the factory
-/// test, the notes), so `run` and `render` keep the signatures the CLI is
-/// built against.
+/// For now it holds the parsed design and its netlist. Each later stage
+/// adds its result here as it lands (the layout, the extracted netlist, the
+/// factory test, the notes), so `run` and `render` keep the signatures the
+/// CLI is built against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     /// The parsed formula: one or more named outputs.
     pub design: Design,
+    /// The gates synthesis chose for it, after constant folding: the
+    /// netlist every later stage places, routes and checks against.
+    pub netlist: Netlist,
 }
 
 /// Runs the whole pipeline on one formula.
 ///
+/// So far that's two stages: parse the text into a design, then synthesise
+/// the design into gates. The first error stops the run, so a formula that
+/// doesn't parse never reaches synthesis.
+///
 /// # Errors
 ///
-/// Any [`Error`] a stage reports: a bad formula (exit 1) or a layout that
-/// tapeout rejected itself (exit 2).
+/// Any [`Error`] a stage reports: a bad formula (exit 1), a formula with
+/// nothing to build or too much to build (exit 1), or a layout that tapeout
+/// rejected itself (exit 2).
 pub fn run(src: &str) -> Result<Report, Error> {
-    // shortcut: parse only, until synthesis and layout merge into this
-    // function.
-    parse::parse(src).map(|design| Report { design })
+    // shortcut: parse and synthesis only, until layout and the checks merge
+    // into this function.
+    let design = parse::parse(src)?;
+    let netlist = synth::synth(&design)?;
+    Ok(Report { design, netlist })
 }
 
 // ANCHOR: layout
