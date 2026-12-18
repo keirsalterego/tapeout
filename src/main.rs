@@ -1,72 +1,856 @@
-//! The `tapeout` command line.
+//! The `tapeout` command line: arguments in, bytes and an exit code out.
 //!
-//! I keep this file thin on purpose. The library does all the chip work; the
-//! binary only reads the arguments, calls into the library, and turns the
-//! result into bytes on stdout or stderr plus an exit code. Keeping that split
-//! means every interesting behaviour can be unit-tested without spawning a
-//! process, and the process-level tests only have to check the plumbing.
+//! I keep this file thin on purpose. The library does all the chip work:
+//! [`tapeout::run`] takes the formula through every stage and hands back a
+//! report or an [`Error`], and [`render`] turns the report into text. The
+//! binary does the four jobs that only a process can do: read the command
+//! line, decide on colour, write to stdout and stderr, and pick the exit
+//! code. Keeping that split means nearly every behaviour here is a plain
+//! function I can unit-test without spawning anything; `tests/cli.rs` only
+//! has to check the plumbing from the outside.
 //!
-//! Right now the only thing wired up is `--version` (and `-V`), because the
-//! release pipeline needs a binary that can prove which build it is: the smoke
-//! job downloads each release asset on a fresh runner and checks this line.
-//! The full argument contract (formulas, `--no-color`, `--break`, `verify`,
-//! the error and exit-code rules) replaces this when the end-to-end run lands.
+//! # Where this sits
+//!
+//! The pipeline is `parse → synth → place → route → extract → drc → lvs →
+//! atpg → render`, and all of it lives in the library. This file wraps the
+//! whole thing: the formula it builds from the arguments goes into the front
+//! of the pipeline, and whatever comes out the back (a drawing, or an error)
+//! leaves through here.
+//!
+//! # The three promises this file keeps
+//!
+//! The Precision lane's judges try hard to break the program, and a command
+//! line is where most of those attempts land. So I hold this file to three
+//! rules, and each has a test:
+//!
+//! 1. **Every mistake gets its exact text, a hint and exit code 1.** The
+//!    texts are fixed by my spec (§5.3) and quoted in the README, so the
+//!    tests compare them byte for byte.
+//! 2. **No Rust panic message ever reaches the user.** A `panicked at` line
+//!    and a backtrace hint tell a judge "this program fell over". A panic
+//!    would be a bug in my code, so if one ever happens, my own hook prints
+//!    a short report with a line to reproduce it, and the process exits 2
+//!    (see [`main`]).
+//! 3. **Output problems are handled, not ignored.** A closed pipe
+//!    (`tapeout ... | head -1`) is a normal way for a reader to say "enough",
+//!    so it exits 0. A full disk is a real failure, so it exits 1 with the
+//!    operating system's reason. Nothing is written with `println!`, which
+//!    panics in both cases (see [`emit`]).
+//!
+//! # What isn't wired up yet
+//!
+//! `--break` and the `verify` subcommand arrive with their own stages. Until
+//! then `--break` is an unknown option like any other and `verify` is just a
+//! word in a formula. The help and the usage don't offer either one as a
+//! command, so tapeout never suggests something it would then refuse. (The
+//! help's exit-code line keeps the spec's "or --break was caught" as it is,
+//! since that sentence is about exit code 0 and stays true once `--break`
+//! lands.)
 
-use std::io::{self, Write};
+use std::ffi::OsString;
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
+use std::sync::OnceLock;
+use tapeout::error::Error;
+use tapeout::render::render;
+
+/// The help text (spec §5.2), printed to stdout by `-h` or `--help`.
+///
+/// I keep it as one literal rather than building it line by line: the spec
+/// fixes every character, including the column the example descriptions
+/// start at, and a literal is the only form where what I read in the source
+/// is exactly what the user gets. `tests/cli.rs` holds an independent copy
+/// and compares the two.
+///
+/// This is the variant for what has merged so far. The spec's full help
+/// also lists `verify` (two lines), `--break` (in the usage, the options and
+/// two examples) and the two-output `;` syntax; each goes back in when its
+/// stage merges.
+// ANCHOR: help
+const HELP: &str = concat!(
+    "tapeout ",
+    env!("CARGO_PKG_VERSION"),
+    ": a boolean formula in, a verified two-layer chip layout out
+
+usage:
+  tapeout '<formula>' [--no-color]
+
+formula:
+  a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1
+  ~ binds tightest, then &, then ^, then |:  a | b & c  means  a | (b & c)
+  y = <formula> names the output (default: out)
+  at most 4 inputs, 8 gates, 256 bytes; names are a-z then a-z 0-9 _ (max 8)
+  quote it: '...' in bash, zsh and PowerShell; \"...\" in cmd
+
+options:
+  --no-color     plain output (also NO_COLOR=1, TERM=dumb, or when piped)
+  -h, --help     this help          -V, --version   version and build
+
+exit codes: 0 all checks pass (or --break was caught) · 1 bad input ·
+            2 tapeout rejected its own layout (a bug in tapeout; please report)
+
+examples:
+  tapeout '(a&b)|~c'
+  tapeout 'y = s&a | ~s&b'           2-to-1 multiplexer
+"
+);
+// ANCHOR_END: help
+
+/// The short usage (spec §5.2), printed to stderr when there's no formula
+/// and after an unknown option.
+///
+/// The spec's second line also offers `tapeout verify  ·  `; that part
+/// waits for `verify` to exist. No trailing newline: it's used both as a
+/// whole message and in the middle of one.
+const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
+       tapeout --help";
+
+/// The first line of the block my panic hook prints (spec §5.4).
+///
+/// It says plainly whose fault it is. Someone who just watched a tool fall
+/// over usually assumes they typed something wrong; this line tells them
+/// they didn't, and the lines under it tell them how to report it.
+const CRASHED: &str = "internal error: tapeout crashed (a bug in tapeout, not in your formula)";
+
+/// The formula being run, kept where the panic hook can find it.
+///
+/// A panic hook is a plain function with no access to `main`'s variables,
+/// so anything it wants to print has to sit in a global. I set this once,
+/// right before the pipeline starts, and only read it afterwards; a
+/// `OnceLock` is exactly that shape (set once, read from anywhere) with no
+/// `unsafe` and no mutex to poison. Before it's set, a panic simply has no
+/// formula to show, and the hook leaves the repro line out.
+static FORMULA: OnceLock<String> = OnceLock::new();
+
+/// What the command line asked for, once the arguments are read.
+#[derive(Debug, PartialEq, Eq)]
+enum Cmd {
+    /// `-h` or `--help`: print [`HELP`].
+    Help,
+    /// `-V` or `--version`: print [`version_line`].
+    Version,
+    /// Run the pipeline on a formula.
+    Run {
+        /// Every non-flag argument, joined with single spaces.
+        formula: String,
+        /// `--no-color` was given at least once.
+        no_color: bool,
+    },
+}
+
+/// Runs tapeout and turns any panic into exit code 2.
+///
+/// The real work is in [`cli`]. Around it sit two pieces of safety netting
+/// that do different jobs, and I need both:
+///
+/// - **The panic hook** decides what a panic *prints*. Rust's default hook
+///   writes `thread 'main' panicked at src/route.rs:123:9:` plus a note
+///   about `RUST_BACKTRACE`, which is noise to a user and looks like a
+///   crash, because it is one. Mine prints the spec's block instead: what
+///   happened, where in my code, a command that reproduces it and where to
+///   report it. The hook runs at the moment of the panic, before anything
+///   unwinds, which is the only time the panic's location is still known.
+/// - **`catch_unwind`** decides how the process *ends*. Without it, a panic
+///   in `main` exits with code 101, which nobody's script expects. With it,
+///   the unwinding stops here and I return 2, the code my spec reserves for
+///   "tapeout rejected its own work" (§5.4).
+///
+/// Neither can catch everything. A stack overflow or an out-of-memory abort
+/// ends the process without unwinding. The one of those an input could
+/// cause, a stack overflow from deep nesting, the parser prevents by
+/// refusing nesting past its limit before it recurses. This also relies on
+/// `panic = "unwind"`, Rust's default, which `Cargo.toml` keeps.
+// ANCHOR: main
+fn main() -> ExitCode {
+    std::panic::set_hook(Box::new(|info| {
+        let at = info.location().map_or_else(
+            || "an unknown place".to_owned(),
+            |l| format!("{}:{}", l.file(), l.line()),
+        );
+        // A panic's payload is whatever was passed to `panic!`: a `&str`
+        // for a literal message, a `String` for a formatted one. Anything
+        // else (from `panic_any`) has no text I can show.
+        let payload = info.payload();
+        let msg = payload
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("no message");
+        let block = internal_error_lines(&at, msg, FORMULA.get().map(String::as_str));
+        // If stderr is gone too, there's nowhere left to say anything; the
+        // exit code 2 from `main` still tells the caller what happened.
+        let _ = io::stderr().write_all(block.as_bytes());
+    }));
+    let code = std::panic::catch_unwind(cli).unwrap_or(2);
+    // `cli` only ever returns 0, 1 or 2, so the fallback can't happen; if a
+    // future code didn't fit a byte, 2 ("a bug in tapeout") would be honest.
+    ExitCode::from(u8::try_from(code).unwrap_or(2))
+}
+// ANCHOR_END: main
+
+/// Reads the arguments, does what they ask, and returns the exit code.
+///
+/// All output goes through two functions: [`emit`] for stdout and
+/// [`report`] for stderr. That's what makes the output rules (closed pipe,
+/// full disk, failing stderr) hold everywhere without being repeated.
+///
+/// The formula goes into [`FORMULA`] before [`tapeout::run`] starts, so a
+/// panic anywhere in the pipeline can name it.
+fn cli() -> i32 {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let (formula, no_color) = match parse_args(&args) {
+        Ok(Cmd::Help) => return emit(HELP),
+        Ok(Cmd::Version) => return emit(&format!("{}\n", version_line())),
+        Ok(Cmd::Run { formula, no_color }) => (formula, no_color),
+        Err(e) => return report(&e, None, &mut io::stderr()),
+    };
+    let formula = FORMULA.get_or_init(move || formula);
+    match tapeout::run(formula) {
+        Ok(r) => {
+            let color = color_enabled(
+                io::stdout().is_terminal(),
+                std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
+                no_color,
+                std::env::var("TERM").ok().as_deref(),
+                std::env::var_os("WT_SESSION").is_some(),
+                cfg!(windows),
+            );
+            emit(&render(&r, color))
+        }
+        Err(e) => report(&e, Some(formula), &mut io::stderr()),
+    }
+}
+
+/// Turns the raw arguments into a [`Cmd`], following spec §5.1.
+///
+/// The rules, in the order I apply them:
+///
+/// 1. `-h`/`--help` anywhere before `--` wins over everything else on the
+///    line, then `-V`/`--version`. Someone who typed `--help` wants the
+///    help, even if the rest of the line has a typo in it. I check these on
+///    the raw `OsString`s, before any UTF-8 check, so even a line holding
+///    bytes that aren't text still gets its help.
+/// 2. Each argument must be valid UTF-8. I read them with
+///    [`std::env::args_os`] because [`std::env::args`] panics on the first
+///    one that isn't, and a panic is the one outcome this file never allows.
+///    The error names the argument's position, not its content, since the
+///    content is exactly what can't be printed.
+/// 3. Until `--`, an argument starting with `-` is a flag. `--no-color` may
+///    repeat (an alias plus a typed flag is common), `--no-color=…` gets its
+///    own message, and anything else is an unknown option. `--` itself ends
+///    the flags, so `tapeout -- -a` passes `-a` to the parser.
+/// 4. Everything else is formula text. The words are joined with single
+///    spaces, so `tapeout y = a ^ b` works without quotes. An empty argument
+///    (`tapeout ''`) counts as a word: the user did give a formula, an empty
+///    one, and the parser explains what's wrong with it.
+///
+/// # Errors
+///
+/// [`Error::Usage`] for a non-UTF-8 argument, a bad flag, or no formula at
+/// all. The last one has no hint: the usage it prints already says what to
+/// type.
+// ANCHOR: parse_args
+fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
+    let before_dashes = || args.iter().take_while(|a| *a != "--");
+    if before_dashes().any(|a| a == "-h" || a == "--help") {
+        return Ok(Cmd::Help);
+    }
+    if before_dashes().any(|a| a == "-V" || a == "--version") {
+        return Ok(Cmd::Version);
+    }
+    let mut words = Vec::new();
+    let mut no_color = false;
+    let mut flags_over = false;
+    for (i, arg) in args.iter().enumerate() {
+        let Some(arg) = arg.to_str() else {
+            let msg = format!("argument {} is not valid UTF-8", i + 1);
+            return Err(usage(
+                msg,
+                "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
+            ));
+        };
+        if flags_over || !arg.starts_with('-') {
+            words.push(arg);
+        } else if arg == "--" {
+            flags_over = true;
+        } else if arg == "--no-color" {
+            no_color = true;
+        } else if arg.starts_with("--no-color=") {
+            return Err(usage(
+                "--no-color takes no value".to_owned(),
+                "use --no-color",
+            ));
+        } else {
+            return Err(unknown_option(arg));
+        }
+    }
+    if words.is_empty() {
+        return Err(Error::Usage {
+            msg: USAGE.to_owned(),
+            hint: None,
+        });
+    }
+    Ok(Cmd::Run {
+        formula: words.join(" "),
+        no_color,
+    })
+}
+// ANCHOR_END: parse_args
+
+/// Builds an [`Error::Usage`] with a hint; every usage error but the bare
+/// no-formula one has one.
+fn usage(msg: String, hint: &str) -> Error {
+    Error::Usage {
+        msg,
+        hint: Some(hint.to_owned()),
+    }
+}
+
+/// The error for an argument that looks like a flag but isn't one of mine
+/// (spec §5.3 items 28 and 29).
+///
+/// Two kinds of typo land here, and they need different advice:
+///
+/// - `--frobnicate` looks like an option, so the hint points at `--help`.
+/// - `-a` (or `-` alone, or `-(a&b)`) is far more likely a formula: people
+///   write `-a` for "not a" in maths. The hint says how to write NOT, and
+///   how to pass a formula that really starts with `-` (after `--`).
+///
+/// The spec prints the usage between the error and the hint. I put it in
+/// the message itself, after a newline, so [`report`] needs no special case:
+/// it prints the message, then the hint, as for every other error.
+///
+/// The argument is echoed back, so it goes through [`printable`] like any
+/// other text the user typed: `--\x1b[2J` must not clear the screen.
+fn unknown_option(arg: &str) -> Error {
+    let hint = if arg.starts_with("--") {
+        "tapeout --help lists every option"
+    } else {
+        "for NOT write ~a, or put -- before a formula that starts with -"
+    };
+    usage(
+        format!("unknown option '{}'\n{USAGE}", printable(arg)),
+        hint,
+    )
+}
+
+/// Prints an error to `w` the way spec §5.3 lays it out, and returns its
+/// exit code.
+///
+/// The layout is:
+///
+/// ```text
+/// error: expected operand at column 4
+/// a &
+///    ^
+/// hint: '&' needs a signal on each side, e.g. 'a & b'
+/// ```
+///
+/// The middle two lines appear only for errors that point at a column
+/// (`Parse` and `IdentTooLong`), and only when there's a formula to echo.
+/// The caret line is (column − 1) spaces and a `^`: the parser counts
+/// columns in characters, and [`printable`] turns every character into
+/// exactly one character, so the caret lands under the right one whatever
+/// the formula holds. The bare no-formula usage is the one exception to the
+/// layout: it's printed as is, with no `error:` and no hint, because the
+/// usage already says everything.
+///
+/// I build the whole text first and write it with one call. stderr isn't
+/// buffered, so line-by-line writes would be one system call each, and a
+/// write that fails halfway would leave half a message.
+///
+/// A failed write to stderr is ignored on purpose (spec §5.8): there's
+/// nowhere left to report it, and the exit code I return still tells the
+/// caller what happened (`tapeout '' 2>/dev/full` still exits 1).
+// ANCHOR: report
+fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
+    let text = match err {
+        Error::Usage { msg, hint: None } => format!("{msg}\n"),
+        _ => {
+            let mut text = format!("error: {err}\n");
+            if let (Some(f), Error::Parse { col, .. } | Error::IdentTooLong { col, .. }) =
+                (formula, err)
+            {
+                // Columns start at 1; `saturating_sub` keeps a column of 0,
+                // which the parser never produces, from panicking.
+                let pad = " ".repeat(col.saturating_sub(1));
+                text.push_str(&format!("{}\n{pad}^\n", printable(f)));
+            }
+            if let Some(hint) = err.hint() {
+                text.push_str(&format!("hint: {hint}\n"));
+            }
+            text
+        }
+    };
+    let _ = w.write_all(text.as_bytes());
+    err.exit_code()
+}
+// ANCHOR_END: report
+
+/// Writes `text` to stdout and returns the exit code that goes with how it
+/// went (spec §5.8).
+///
+/// I write through a locked handle with `write_all`, never `println!`.
+/// `println!` panics when the write fails, and two failures are ordinary
+/// here:
+///
+/// - **A closed pipe.** `tapeout ... | head -1` closes the pipe once `head`
+///   has its line. Rust ignores the SIGPIPE signal that would otherwise kill
+///   the process on Unix, so the write returns a `BrokenPipe` error instead.
+///   The reader has everything it wanted; that's success, exit 0, silently.
+/// - **A full disk**, or any other failing device (`> /dev/full`). That's a
+///   real failure: the user asked for output and didn't get it. It becomes
+///   [`Error::Io`] with the OS's own reason (spec §5.3 item 41), exit 1.
+///
+/// The explicit `flush` matters. Rust buffers stdout, and the flush it does
+/// at process exit ignores errors, so without mine a failure on the last
+/// line would vanish and tapeout would exit 0 with output missing.
+///
+/// `text` goes out exactly as given, so each caller ends its own lines with
+/// `\n`: the help and the version line in [`cli`], and every line of the
+/// report [`render`] draws.
+// ANCHOR: emit
+fn emit(text: &str) -> i32 {
+    let mut out = io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Ok(()) => 0,
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => 0,
+        Err(e) => report(&Error::Io(e.to_string()), None, &mut io::stderr()),
+    }
+}
+// ANCHOR_END: emit
+
+/// Decides whether to colour the output, from everything that has a say
+/// (spec §5.8).
+///
+/// Colour is on only when all of these hold:
+///
+/// - **stdout is a terminal** (`is_tty`). Escape codes in a pipe or a file
+///   are garbage to the program or person reading them later.
+/// - **`NO_COLOR` is unset or empty** (`no_color_set` is false). That's the
+///   convention from no-color.org: any non-empty value turns colour off.
+/// - **`--no-color` wasn't given** (`flag` is false).
+/// - **`TERM` isn't `dumb`** (`term`). A dumb terminal, such as Emacs'
+///   shell buffer, prints escape codes as text.
+/// - **On Windows, `WT_SESSION` or `TERM` is set** (`wt_session`,
+///   `windows`). The classic Windows console shows escape codes as junk
+///   unless a program switches it into a special mode, and tapeout doesn't.
+///   Windows Terminal sets `WT_SESSION` and understands them; Git Bash and
+///   other Unix-style terminals set `TERM`. Anywhere else on Windows I stay
+///   plain.
+///
+/// It's a pure function of its six inputs, which `cli` gathers from the
+/// process, so every combination can be tested without a terminal (a test
+/// can't fake one with std alone).
+// ANCHOR: color_enabled
+fn color_enabled(
+    is_tty: bool,
+    no_color_set: bool,
+    flag: bool,
+    term: Option<&str>,
+    wt_session: bool,
+    windows: bool,
+) -> bool {
+    is_tty
+        && !no_color_set
+        && !flag
+        && term != Some("dumb")
+        && (!windows || wt_session || term.is_some())
+}
+// ANCHOR_END: color_enabled
+
+/// Makes user text safe to echo on a terminal: every control character
+/// becomes one `?` (spec §5.8).
+///
+/// "Control character" means exactly what [`char::is_control`] tests: C0
+/// (U+0000 to U+001F, which includes tab, CR and LF), DEL (U+007F) and C1
+/// (U+0080 to U+009F). Echoed raw, these do damage on a terminal:
+///
+/// - ESC starts a sequence the terminal acts on: `ESC [2J` clears the
+///   screen, others recolour the rest of the output or retitle the window.
+/// - CR jumps back to the start of the line, so the text after it
+///   overwrites the error message the user is trying to read.
+/// - Tab and LF break the caret: a tab can be up to 8 columns wide and an
+///   LF starts a new line, so a caret counted in characters would point at
+///   the wrong place.
+///
+/// Mapping each one to exactly one character keeps the echo exactly as many
+/// characters long as the input, so a caret computed from the parser's
+/// character column still lines up. Every echo of user text in this file
+/// goes through here: the formula under an error, an unknown option, a
+/// panic message.
+// ANCHOR: printable
+fn printable(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
+}
+// ANCHOR_END: printable
+
+/// The block my panic hook prints (spec §5.4), built as a pure function so
+/// a test can check it without a real panic.
+///
+/// ```text
+/// internal error: tapeout crashed (a bug in tapeout, not in your formula)
+///   at src/route.rs:123: index out of bounds
+///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.0 abc1234 linux-x86_64)
+///   report: https://github.com/keirsalterego/tapeout/issues/new
+/// ```
+///
+/// `at` is the file and line from the panic's location, `msg` is the panic
+/// message (through [`printable`], since it could quote user text and must
+/// stay on one line), and `formula` is what was being run, if anything.
+///
+/// The repro line is the one a user pastes into a bug report, and into
+/// their own shell to try again, so I print it only when the formula
+/// matches `[a-z0-9_ ~!&^|()=;\t]*`. Inside single quotes, sh-style shells
+/// and PowerShell take every one of those characters literally, and none
+/// of them is a `'` that would end the quoting early. A formula outside that set (with a quote,
+/// a `$`, a newline, a control character) gets no repro line at all,
+/// rather than a command that would do something other than reproduce the
+/// crash. The build identity in brackets pins the exact binary.
+// ANCHOR: internal_error_lines
+fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
+    let mut text = format!("{CRASHED}\n  at {at}: {}\n", printable(msg));
+    if let Some(f) = formula.filter(|f| {
+        f.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_ ~!&^|()=;\t".contains(&b))
+    }) {
+        text.push_str(&format!(
+            "  repro: tapeout '{f}'   (tapeout {} {} {}-{})\n",
+            env!("CARGO_PKG_VERSION"),
+            commit(),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ));
+    }
+    text.push_str(concat!(
+        "  report: ",
+        env!("CARGO_PKG_REPOSITORY"),
+        "/issues/new\n"
+    ));
+    text
+}
+// ANCHOR_END: internal_error_lines
+
+/// The short commit hash this binary was built from, or `dev`.
+///
+/// GitHub Actions sets `GITHUB_SHA` in every step, so a CI or release build
+/// bakes the commit in at compile time with `option_env!`. A local build has
+/// no such variable, and I print `dev` instead of guessing, so a hand-built
+/// binary can never pass itself off as a release. I take the first 7
+/// characters, the same short hash `git log --oneline` prints; `get(..7)`
+/// instead of slicing, so an oddly short value is printed whole rather than
+/// panicking.
+fn commit() -> &'static str {
+    option_env!("GITHUB_SHA").map_or("dev", |s| s.get(..7).unwrap_or(s))
+}
 
 /// The one-line build identity: `tapeout 0.1.0 (abc1234, linux-x86_64)`.
 ///
-/// I want a judge (or me, reading a bug report) to see three things at a
-/// glance: the crate version, the exact commit it was built from, and the
-/// platform. The commit comes from `GITHUB_SHA`, which GitHub Actions sets in
-/// every step, so it is baked in at compile time with `option_env!`. A local
-/// build has no such variable, and I print `dev` instead of guessing, so a
-/// hand-built binary can never pass itself off as a release.
+/// A judge (or me, reading a bug report) sees three things at a glance:
+/// the crate version, the exact commit (see [`commit`]) and the platform.
+/// The release smoke job checks this line on every downloaded binary.
 fn version_line() -> String {
-    // I take only the first 7 characters, the same short hash `git log
-    // --oneline` prints, so the line can be matched against the history.
-    // `get(..7)` instead of slicing: if the variable were ever shorter or
-    // oddly encoded, I would rather print the whole thing than panic.
-    let sha = option_env!("GITHUB_SHA").map_or("dev", |s| s.get(..7).unwrap_or(s));
     format!(
-        "tapeout {} ({sha}, {}-{})",
+        "tapeout {} ({}, {}-{})",
         env!("CARGO_PKG_VERSION"),
+        commit(),
         std::env::consts::OS,
         std::env::consts::ARCH
     )
 }
 
-/// Runs the command line and returns the process exit code.
-///
-/// Output goes through `writeln!` on a locked stdout rather than `println!`,
-/// because `println!` panics when stdout is closed (`tapeout -V | head -c0`)
-/// or full (`> /dev/full`). A closed pipe means the reader has all it wanted,
-/// so it exits 0 quietly; any other write failure is a real error, exit 1.
-fn main() -> ExitCode {
-    let wants_version = std::env::args_os()
-        .skip(1)
-        .any(|a| a == "-V" || a == "--version");
-    if !wants_version {
-        return ExitCode::SUCCESS;
-    }
-    match writeln!(io::stdout().lock(), "{}", version_line()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::version_line;
+    use super::*;
 
-    /// The smoke job in `release.yml` matches the prefix `tapeout 0.1.0 (`, so
-    /// this pins the exact shape it relies on.
+    /// An argument that isn't valid UTF-8 on this OS: a stray `0xFF` byte on
+    /// Unix, a lone UTF-16 surrogate on Windows.
+    fn not_utf8() -> OsString {
+        #[cfg(unix)]
+        let bad = {
+            use std::os::unix::ffi::OsStrExt;
+            std::ffi::OsStr::from_bytes(b"\xff").to_owned()
+        };
+        #[cfg(windows)]
+        let bad = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xD800])
+        };
+        bad
+    }
+
+    /// Turns string literals into the `OsString`s `parse_args` takes.
+    fn os(args: &[&str]) -> Vec<OsString> {
+        args.iter().map(OsString::from).collect()
+    }
+
+    /// Runs `report` into a buffer and returns its exit code and text.
+    fn reported(err: &Error, formula: Option<&str>) -> (i32, String) {
+        let mut buf = Vec::new();
+        let code = report(err, formula, &mut buf);
+        (code, String::from_utf8(buf).unwrap())
+    }
+
+    /// The smoke job in `release.yml` matches the prefix `tapeout 0.1.0 (`,
+    /// so this pins the exact shape it relies on.
     #[test]
     fn version_line_shape() {
         let line = version_line();
         assert!(line.starts_with("tapeout 0.1.0 ("), "{line}");
         assert!(line.ends_with(')'), "{line}");
+    }
+
+    /// Spec §5.1's precedence rules, the ones `tests/cli.rs` doesn't spawn
+    /// a process for: help beats version and every bad argument, but only
+    /// before `--`; only the first `--` is special; flags with no formula
+    /// are the bare usage; an empty argument is an (empty) formula.
+    #[test]
+    fn flag_precedence() {
+        let run = |f: &str, no_color| {
+            Ok(Cmd::Run {
+                formula: f.to_owned(),
+                no_color,
+            })
+        };
+        assert_eq!(parse_args(&os(&["--frobnicate", "-h"])), Ok(Cmd::Help));
+        assert_eq!(parse_args(&os(&["-V", "--help"])), Ok(Cmd::Help));
+        assert_eq!(parse_args(&[not_utf8(), "-h".into()]), Ok(Cmd::Help));
+        assert_eq!(parse_args(&os(&["--version", "-x"])), Ok(Cmd::Version));
+        assert_eq!(parse_args(&os(&["--", "-h"])), run("-h", false));
+        assert_eq!(parse_args(&os(&["--", "-V"])), run("-V", false));
+        assert_eq!(
+            parse_args(&os(&["a", "--no-color", "--", "--no-color", "b"])),
+            run("a --no-color b", true)
+        );
+        assert_eq!(parse_args(&os(&["--", "--", "a"])), run("-- a", false));
+        assert_eq!(parse_args(&os(&[""])), run("", false));
+        for flags_only in [&[][..], &["--no-color"], &["--"], &["--no-color", "--"]] {
+            assert!(
+                matches!(
+                    parse_args(&os(flags_only)),
+                    Err(Error::Usage { hint: None, .. })
+                ),
+                "{flags_only:?}"
+            );
+        }
+    }
+
+    /// The spec §5.3 hint of every formula error the library can raise
+    /// today, as (formula, hint) pairs: items 1 to 16, 19, 23 to 25 and
+    /// 42 to 45 (17 and 18 need long inputs, built in [`formula_hints`]).
+    /// Items 20 to 22 (synthesis), 26 and 27 (several outputs) join when
+    /// their stages merge.
+    // One row per line reads as the table it is; rustfmt would split every
+    // long row over four lines.
+    #[rustfmt::skip]
+    const FORMULA_HINTS: [(&str, &str); 27] = [
+        ("", "type a formula, e.g. tapeout '(a&b)|~c'"),
+        ("a &", "'&' needs a signal on each side, e.g. 'a & b'"),
+        ("a |", "'|' needs a signal on each side, e.g. 'a | b'"),
+        ("a ^", "'^' needs a signal on each side, e.g. 'a ^ b'"),
+        ("~", "'~' needs a signal after it, e.g. '~a'"),
+        ("y =", "put a formula after '=', e.g. 'y = a & b'"),
+        ("(a & b", "add the missing ')', e.g. '(a & b)'"),
+        ("a)", "remove it, or add the matching '(' before it"),
+        ("a b", "join signals with & | or ^, e.g. 'a & b'"),
+        ("y = a = b", "write one 'name = formula' per output"),
+        ("A & b", "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)"),
+        ("a + b", "'+' is not an operator here: use | for OR"),
+        ("a * b", "'*' is not an operator here: use & for AND"),
+        ("a'", "use ~a for NOT"),
+        ("‘a & b’", "that is a typographic quote from a document; type a plain ' instead"),
+        ("“a & b”", "that is a typographic quote from a document; type a plain ' instead"),
+        ("a\u{a0}& b", "retype the spaces; copy-paste brought in a non-breaking space"),
+        ("a & é", "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces"),
+        ("abcdefghi & b", "use a shorter name, e.g. 'a1'"),
+        ("a&b&c&d&e", "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""),
+        ("a = a & b", "name the output something else, e.g. 'y = a & b'"),
+        ("out & a", "name the output, e.g. 'y = out & a'"),
+        ("s = a^b; co = a&b", "run one output at a time, e.g. 'co = a & b'"),
+        ("a && b", "'&&' is not an operator here: use a single & for AND"),
+        ("a || b", "'||' is not an operator here: use a single | for OR"),
+        ("a == b", "'==' is not an operator here: for equal write ~(a ^ b)"),
+        ("a != b", "'!=' is not an operator here: for not-equal write a ^ b"),
+    ];
+
+    /// [`FORMULA_HINTS`] plus items 17 and 18, whose inputs are too long to
+    /// write out: 300 bytes, and 33 nested parentheses.
+    fn formula_hints() -> Vec<(String, &'static str)> {
+        let mut all: Vec<_> = FORMULA_HINTS
+            .iter()
+            .map(|&(f, h)| (f.to_owned(), h))
+            .collect();
+        all.push((
+            "a|".repeat(150),
+            "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms",
+        ));
+        all.push((
+            format!("{}a{}", "(".repeat(33), ")".repeat(33)),
+            "remove redundant ( ) or ~~ pairs",
+        ));
+        all
+    }
+
+    /// Reports `err` and checks that it exits 1 with `hint` as its last line.
+    fn assert_hint(err: &Error, formula: Option<&str>, hint: &str) {
+        let (code, text) = reported(err, formula);
+        assert_eq!(code, 1, "{text}");
+        assert!(text.ends_with(&format!("\nhint: {hint}\n")), "{text}");
+    }
+
+    /// Every exit-1 error that can happen today prints its exact spec §5.3
+    /// hint as its last line, through the real code path: the library for
+    /// formula errors, `parse_args` for command-line ones (items 28 to 31).
+    /// The two exceptions the spec allows, the bare usage and a write
+    /// failure, are checked to have no hint at all. Items 32 to 40 and 46
+    /// (`--break` and `verify`) join when those commands exist.
+    #[test]
+    fn every_user_error_has_hint() {
+        for (f, hint) in formula_hints() {
+            assert_hint(&tapeout::run(&f).expect_err(&f), Some(&f), hint);
+        }
+        let args = [
+            (os(&["--frobnicate"]), "tapeout --help lists every option"),
+            (
+                os(&["-a"]),
+                "for NOT write ~a, or put -- before a formula that starts with -",
+            ),
+            (os(&["--no-color=1", "a&b"]), "use --no-color"),
+            (
+                vec![not_utf8()],
+                "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
+            ),
+        ];
+        for (a, hint) in args {
+            assert_hint(&parse_args(&a).expect_err("a usage error"), None, hint);
+        }
+        for no_hint in [
+            parse_args(&[]).unwrap_err(),
+            Error::Io("disk full".to_owned()),
+        ] {
+            let (code, text) = reported(&no_hint, None);
+            assert_eq!(code, 1);
+            assert!(!text.contains("hint:"), "{text}");
+        }
+    }
+
+    /// Spec §5.4's table: every variant `Error` has today exits 1 through
+    /// `report`, since each is the user's input or the user's disk. When a
+    /// stage adds a variant (`Drc` and `Lvs` exit 2), it gets a row here.
+    #[test]
+    fn report_exit_codes() {
+        let s = String::from;
+        #[rustfmt::skip]
+        let table = [
+            (Error::Parse { col: 1, msg: s("expected operand at column 1"), hint: Some(s("type a formula")) }, 1),
+            (Error::TooLong { len: 300 }, 1),
+            (Error::TooDeep, 1),
+            (Error::IdentTooLong { col: 1, len: 9 }, 1),
+            (Error::TooManyInputs { names: ["a", "b", "c", "d", "e"].map(s).to_vec() }, 1),
+            (Error::NameClash { name: s("a"), default_output: false }, 1),
+            (Error::Usage { msg: s(USAGE), hint: None }, 1),
+            (Error::Usage { msg: s("--no-color takes no value"), hint: Some(s("use --no-color")) }, 1),
+            (Error::Io(s("No space left on device (os error 28)")), 1),
+        ];
+        for (e, code) in &table {
+            assert_eq!(reported(e, Some("a")).0, *code, "{e:?}");
+        }
+    }
+
+    /// The panic hook's block (spec §5.4), line for line: the crash line,
+    /// where it happened, the repro line for a safe formula, the report
+    /// link. A formula outside the safe set, or none at all, drops only the
+    /// repro line, and a multi-line panic message stays on its one line.
+    #[test]
+    fn internal_error_lines_format() {
+        let build = format!(
+            "(tapeout 0.1.0 {} {}-{})",
+            commit(),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        );
+        assert_eq!(
+            internal_error_lines("src/route.rs:123", "index out of bounds", Some("(a&b)|~c")),
+            format!(
+                "internal error: tapeout crashed (a bug in tapeout, not in your formula)\n  \
+                 at src/route.rs:123: index out of bounds\n  \
+                 repro: tapeout '(a&b)|~c'   {build}\n  \
+                 report: https://github.com/keirsalterego/tapeout/issues/new\n"
+            )
+        );
+        assert!(
+            internal_error_lines("x.rs:1", "m", Some("s = a_1;\tco = !b"))
+                .contains("  repro: tapeout 's = a_1;\tco = !b'   (")
+        );
+        for unsafe_formula in [
+            Some("a' ; rm -rf ~ '"),
+            Some("A & b"),
+            Some("$(x)"),
+            Some("a\nb"),
+            None,
+        ] {
+            let block = internal_error_lines("src/main.rs:1", "two\nlines", unsafe_formula);
+            assert_eq!(
+                block,
+                "internal error: tapeout crashed (a bug in tapeout, not in your formula)\n  \
+                 at src/main.rs:1: two?lines\n  \
+                 report: https://github.com/keirsalterego/tapeout/issues/new\n",
+                "{unsafe_formula:?}"
+            );
+        }
+    }
+
+    /// Spec §5.8's colour rule over every combination of its six inputs
+    /// (2^5 switches times three `TERM` values: unset, `dumb`, a real
+    /// terminal). Exactly seven of the 96 turn colour on, all with a TTY, no
+    /// `NO_COLOR` and no flag; I list them by hand rather than restating the
+    /// rule, so the test is the truth table itself.
+    #[test]
+    fn color_enabled_truth_table() {
+        let mut on = Vec::new();
+        for bits in 0..32_u8 {
+            let [tty, no_color, flag, wt, windows] = [0, 1, 2, 3, 4].map(|i| (bits >> i) & 1 == 1);
+            for term in [None, Some("dumb"), Some("xterm-256color")] {
+                if color_enabled(tty, no_color, flag, term, wt, windows) {
+                    on.push((term, wt, windows));
+                }
+                // The three conditions with no exception: any one of them
+                // alone turns colour off.
+                if !tty || no_color || flag || term == Some("dumb") {
+                    assert!(!color_enabled(tty, no_color, flag, term, wt, windows));
+                }
+            }
+        }
+        let xterm = Some("xterm-256color");
+        assert_eq!(
+            on,
+            [
+                // Not Windows: colour whatever WT_SESSION says.
+                (None, false, false),
+                (xterm, false, false),
+                (None, true, false),
+                (xterm, true, false),
+                // Windows: TERM or WT_SESSION is needed; with neither (the
+                // classic console), it stays off.
+                (xterm, false, true),
+                (None, true, true),
+                (xterm, true, true),
+            ]
+        );
+    }
+
+    /// `printable` replaces exactly the C0, DEL and C1 characters, one `?`
+    /// each, and leaves every other character alone, including non-ASCII
+    /// text, the no-break space and the typographic quotes the parser
+    /// names in its own errors.
+    #[test]
+    fn printable_replaces_each_control_char_with_one_mark() {
+        assert_eq!(
+            printable("a\tb\rc\nd\0e\u{1b}f\u{7f}g\u{80}h\u{9f}i"),
+            "a?b?c?d?e?f?g?h?i"
+        );
+        assert_eq!(printable("é\u{a0}😀‘’ \u{a1}"), "é\u{a0}😀‘’ \u{a1}");
     }
 }
