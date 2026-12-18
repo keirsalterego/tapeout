@@ -27,3 +27,32 @@ pub mod synth;
 // spec calls generate.rs gen.rs, but `gen` is reserved in Rust 2024.
 pub mod generate;
 pub mod rng;
+// The terminal drawing and the report lines under it.
+pub mod render;
+
+use error::Error;
+use parse::Design;
+
+/// Everything one run of tapeout learned about a formula, ready to draw.
+///
+/// For now it holds only the parsed design. Each stage adds its result here
+/// as it lands (the netlist, the layout, the extracted netlist, the factory
+/// test, the notes), so `run` and `render` keep the signatures the CLI is
+/// built against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// The parsed formula: one or more named outputs.
+    pub design: Design,
+}
+
+/// Runs the whole pipeline on one formula.
+///
+/// # Errors
+///
+/// Any [`Error`] a stage reports: a bad formula (exit 1) or a layout that
+/// tapeout rejected itself (exit 2).
+pub fn run(src: &str) -> Result<Report, Error> {
+    // shortcut: parse only, until synthesis and layout merge into this
+    // function.
+    parse::parse(src).map(|design| Report { design })
+}

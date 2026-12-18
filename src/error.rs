@@ -153,6 +153,24 @@ pub enum Error {
         /// output, not to rename it.
         default_output: bool,
     },
+    /// The command line itself is wrong: an unknown option, a flag with a
+    /// value it doesn't take, no formula at all.
+    ///
+    /// These are the CLI's mistakes to report, not the parser's, but they
+    /// live in the same enum so `main` has one path from any error to its
+    /// text, hint and exit code.
+    Usage {
+        /// The whole error line, e.g. `unknown option '--frobnicate'`.
+        msg: String,
+        /// The `hint:` line. `None` only for the bare no-arguments usage,
+        /// where the usage text already says everything.
+        hint: Option<String>,
+    },
+    /// Writing the output failed for a reason other than a closed pipe, for
+    /// example a full disk (`> /dev/full`). The string is the OS's own
+    /// description. A closed pipe is not an error at all: the reader has
+    /// everything it wanted, so tapeout exits 0.
+    Io(String),
 }
 
 impl Error {
@@ -169,7 +187,9 @@ impl Error {
             | Error::TooDeep
             | Error::IdentTooLong { .. }
             | Error::TooManyInputs { .. }
-            | Error::NameClash { .. } => 1,
+            | Error::NameClash { .. }
+            | Error::Usage { .. }
+            | Error::Io(_) => 1,
         }
     }
 
@@ -182,7 +202,10 @@ impl Error {
     /// depends only on the variant, so it lives here.
     pub fn hint(&self) -> Option<String> {
         let hint = match self {
-            Error::Parse { hint, .. } => return hint.clone(),
+            Error::Parse { hint, .. } | Error::Usage { hint, .. } => return hint.clone(),
+            // There's nothing a user can change in the formula to fix a full
+            // disk, so a write failure gets no hint.
+            Error::Io(_) => return None,
             Error::TooLong { .. } => {
                 "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms"
             }
@@ -239,6 +262,8 @@ impl fmt::Display for Error {
                 name,
                 default_output: true,
             } => write!(f, "input '{name}' clashes with the default output name"),
+            Error::Usage { msg, .. } => f.write_str(msg),
+            Error::Io(reason) => write!(f, "could not write output: {reason}"),
         }
     }
 }
