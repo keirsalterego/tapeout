@@ -16,3 +16,7 @@
 // because rustdoc would then resolve the module's intra-doc links from here,
 // where names like `Rng` are not in scope.
 pub mod rng;
+// The example formulas and the random formula generator. The spec calls this
+// file gen.rs, but `gen` is a reserved keyword in Rust 2024, so it's
+// generate.rs.
+pub mod generate;
