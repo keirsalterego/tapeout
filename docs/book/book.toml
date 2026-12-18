@@ -1,0 +1,17 @@
+# The tapeout book: how I built a formula-to-chip pipeline in 72 hours, one
+# stage per chapter. Code shown in the book is included straight from src/
+# with mdbook anchors, so it can never drift from what actually ships.
+[book]
+title = "Building tapeout"
+authors = ["Manish"]
+language = "en"
+src = "src"
+
+[build]
+# I keep the rendered site under target/, which git already ignores.
+build-dir = "../../target/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/keirsalterego/tapeout"
+site-url = "/tapeout/"

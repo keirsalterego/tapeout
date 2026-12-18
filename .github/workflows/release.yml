@@ -1,0 +1,141 @@
+# Release: on every `v*` tag I build four binaries, publish them on a GitHub
+# release, and then download and run them on four fresh runners. The point of
+# the smoke job is the judge who has no Rust: if the binary path breaks, I
+# want CI to tell me before a judge does.
+#
+# While the repo is private, anonymous downloads fail, so the smoke job
+# fetches the asset with an authenticated `gh release download`. Once the repo
+# is public it runs the README's own install line instead, verbatim.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  RUST_PIN: "1.98.1"
+
+jobs:
+  build:
+    name: build ${{ matrix.asset }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset: tapeout-Linux-x86_64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, asset: tapeout-Darwin-arm64 }
+          # I cross-build the Intel Mac binary on the arm64 runner: it is
+          # cheaper than a second macOS job, and the smoke job still runs it
+          # on a real Intel Mac.
+          - { os: macos-latest, target: x86_64-apple-darwin, asset: tapeout-Darwin-x86_64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: tapeout-Windows-x86_64.exe }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      ASSET: ${{ matrix.asset }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain and target
+        run: rustup toolchain install "$RUST_PIN" --profile minimal -t "$TARGET" && rustup default "$RUST_PIN"
+      - name: Build
+        run: |
+          # A static CRT means the Windows binary runs without the Visual C++
+          # redistributable installed; musl does the same job on Linux.
+          if [ "$RUNNER_OS" = Windows ]; then export RUSTFLAGS="-C target-feature=+crt-static"; fi
+          cargo build --profile dist --target "$TARGET"
+      - name: Name the binary after its platform
+        run: |
+          src="target/$TARGET/dist/tapeout"
+          if [ "$RUNNER_OS" = Windows ]; then src="$src.exe"; fi
+          mkdir -p out
+          cp "$src" "out/$ASSET"
+          if [ "$RUNNER_OS" = Linux ]; then file "out/$ASSET"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: out/${{ matrix.asset }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # An -rc tag is a dry run of this pipeline, so it is a prerelease and
+          # never becomes "latest" (the README's install line points at latest).
+          case "$TAG" in
+            *-rc*) kind=(--prerelease) ;;
+            *) kind=(--latest) ;;
+          esac
+          gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --title "tapeout $TAG" \
+            --notes "Static binaries for Linux x86_64, macOS (Apple silicon and Intel) and Windows x86_64. See the README for the one-line install and what to try first." \
+            "${kind[@]}"
+
+  smoke:
+    name: smoke ${{ matrix.os }}
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, asset: tapeout-Linux-x86_64 }
+          - { os: macos-latest, asset: tapeout-Darwin-arm64 }
+          - { os: macos-15-intel, asset: tapeout-Darwin-x86_64 }
+          - { os: windows-latest, asset: tapeout-Windows-x86_64.exe }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      ASSET: ${{ matrix.asset }}
+      PRIVATE: ${{ github.event.repository.private }}
+    steps:
+      - name: Download the binary the way a user would
+        run: |
+          bin=./tapeout
+          if [ "$RUNNER_OS" = Windows ]; then bin=./tapeout.exe; fi
+          if [ "$PRIVATE" = true ]; then
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$ASSET" -O "$bin"
+          else
+            case "$TAG" in
+              *-rc*) curl -fsSLo "$bin" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET" ;;
+              # These two lines must match the README's install lines exactly.
+              *) if [ "$RUNNER_OS" = Windows ]; then
+                   curl.exe -fsSLo tapeout.exe "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/tapeout-Windows-x86_64.exe"
+                 else
+                   curl -fsSLo tapeout "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/tapeout-$(uname -s)-$(uname -m)"
+                 fi ;;
+            esac
+          fi
+          chmod +x "$bin"
+          echo "BIN=$bin" >> "$GITHUB_ENV"
+      - name: --version
+        run: |
+          out=$("$BIN" --version)
+          echo "$out"
+          case "$out" in "tapeout 0.1.0 ("*) ;; *) echo "unexpected --version output"; exit 1 ;; esac
+      - name: The hero formula (full releases)
+        if: ${{ !contains(github.ref_name, '-rc') }}
+        run: |
+          "$BIN" '(a&b)|~c'
+          # verify arrives with Task 9c; until then --help does not list it.
+          if grep -q 'tapeout verify' <<<"$("$BIN" --help)"; then "$BIN" verify 20; fi
+      - name: Static on a different libc (alpine)
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD:/t" alpine /t/tapeout --version
