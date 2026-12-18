@@ -523,6 +523,22 @@ mod tests {
     use crate::synth::{NetId, synth};
     use crate::{layout, layout_with};
 
+    /// One step past the east edge is off the die, not the next row's first
+    /// tile: the row-major index of `(w, y)` is `(0, y + 1)`'s, so only the
+    /// bounds check tells them apart. Same for `at_mut`, and for the south
+    /// edge, where the index would run off the end of the tiles.
+    #[test]
+    fn at_is_none_one_past_each_edge() {
+        let mut g = Grid::new(3, 2);
+        g.at_mut(0, 1).unwrap().m1 = 1;
+        assert_eq!(g.at(3, 0), None);
+        assert!(g.at_mut(3, 0).is_none());
+        assert_eq!(g.at(0, 2), None);
+        assert!(g.at_mut(0, 2).is_none());
+        assert_eq!(g.at(2, 1).map(|t| t.m1), Some(0));
+        assert_eq!(g.at(0, 1).map(|t| t.m1), Some(1));
+    }
+
     /// The side bits are four distinct single bits, M1 uses only E and W, M2
     /// only N and S, and `opposite` pairs them up. Every later stage leans on
     /// these four constants, so I pin them.
