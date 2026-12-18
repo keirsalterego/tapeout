@@ -112,6 +112,15 @@ const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
 /// they didn't, and the lines under it tell them how to report it.
 const CRASHED: &str = "internal error: tapeout crashed (a bug in tapeout, not in your formula)";
 
+/// The second line of the block for an error with exit code 2, when tapeout
+/// refused a layout it drew itself (spec §5.4).
+///
+/// The first line (from the error's own `Display`) says what the check
+/// found, in chip terms a user may not know. This one says what it means
+/// for them: their formula is fine, the bug is mine, and nothing they could
+/// use came out of the run.
+const NOT_YOURS: &str = "  this is a bug in tapeout, not in your formula; no layout was accepted";
+
 /// The formula being run, kept where the panic hook can find it.
 ///
 /// A panic hook is a plain function with no access to `main`'s variables,
@@ -355,6 +364,19 @@ fn unknown_option(arg: &str) -> Error {
 /// layout: it's printed as is, with no `error:` and no hint, because the
 /// usage already says everything.
 ///
+/// An error with exit code 2 is tapeout refusing its own layout, a bug in my
+/// code, and gets the spec's bug block instead (§5.4):
+///
+/// ```text
+/// error: tapeout rejected its own layout: DRC found 2 violations; first: SHORT at x=2 y=0: ...
+///   this is a bug in tapeout, not in your formula; no layout was accepted
+///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.0 abc1234 linux-x86_64)
+///   report: https://github.com/keirsalterego/tapeout/issues/new
+/// ```
+///
+/// No caret and no hint: the formula is fine, so there is nothing in it to
+/// point at or to change. The repro line follows [`bug_tail`]'s rule.
+///
 /// I build the whole text first and write it with one call. stderr isn't
 /// buffered, so line-by-line writes would be one system call each, and a
 /// write that fails halfway would leave half a message.
@@ -366,6 +388,10 @@ fn unknown_option(arg: &str) -> Error {
 fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
     let text = match err {
         Error::Usage { msg, hint: None } => format!("{msg}\n"),
+        // Keyed on the exit code rather than on `Drc | Lvs` by name, so any
+        // later exit-2 variant gets the bug block too, not the user-error
+        // layout with its promise of a hint.
+        _ if err.exit_code() == 2 => format!("error: {err}\n{NOT_YOURS}\n{}", bug_tail(formula)),
         _ => {
             let mut text = format!("error: {err}\n");
             if let (Some(f), Error::Parse { col, .. } | Error::IdentTooLong { col, .. }) =
@@ -499,19 +525,33 @@ fn printable(s: &str) -> String {
 ///
 /// `at` is the file and line from the panic's location, `msg` is the panic
 /// message (through [`printable`], since it could quote user text and must
-/// stay on one line), and `formula` is what was being run, if anything.
+/// stay on one line), and `formula` is what was being run, if anything. The
+/// last lines are [`bug_tail`]'s, shared with the exit-2 errors.
+// ANCHOR: internal_error_lines
+fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
+    format!(
+        "{CRASHED}\n  at {at}: {}\n{}",
+        printable(msg),
+        bug_tail(formula)
+    )
+}
+// ANCHOR_END: internal_error_lines
+
+/// The last lines of every bug block, a crash or a refused layout: the
+/// repro line, when it's safe to print, and where to report the bug.
 ///
 /// The repro line is the one a user pastes into a bug report, and into
 /// their own shell to try again, so I print it only when the formula
 /// matches `[a-z0-9_ ~!&^|()=;\t]*`. Inside single quotes, sh-style shells
 /// and PowerShell take every one of those characters literally, and none
-/// of them is a `'` that would end the quoting early. A formula outside that set (with a quote,
-/// a `$`, a newline, a control character) gets no repro line at all,
-/// rather than a command that would do something other than reproduce the
-/// crash. The build identity in brackets pins the exact binary.
-// ANCHOR: internal_error_lines
-fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
-    let mut text = format!("{CRASHED}\n  at {at}: {}\n", printable(msg));
+/// of them is a `'` that would end the quoting early. A formula outside that
+/// set (with a quote, a `$`, a newline, a control character), or no formula
+/// at all, gets no repro line, rather than a command that would do something
+/// other than reproduce the bug. The build identity in brackets pins the
+/// exact binary.
+// ANCHOR: bug_tail
+fn bug_tail(formula: Option<&str>) -> String {
+    let mut text = String::new();
     if let Some(f) = formula.filter(|f| {
         f.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_ ~!&^|()=;\t".contains(&b))
@@ -531,7 +571,7 @@ fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
     ));
     text
 }
-// ANCHOR_END: internal_error_lines
+// ANCHOR_END: bug_tail
 
 /// The short commit hash this binary was built from, or `dev`.
 ///
@@ -744,14 +784,17 @@ mod tests {
         }
     }
 
-    /// Spec §5.4's table: every variant `Error` has today exits 1 through
-    /// `report`, since each is the user's input or the user's disk. When a
-    /// stage adds a variant (`Drc` and `Lvs` exit 2), it gets a row here.
+    /// Spec §5.4's table, through `report`: every user error exits 1 (the
+    /// user's input or the user's disk), and the two checkers' errors exit 2
+    /// (a layout tapeout drew wrong). When a stage adds a variant, it gets a
+    /// row here.
     #[test]
     fn report_exit_codes() {
         let s = String::from;
         #[rustfmt::skip]
         let table = [
+            (Error::Drc(vec![]), 2),
+            (Error::Lvs(s("structural: cell 0 (ND2) pin A: expected net a, found net b")), 2),
             (Error::Parse { col: 1, msg: s("expected operand at column 1"), hint: Some(s("type a formula")) }, 1),
             (Error::TooLong { len: 300 }, 1),
             (Error::TooDeep, 1),
@@ -767,15 +810,54 @@ mod tests {
         }
     }
 
-    /// The exit-2 block for `Drc` and `Lvs` (spec §5.4): the 4-line block,
-    /// and no repro line for a formula outside the safe set.
+    /// The exit-2 block for `Drc` and `Lvs` (spec §5.4), line for line: the
+    /// error line, the "bug in tapeout" line, the repro line, the report
+    /// link, and exit code 2. For a formula outside the safe set (`a'b`,
+    /// whose quote would end the shell quoting early) the repro line is left
+    /// out and the other three stay.
     #[test]
-    #[ignore = "waits for Error::Drc and Error::Lvs (Tasks 5 and 6)"]
     fn report_exit_2_has_repro_line() {
-        todo!(
-            "report Error::Drc and Error::Lvs for '(a&b)|~c' and expect the §5.4 block; \
-             then once more for \"a'b\" and expect no repro line"
+        use tapeout::drc::{Rule, Violation};
+        let violation = |rule, x, y, detail: &str| Violation {
+            rule,
+            x,
+            y,
+            detail: detail.to_owned(),
+        };
+        let drc = Error::Drc(vec![
+            violation(Rule::Short, 2, 0, "one piece of metal touches nets a and b"),
+            violation(Rule::Open, 7, 5, "net a is broken into separate pieces"),
+        ]);
+        let lvs = Error::Lvs("structural: cell 0 (ND2) pin A: expected net a, found net b".into());
+        let build = format!(
+            "(tapeout 0.1.0 {} {}-{})",
+            commit(),
+            std::env::consts::OS,
+            std::env::consts::ARCH
         );
+        for (err, found) in [
+            (
+                drc,
+                "DRC found 2 violations; first: SHORT at x=2 y=0: \
+                 one piece of metal touches nets a and b",
+            ),
+            (
+                lvs,
+                "LVS structural: cell 0 (ND2) pin A: expected net a, found net b",
+            ),
+        ] {
+            let head = format!(
+                "error: tapeout rejected its own layout: {found}\n  \
+                 this is a bug in tapeout, not in your formula; no layout was accepted\n"
+            );
+            let report = "  report: https://github.com/keirsalterego/tapeout/issues/new\n";
+            let repro = format!("  repro: tapeout '(a&b)|~c'   {build}\n");
+            assert_eq!(
+                reported(&err, Some("(a&b)|~c")),
+                (2, format!("{head}{repro}{report}"))
+            );
+            assert_eq!(reported(&err, Some("a'b")), (2, format!("{head}{report}")));
+        }
     }
 
     /// The panic hook's block (spec §5.4), line for line: the crash line,

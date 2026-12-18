@@ -75,8 +75,9 @@
 //! The pipeline is `parse → synth → place → route → extract → drc → lvs →
 //! atpg → render`. Extraction reads only the [`Layout`] (the grid and the
 //! pin positions) and hands an [`Extraction`] to DRC, which judges the
-//! connections against the wiring rules, and to LVS, which is specified to
-//! rebuild a netlist from the components the pins landed on. The invariants they rely on:
+//! connections against the wiring rules, and to LVS, which rebuilds a
+//! netlist from the components the pins landed on. The invariants they rely
+//! on:
 //!
 //! - `component[i]` is `Some` exactly when node `i` has metal, that is, when
 //!   the tile has side bits on that layer.

@@ -34,12 +34,14 @@ pub mod render;
 pub mod corrupt;
 // The checkers, which re-read the routed layout from its geometry alone:
 // extraction finds what the metal connects, DRC judges it against the
-// wiring rules.
+// wiring rules, and LVS rebuilds the netlist from it and compares that with
+// the formula.
 pub mod drc;
 pub mod extract;
 // The factory test: every stuck wire that can change an output, and the
 // fewest input rows that catch them all.
 pub mod atpg;
+pub mod lvs;
 
 use error::Error;
 use parse::Design;
@@ -49,9 +51,9 @@ use synth::Netlist;
 
 /// Everything one run of tapeout learned about a formula, ready to draw.
 ///
-/// For now it holds the parsed design and its netlist. Each later stage
-/// adds its result here as it lands (the layout, the extracted netlist, the
-/// factory test, the notes), so `run` and `render` keep the signatures the
+/// It holds each stage's result, from the parsed design to the netlist the
+/// checkers rebuilt from the drawn metal. The factory test and the notes join
+/// it when their stages land, so `run` and `render` keep the signatures the
 /// CLI is built against.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
@@ -60,26 +62,86 @@ pub struct Report {
     /// The gates synthesis chose for it, after constant folding: the
     /// netlist every later stage places, routes and checks against.
     pub netlist: Netlist,
+    /// The placed and routed chip: the cells, the die pins and the metal,
+    /// which is what the terminal drawing shows.
+    pub layout: Layout,
+    /// The netlist LVS rebuilt from the layout's metal alone. A report only
+    /// exists once LVS has passed, and then this equals [`Report::netlist`]
+    /// field for field. Later stages read this one anyway, so the factory
+    /// test is computed on what was drawn, not on what was meant.
+    pub extracted: Netlist,
 }
 
-/// Runs the whole pipeline on one formula.
+// ANCHOR: run
+/// Runs the whole pipeline on one formula: parse the text into a design,
+/// synthesise the design into gates, lay the gates out on a die, and check
+/// the layout against the wiring rules and the formula.
 ///
-/// So far that's two stages: parse the text into a design, then synthesise
-/// the design into gates. The first error stops the run, so a formula that
-/// doesn't parse never reaches synthesis.
+/// The first error stops the run, so a formula that doesn't parse never
+/// reaches synthesis, and a layout that fails DRC never reaches LVS.
 ///
 /// # Errors
 ///
 /// Any [`Error`] a stage reports: a bad formula (exit 1), a formula with
 /// nothing to build or too much to build (exit 1), or a layout that tapeout
-/// rejected itself (exit 2).
+/// rejected itself, [`Error::Drc`] or [`Error::Lvs`] (exit 2).
 pub fn run(src: &str) -> Result<Report, Error> {
-    // shortcut: parse and synthesis only, until layout and the checks merge
-    // into this function.
     let design = parse::parse(src)?;
     let netlist = synth::synth(&design)?;
-    Ok(Report { design, netlist })
+    let layout = layout(&netlist);
+    let extracted = signoff(&design, &netlist, &layout)?;
+    Ok(Report {
+        design,
+        netlist,
+        layout,
+        extracted,
+    })
 }
+// ANCHOR_END: run
+
+// ANCHOR: signoff
+/// Checks a finished layout: extracts its connectivity from the metal, runs
+/// DRC on it, and only if DRC finds nothing, runs LVS. Returns the netlist
+/// LVS rebuilt from the metal.
+///
+/// The order lives here, in one function, because everything that checks a
+/// layout goes through it: `run` for every formula, and later `--break`, the
+/// corruption sweep and `verify`. DRC must come first. A short or a break
+/// reported by LVS reads as "this pin found the wrong net" or "this output
+/// is wrong on row 5", true but useless; DRC says which nets touch, and on
+/// which tile. And once DRC passes, the pieces of metal are exactly the nets
+/// the router was asked to draw, so an LVS failure after it can only mean the
+/// labels or the netlist were wrong, never the metal ([`lvs`] explains why).
+///
+/// Extraction runs once and both checkers read it, so the two can never
+/// disagree about what the metal connects.
+///
+/// # Errors
+///
+/// [`Error::Drc`] with every violation, sorted, if DRC finds any; otherwise
+/// [`Error::Lvs`] if the layout doesn't match the netlist or the formula.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::{layout, parse::parse, signoff, synth::synth};
+///
+/// let d = parse("(a&b)|~c")?;
+/// let n = synth(&d)?;
+/// // A layout the router drew for `n` passes, and the netlist rebuilt from
+/// // its metal is the one synthesis built.
+/// assert_eq!(signoff(&d, &n, &layout(&n))?, n);
+/// # Ok::<(), tapeout::error::Error>(())
+/// ```
+pub fn signoff(d: &Design, n: &Netlist, l: &Layout) -> Result<Netlist, Error> {
+    let e = extract::extract(l);
+    let violations = drc::drc(l, n, &e);
+    if !violations.is_empty() {
+        return Err(Error::Drc(violations));
+    }
+    lvs::lvs(d, n, l, &e)
+}
+// ANCHOR_END: signoff
 
 // ANCHOR: layout
 /// Lays out a netlist, letting `edit` change the placement before the wires
