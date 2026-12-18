@@ -74,7 +74,7 @@ const HELP: &str = concat!(
 
 usage:
   tapeout '<formula>' [--no-color] [--break KIND]
-  tapeout verify [N] [--seed S]  check N random chips (default 1000, about 2 s)
+  tapeout verify [N] [--seed S]  check N random chips (default 10000, about 2 s)
 
 formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1

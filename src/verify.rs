@@ -52,12 +52,12 @@ use crate::{layout, signoff};
 /// How many designs `tapeout verify` checks with no count given.
 ///
 /// I measured release builds on my laptop: the 20-layout corruption sweep
-/// costs about 1.5 s whatever the count, and each design adds about 0.2 ms,
-/// so 1,000 designs finish in about 2 s, and 10,000 in 3.5 s on a quiet
-/// machine (11 s while other builds ran). A judge should see the verdict
-/// while still watching, on any laptop, so the default is 1,000; `verify
-/// 10000` is there for anyone who wants more.
-pub const DEFAULT_N: u64 = 1_000;
+/// costs about 0.3 s whatever the count, and each design adds about 0.1 ms,
+/// so 10,000 designs finish in 1.2 s (and about four times that while other
+/// builds were running). A judge should see the verdict while still
+/// watching, on a slower laptop too, and 10,000 is the largest round number
+/// that stays within a couple of seconds.
+pub const DEFAULT_N: u64 = 10_000;
 
 /// The largest count `verify` accepts. Far past anything useful in one
 /// sitting, but bounded, so a typo like `verify 3000000000` is refused

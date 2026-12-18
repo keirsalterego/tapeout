@@ -234,7 +234,6 @@ fn edge_layer(w: usize, h: usize, x: usize, y: usize) -> Option<Layer> {
 mod tests {
     use super::*;
     use crate::place::fixtures;
-    use std::io::Write;
 
     /// Every edit the sweep generates changes the layout: no edit is a no-op
     /// that would pad the count. And the list is the same every time for the
@@ -260,6 +259,9 @@ mod tests {
     /// DRC or LVS or proven harmless; none is missed. The tally is printed
     /// (`--nocapture`) because the README quotes it.
     #[test]
+    // The tally goes to stderr for the README; the harness shows it only
+    // with --nocapture, which is what this lint can't know.
+    #[allow(clippy::print_stderr)]
     fn sweep_breakdown_has_no_misses() {
         let mut formulas: Vec<&str> = crate::generate::EXAMPLES.to_vec();
         formulas.extend(["~(a&b)", "s = a^b; co = a&b"]);
@@ -279,13 +281,9 @@ mod tests {
             assert!(count > 0, "{rule} never fired: {all:?}");
         }
         assert!(all.harmless > 0, "{all:?}");
-        // `eprintln!` is linted out crate-wide; a failed write here only
-        // loses a progress line.
-        let _ = writeln!(
-            std::io::stderr(),
-            "sweep on {} layouts: {all:?}",
-            formulas.len()
-        );
+        // The tally for the README; the test harness captures it unless
+        // run with --nocapture.
+        eprintln!("sweep on {} layouts: {all:?}", formulas.len());
     }
 
     /// The 6-gate full adder,

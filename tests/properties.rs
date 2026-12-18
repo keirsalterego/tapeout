@@ -43,7 +43,6 @@
 // is what I want.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::io::Write;
 use std::panic::catch_unwind;
 use std::sync::OnceLock;
 
@@ -336,6 +335,7 @@ fn oracle_partition_matches_extract() {
 /// corpus. It also prints the histogram of die sizes the README quotes
 /// (`cargo test --test properties prop_always -- --nocapture`).
 #[test]
+#[allow(clippy::print_stderr)] // shown only with --nocapture
 fn prop_always_routes_and_passes() {
     let mut sizes: std::collections::BTreeMap<(usize, usize), usize> =
         std::collections::BTreeMap::new();
@@ -355,8 +355,7 @@ fn prop_always_routes_and_passes() {
         }
     }
     let widest = sizes.keys().map(|&(w, _)| w).max().unwrap_or(0);
-    let _ = writeln!(
-        std::io::stderr(),
+    eprintln!(
         "{} layouts, {} die sizes, widest {widest} tiles: {sizes:?}",
         sizes.values().sum::<usize>(),
         sizes.len()
@@ -510,6 +509,7 @@ fn fuzz_mutated_valid_exprs() {
 /// missed edit anywhere. Too slow for the default run.
 #[test]
 #[ignore = "200 layouts × ~1,000 edits each; CI tier 2 runs it"]
+#[allow(clippy::print_stderr)] // shown only with --nocapture
 fn sweep_many_layouts() {
     let mut all = SweepTally::default();
     let layouts: Vec<_> = accepted().collect();
@@ -524,7 +524,7 @@ fn sweep_many_layouts() {
         );
         all.add(&t);
     }
-    let _ = writeln!(std::io::stderr(), "sweep: {all:?}");
+    eprintln!("sweep: {all:?}");
 }
 
 /// Both fuzzers at `TAPEOUT_CASES` scale (100,000 each by default), for the
