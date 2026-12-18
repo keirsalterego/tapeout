@@ -242,7 +242,7 @@ pub fn extract(l: &Layout) -> Extraction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corrupt::fixtures::blank;
+    use crate::corrupt::fixtures::{blank, hero};
     use crate::corrupt::{Edit, apply};
     use crate::synth::NetId;
 
@@ -412,5 +412,18 @@ mod tests {
                 component_count: 0
             }
         );
+    }
+
+    /// On the hand-drawn hero every net is exactly one component, numbered
+    /// by where it first appears in the scan: `a` starts at (2,0), `b` at
+    /// (3,1), `c` at (4,2), `n3` at (13,3), `out` at (20,6). The pins map in
+    /// pin order: the two cells' A, B, Y, then the die pins a, b, c, out.
+    #[test]
+    fn hero_has_one_component_per_net() {
+        let (l, _) = hero();
+        let e = extract(&l);
+        assert_eq!(e.component_count, 5);
+        let ids = [0, 1, 3, 3, 2, 4, 0, 1, 2, 4].map(Some);
+        assert_eq!(e.pin_component, ids);
     }
 }

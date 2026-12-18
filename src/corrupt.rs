@@ -43,7 +43,23 @@
 //! spread the same bounds check over every caller. Defining the out-of-range
 //! case away in one place means [`apply`] can't fail and never panics, which
 //! is what a fault injector inside a checker must be.
+//!
+//! # The `--break` sites
+//!
+//! `tapeout '<formula>' --break <kind>` plants one fault and shows that the
+//! checks find it. Two of the kinds are layout edits, and their sites are
+//! chosen here, so the negative tests plant exactly what `--break` plants:
+//!
+//! - [`short_edits`] bridges the first two die inputs with a strip of M2 down
+//!   the die's west edge and a via onto each input pin. Two inputs tied
+//!   together is the plainest short there is, and DRC must call it SHORT.
+//! - [`open_edit`] cuts the first wire that has room to be cut: the first
+//!   link, in scan order, between two tiles that are neither pins nor vias.
+//!   Cutting beside a via would leave the via with metal on one layer only,
+//!   and DRC would rightly report VIA before OPEN; cutting beside a pin could
+//!   strip the pin bare. Away from both, the only thing wrong is the break.
 
+use crate::extract::{link, pins};
 use crate::route::{E, Layer, Layout, N, S, Tile, W, opposite};
 
 /// One deliberate change to a layout's metal.
@@ -175,13 +191,81 @@ pub fn apply(l: &mut Layout, e: &Edit) {
 }
 // ANCHOR_END: apply
 
+// ANCHOR: short_edits
+/// The `--break short` fault: the edits that tie the first two die inputs
+/// together, and the tile §5.6 marks with an `X`.
+///
+/// The bridge is M2 down column 0 from one input pin's row to the other's,
+/// with a via on both pin tiles, so the two inputs become one piece of
+/// metal. The marker is the middle tile of the bridge, rounded north. The
+/// die inputs are the io pins in column 0, where placement puts them, in
+/// netlist input order. `None` when there are fewer than two, as for `~a`:
+/// there is nothing to short.
+pub fn short_edits(l: &Layout) -> Option<(Vec<Edit>, (usize, usize))> {
+    let mut inputs = l.placement.io.iter().filter(|p| p.x == 0);
+    let (a, b) = (inputs.next()?, inputs.next()?);
+    let (top, bottom) = (a.y.min(b.y), a.y.max(b.y));
+    let mut edits: Vec<Edit> = (top..bottom)
+        .map(|y| Edit::Link {
+            x: 0,
+            y,
+            layer: Layer::M2,
+            add: true,
+        })
+        .collect();
+    edits.extend([a, b].map(|p| Edit::Via {
+        x: 0,
+        y: p.y,
+        add: true,
+    }));
+    Some((edits, (0, top + (bottom - top) / 2)))
+}
+// ANCHOR_END: short_edits
+
+// ANCHOR: open_edit
+/// The `--break open` fault: the edit that cuts one wire, and the tile §5.6
+/// marks (the west tile of an M1 link, the north tile of an M2 link, which
+/// is the edit's own `(x, y)` in both cases).
+///
+/// It cuts the first M1 link in scan order whose two tiles are neither pin
+/// tiles nor via tiles, or, if there is none, the first such M2 link (the
+/// module docs explain the exclusions). `None` when no wire is long enough
+/// to cut that way.
+pub fn open_edit(l: &Layout) -> Option<(Edit, (usize, usize))> {
+    let g = &l.grid;
+    let pinned: Vec<(usize, usize)> = pins(&l.placement).map(|p| (p.x, p.y)).collect();
+    let free = |x, y| !pinned.contains(&(x, y)) && g.at(x, y).is_some_and(|t| !t.via);
+    for (layer, dir) in [(Layer::M1, E), (Layer::M2, S)] {
+        for y in 0..g.height() {
+            for x in 0..g.width() {
+                let Some((nx, ny)) = link(g, x, y, layer, dir) else {
+                    continue;
+                };
+                if free(x, y) && free(nx, ny) {
+                    return Some((
+                        Edit::Link {
+                            x,
+                            y,
+                            layer,
+                            add: false,
+                        },
+                        (x, y),
+                    ));
+                }
+            }
+        }
+    }
+    None
+}
+// ANCHOR_END: open_edit
+
 // Hand-drawn layouts for the checker tests, drawn through `apply`.
 #[cfg(test)]
 pub(crate) mod fixtures;
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::blank;
+    use super::fixtures::{blank, hero, pin, wire};
     use super::*;
 
     /// A link edit writes both halves of the link, east on M1 and south on
@@ -365,5 +449,65 @@ mod tests {
             apply(&mut empty, e);
         }
         assert_eq!(empty, blank(0, 0));
+    }
+
+    /// On the hero, the short bridges inputs `a` (row 5) and `b` (row 7):
+    /// two M2 links, then a via on each pin, with the marker on row 6.
+    #[test]
+    fn short_bridges_the_first_two_inputs() {
+        let (l, _) = hero();
+        let m2 = |y| Edit::Link {
+            x: 0,
+            y,
+            layer: Layer::M2,
+            add: true,
+        };
+        let via = |y| Edit::Via { x: 0, y, add: true };
+        assert_eq!(
+            short_edits(&l),
+            Some((vec![m2(5), m2(6), via(5), via(7)], (0, 6)))
+        );
+    }
+
+    /// With one die input there is nothing to short. Pins on the east edge
+    /// are die outputs and don't count as a second input.
+    #[test]
+    fn short_needs_two_inputs() {
+        let mut l = blank(5, 5);
+        l.placement.io = vec![pin(0, 1, 0), pin(4, 1, 1), pin(4, 3, 2)];
+        assert_eq!(short_edits(&l), None);
+    }
+
+    /// On the hero, the first free link is on net `a`'s top-row wire: the
+    /// link at (2,0)–(3,0) touches a via, so the cut lands one tile east.
+    #[test]
+    fn open_cuts_the_first_free_link() {
+        let (l, _) = hero();
+        let cut = Edit::Link {
+            x: 3,
+            y: 0,
+            layer: Layer::M1,
+            add: false,
+        };
+        assert_eq!(open_edit(&l), Some((cut, (3, 0))));
+    }
+
+    /// The M2 fallback when no M1 link is free, and `None` when every link
+    /// touches a pin: a two-tile wire between two pins has nowhere to cut.
+    #[test]
+    fn open_falls_back_to_m2_then_gives_up() {
+        let mut l = blank(2, 3);
+        wire(&mut l, &[(0, 0), (0, 2)]);
+        let cut = Edit::Link {
+            x: 0,
+            y: 0,
+            layer: Layer::M2,
+            add: false,
+        };
+        assert_eq!(open_edit(&l), Some((cut, (0, 0))));
+        let mut l = blank(2, 1);
+        wire(&mut l, &[(0, 0), (1, 0)]);
+        l.placement.io = vec![pin(0, 0, 0), pin(1, 0, 0)];
+        assert_eq!(open_edit(&l), None);
     }
 }
