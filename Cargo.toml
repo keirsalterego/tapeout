@@ -1,0 +1,38 @@
+[package]
+name = "tapeout"
+version = "0.1.0"
+edition = "2024"
+# I build with 1.98.1, but CI also runs the tests on 1.87 so nobody needs a
+# bleeding-edge toolchain to check my work. 1.87 also keeps let-chains out.
+rust-version = "1.87"
+description = "Boolean formula in, verified two-layer chip layout out: synthesis, placement, routing, DRC, LVS and a minimal factory test, with zero dependencies"
+license = "MIT"
+repository = "https://github.com/keirsalterego/tapeout"
+readme = "README.md"
+keywords = ["eda", "vlsi", "chip-design", "atpg", "cli"]
+categories = ["command-line-utilities", "simulation"]
+
+# I keep this crate std-only on purpose: no [dependencies], no
+# [dev-dependencies], no [build-dependencies]. A test enforces it.
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+too_many_lines = "warn"
+# println! and eprintln! panic when the stream is closed or full, so every byte
+# of output goes through writeln! on a locked handle instead.
+print_stdout = "deny"
+print_stderr = "deny"
+
+# The property tests do real work per case; opt-level 1 keeps `cargo test`
+# fast without making the build itself slow.
+[profile.test]
+opt-level = 1
+
+# The release binaries get LTO; everyday `--release` builds stay quick.
+[profile.dist]
+inherits = "release"
+lto = true

@@ -1,0 +1,4 @@
+# I want byte-identical output on every OS, so the repo is LF everywhere and
+# the golden snapshots are never touched by line-ending conversion.
+* text=auto eol=lf
+tests/snapshots/* -text
