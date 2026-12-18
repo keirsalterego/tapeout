@@ -725,7 +725,9 @@ impl<'s> Parser<'s> {
     /// depth can't exceed 32 levels however the input is built.
     // ANCHOR: depth_guard
     fn enter(&mut self) -> Result<(), Error> {
-        if self.depth == MAX_DEPTH {
+        // `>=`, not `==`: if a bug ever let the count run past the limit,
+        // an equality would never fire again and nesting would be unbounded.
+        if self.depth >= MAX_DEPTH {
             return Err(Error::TooDeep);
         }
         self.depth += 1;
@@ -1594,6 +1596,15 @@ mod tests {
         assert!(parse(&mixed).is_ok());
         assert_eq!(parse(&format!("~{mixed}")), Err(Error::TooDeep));
         assert_eq!(parse(&nots(33, "a")), Err(Error::TooDeep));
+        // Leaving a level gives it back exactly: after a closed 32-deep
+        // group, another 32 levels still fit and a 33rd still doesn't.
+        for deep in [parens, nots] {
+            assert!(parse(&format!("{}&{}", deep(32, "a"), deep(32, "b"))).is_ok());
+            assert_eq!(
+                parse(&format!("{}&{}", deep(32, "a"), deep(33, "b"))),
+                Err(Error::TooDeep)
+            );
+        }
     }
 
     /// The missing-`)` error names the innermost `(` still open, and a `;` inside
