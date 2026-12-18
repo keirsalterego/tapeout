@@ -141,9 +141,10 @@ Bytes and characters differ for anything outside ASCII: `é` is 2 bytes, and an 
 
 There's a second, quieter guarantee here. The lexer stops at the earliest non-ASCII character, and every non-ASCII character is an error, so everything *before* an error's column is ASCII. Each ASCII character takes one cell in a terminal, so the caret needs no table of character widths to line up. In practice `col` returns `at + 1`; it counts characters anyway, so the promise holds even if a non-ASCII token is ever allowed.
 
-The command line isn't wired up to print errors yet. When it is, the plan is this layout, shown here as the target format from my spec, not as program output:
+The command line echoes the formula and puts a caret under the column. This is real output, from a build of commit `fa5693e`; the error goes to stderr and the exit code is 1:
 
 ```text
+$ tapeout 'a &'
 error: expected operand at column 4
 a &
    ^
@@ -253,7 +254,15 @@ The test table for this stage, every input and every expected error, was written
 
 At commit `dcede7b`, `cargo test` runs 45 tests in the parser module and 4 in the error module, and all of them pass.
 
-The binary doesn't print anything for a formula yet. `tapeout '(a&b)|~c'` exits 0 with no output, and so, for now, does a bad formula like `tapeout 'a &&'`, because the command line still only knows `--version`. The command-line chapter wires the parser's errors to the screen.
+Since the command line merged, every parser error reaches the screen in that format. A valid formula still prints nothing and exits 0, because the stages after parsing aren't wired into `run` yet. The command-line chapter covers the error plumbing; here is one more real run from commit `fa5693e`:
+
+```text
+$ tapeout 'a &&'
+error: unexpected '&' at column 4
+a &&
+   ^
+hint: '&&' is not an operator here: use a single & for AND
+```
 
 ## What's next
 

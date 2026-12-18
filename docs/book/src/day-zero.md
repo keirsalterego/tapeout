@@ -72,11 +72,7 @@ The `.gitignore` holds a single line, `/target`. The book builds into `target/bo
 
 On day zero, `src/lib.rs` was a crate doc comment and one attribute, `#![warn(missing_docs)]`, so every public item added later has to come with documentation. The later chapters show what it grew into.
 
-`src/main.rs` did one thing:
-
-```rust,noplayground
-{{#include ../../../src/main.rs}}
-```
+`src/main.rs` did one thing: print the build identity for `-V` or `--version`. The file has since grown into the whole command line, which the command-line chapter covers, so instead of including it here I'll point at the day-zero version, [`src/main.rs` at commit `30ac6ac`](https://github.com/keirsalterego/tapeout/blob/30ac6ac/src/main.rs), and describe it. Today's file still builds the same line the same way; the hash lookup has moved into a small helper, `commit`.
 
 I keep the binary thin. The library does the work and the binary turns its results into bytes and an exit code, so nearly everything can be unit-tested without starting a process. On day zero the only behaviour is `-V` or `--version`, anywhere among the arguments. Any other arguments exit 0 and print nothing, for now.
 
