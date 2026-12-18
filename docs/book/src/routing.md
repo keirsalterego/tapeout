@@ -4,7 +4,7 @@ Placement left every cell in a fixed spot and every gap exactly as wide as neede
 
 Routers in production tools search: they try paths, hit congestion, rip wires up and try again, and sometimes give up with "unroutable". Mine doesn't search. It's a construction that gives every wire its own private tracks, and it can be argued, in five short steps, that it never fails. The price is area, and I'll be plain about that too.
 
-The code is in `src/route.rs` and the layout functions in `src/lib.rs`, as of commit `fa5693e`. As in the placement chapter, synthesis hasn't merged yet, so the netlists here are built by hand from my synthesis rules.
+The code is in `src/route.rs` and the layout functions in `src/lib.rs`, as of commit `fa5693e`. As with placement, I wrote the router before synthesis existed, so most of its tests run on netlists built by hand from my synthesis rules; synthesis now builds exactly the same ones, and `routes_examples` runs on the six example formulas as synthesis builds them.
 
 ## Two layers of metal
 

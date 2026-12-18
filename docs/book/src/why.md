@@ -64,7 +64,7 @@ The Precision lane allows libraries, so zero dependencies is my choice, not a ru
 - Every line that runs is code I wrote and can explain, which is what the brief's AI rule asks of me anyway.
 - What I'd otherwise pull in is small: a random number generator for the property tests, a loop that runs those tests over many seeds, and terminal colour codes. Each is small enough to write and test myself.
 
-`Cargo.toml` has no `[dependencies]`, `[dev-dependencies]` or `[build-dependencies]` table, and I plan a test that fails if one ever appears. The tools I use to measure the project from outside, such as coverage, mutation testing and the GIF recorder, never become dependencies.
+`Cargo.toml` has no `[dependencies]`, `[dev-dependencies]` or `[build-dependencies]` table, and I plan a test that fails if one ever appears. (It exists now: `no_dependencies_in_manifest`.) The tools I use to measure the project from outside, such as coverage, mutation testing and the GIF recorder, never become dependencies.
 
 The cost is real. A property-testing library would shrink a failing case down to a minimal one; mine won't. When a random test fails, I get the seed and the formula that failed, and I shrink by hand if I need to.
 

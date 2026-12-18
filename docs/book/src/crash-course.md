@@ -233,7 +233,7 @@ tapeout's die is a grid of tiles with two metal layers. The lower layer runs onl
    connection           layers joined
 ```
 
-For the running example, placement puts the NAND that drives `n3` to the left of the NAND that drives `out`, because it feeds it. The inputs come in at the die's left edge and the output leaves at its right edge. Routing then joins a and b to the left NAND, `n3` and c to the right one, and the right NAND's output to the `out` pin. The placement and routing chapters show the picture tapeout draws.
+For the running example, placement puts the NAND that drives `n3` to the left of the NAND that drives `out`, because it feeds it. The inputs come in at the die's left edge and the output leaves at its right edge. Routing then joins a and b to the left NAND, `n3` and c to the right one, and the right NAND's output to the `out` pin. The placement and routing chapters show the routed grid, tile by tile.
 
 ## Checking the layout: DRC
 

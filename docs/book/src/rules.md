@@ -2,7 +2,7 @@
 
 Before kickoff I wrote down two kinds of rules. One kind limits what tapeout accepts. The other governs how I write the code. This chapter covers both, with the reason behind each, and ends with the idea that shapes the whole test suite: every answer tapeout gives gets checked against a second source that was built a different way.
 
-Some of these rules are already enforced by the project's configuration, and the day-zero chapter shows those files. The rest belong to code I haven't written yet. I say which is which as I go.
+Some of these rules were enforced by the project's configuration from the start, and the day-zero chapter shows those files. The rest belonged to code I hadn't written yet, so this chapter, like the rest of Part I, speaks as of kickoff: where it says "planned", a later chapter shows the code.
 
 ## What tapeout accepts
 
@@ -39,7 +39,7 @@ Depth is about the stack. The parser I'm planning is recursive descent, which me
 
 ### No dependencies
 
-The previous chapter gave the reasons. The rule itself is simple: `Cargo.toml` has no `[dependencies]`, `[dev-dependencies]` or `[build-dependencies]` table, and a planned test fails if one appears.
+The previous chapter gave the reasons. The rule itself is simple: `Cargo.toml` has no `[dependencies]`, `[dev-dependencies]` or `[build-dependencies]` table, and a planned test fails if one appears. (It exists now: `no_dependencies_in_manifest`.)
 
 ### Lints, and why each one exists
 

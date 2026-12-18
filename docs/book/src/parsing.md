@@ -254,7 +254,7 @@ The test table for this stage, every input and every expected error, was written
 
 At commit `dcede7b`, `cargo test` runs 45 tests in the parser module and 4 in the error module, and all of them pass.
 
-Since the command line merged, every parser error reaches the screen in that format. A valid formula still prints nothing and exits 0, because the stages after parsing aren't wired into `run` yet. The command-line chapter covers the error plumbing; here is one more real run from commit `fa5693e`:
+Since the command line merged, every parser error reaches the screen in that format. A valid formula still prints nothing and exits 0, because the renderer that draws the result doesn't exist yet. The command-line chapter covers the error plumbing; here is one more real run from commit `fa5693e`:
 
 ```text
 $ tapeout 'a &&'

@@ -34,7 +34,7 @@ Here is `Cargo.toml`:
 
 **Metadata.** A description, the MIT licence, the repository and a few keywords. One keyword is `atpg`, the usual abbreviation for automatic test pattern generation; in tapeout that means exhaustive fault simulation plus an exact minimum test set.
 
-**No dependencies.** There is no `[dependencies]`, `[dev-dependencies]` or `[build-dependencies]` table, and a test I have planned fails if one appears. The lock file shows the result. It lists exactly one package, tapeout itself:
+**No dependencies.** There is no `[dependencies]`, `[dev-dependencies]` or `[build-dependencies]` table, and since commit `b5b4c19` a test, `no_dependencies_in_manifest`, fails if one appears. The lock file shows the result. It lists exactly one package, tapeout itself:
 
 ```toml
 {{#include ../../../Cargo.lock}}
