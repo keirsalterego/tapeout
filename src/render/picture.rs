@@ -9,7 +9,7 @@
 
 use super::*;
 use crate::corrupt::{Edit, apply};
-use crate::generate::DEFAULT_SEED;
+use crate::generate::{DEFAULT_SEED, EXAMPLES};
 use crate::layout;
 use crate::place::{Pin, fixtures};
 use crate::rng::Rng;
@@ -23,6 +23,20 @@ const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 N
 
 /// The fixtures plus 300 random netlists of every shape synthesis makes:
 /// the same population the router's own tests run on.
+/// The designs the README, the GIF and the launch video show.
+const SHOWCASE: [&str; 5] = [
+    "~(a&b)",
+    "y = s&a | ~s&b",
+    "a^b^c",
+    "y = a&b | a&c | b&c",
+    "s = a^b^c; co = a&b | c&(a^b)",
+];
+
+/// The full exit-0 text for a formula, exactly as the CLI prints it.
+fn rendered(src: &str, color: bool) -> String {
+    render(&crate::run(src).unwrap(), color)
+}
+
 fn netlists() -> Vec<Netlist> {
     let mut rng = Rng::new(DEFAULT_SEED);
     let random = (0..300).map(|_| fixtures::random(&mut rng));
@@ -100,12 +114,12 @@ fn render_matches_grid() {
 }
 
 /// Spec row `render_uses_allowed_glyphs`: every non-ASCII character of
-/// the report is one of the §4.10 glyphs, so the picture looks the same
+/// the full report is one of the §4.10 glyphs, so the picture looks the same
 /// in any font with the box-drawing block.
 #[test]
 fn render_uses_allowed_glyphs() {
-    for n in netlists() {
-        let text = render_parts(&n, &layout(&n), &[], false);
+    for src in EXAMPLES.iter().chain(&SHOWCASE) {
+        let text = rendered(src, false);
         assert!(text.contains('─'), "no metal drawn:\n{text}");
         for c in text.chars().filter(|c| !c.is_ascii()) {
             assert!(GLYPHS.contains(c), "{c:?} is not an allowed glyph");
@@ -118,14 +132,14 @@ fn render_uses_allowed_glyphs() {
 /// tests and verdicts all do, so none of them crept above the key).
 #[test]
 fn key_line_under_die() {
-    let n = fixtures::hero();
-    let l = layout(&n);
-    let text = render_parts(&n, &l, &[], false);
+    let r = crate::run(EXAMPLES[0]).unwrap();
+    let text = render(&r, false);
     let lines: Vec<&str> = text.lines().collect();
+    let h = r.layout.grid.height();
     assert_eq!(key(false), KEY);
     assert_eq!(KEY.chars().count(), 75);
-    assert_eq!(lines[l.grid.height()], KEY);
-    assert!(lines[..l.grid.height()].iter().all(|s| !s.contains(':')));
+    assert_eq!(lines[h], KEY);
+    assert!(lines[..h].iter().all(|s| !s.contains(':')));
 }
 
 /// Spec row `color_spans_reset`: with colour on, every line that opens
@@ -135,9 +149,11 @@ fn key_line_under_die() {
 #[test]
 fn color_spans_reset() {
     let mut all = String::new();
+    for src in EXAMPLES.iter().chain(&SHOWCASE) {
+        all += &rendered(src, true);
+    }
     for n in netlists() {
         let l = layout(&n);
-        all += &render_parts(&n, &l, &["note: x".into()], true);
         all += &die(&n, &l, Some((0, l.placement.top)), true);
     }
     for line in all.lines() {
@@ -162,41 +178,20 @@ fn color_spans_reset() {
 }
 
 /// Spec row `hero_fits_one_screen`: the hero's whole exit-0 output fits
-/// 80 × 24. ATPG (Task 8) adds two lines the parts don't draw yet, the
-/// tests line and the ATPG verdict, so I add them here in their final
-/// form (the hero has no redundant faults).
+/// 80 × 24: the 11-row die, the key, the tests line and the three verdicts.
 #[test]
 fn hero_fits_one_screen() {
-    let n = fixtures::hero();
-    let l = layout(&n);
-    let mut text = render_parts(&n, &l, &[], false);
-    assert_eq!(text.lines().count(), l.grid.height() + 3);
-    text += &tests_line(&n, &[0, 5, 6, 7]);
-    text += "\nATPG  pass  factory test: 4 inputs catch all 10 catchable stuck wires, 3 can't\n";
+    let text = rendered(EXAMPLES[0], false);
+    assert_eq!(text.lines().count(), 11 + 5, "{text}");
     assert_fits(&text, 24, 80);
 }
 
 /// Spec row `showcase_fits_80x40`: the designs the README and the GIF
-/// show fit 80 × 40, with 3 lines to spare for what ATPG adds (the tests
-/// line, the redundant line and the ATPG verdict). `~(a&b)` is one NAND,
-/// and `a^b^c` is two XORs (spec §4.3: both operands positive, cost 2);
-/// neither has a fixture, so I write them here.
+/// show, the full adder included, fit 80 × 40 with everything printed.
 #[test]
 fn showcase_fits_80x40() {
-    let nand = fixtures::netlist("a b", "ND2 0 1", "out 2");
-    let xor3 = fixtures::netlist("a b c", "XR2 0 1, XR2 3 2", "out 4");
-    for n in [
-        nand,
-        fixtures::mux(),
-        xor3,
-        fixtures::majority(),
-        fixtures::adder6(),
-    ] {
-        // Every input of these five changes the output, so none has notes.
-        let l = layout(&n);
-        let text = render_parts(&n, &l, &[], false);
-        assert_eq!(text.lines().count(), l.grid.height() + 3);
-        assert_fits(&text, 40 - 3, 80);
+    for src in SHOWCASE {
+        assert_fits(&rendered(src, false), 40, 80);
     }
 }
 

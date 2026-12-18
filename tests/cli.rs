@@ -11,12 +11,6 @@
 //! spec (§5.3) fixes every line, and a stray extra line (a second hint, a
 //! Rust panic message, an escape character) is exactly the kind of thing a
 //! `contains` check would miss.
-//!
-//! Some tests need stages that haven't merged yet (synthesis, layout, the
-//! checkers, the drawing). They're written now, word for word from the
-//! spec's table, and marked `#[ignore = "waits for ..."]`, so `cargo test`
-//! says why it skipped each one. Each `ignore` comes off when its stage
-//! lands.
 
 mod support;
 
@@ -377,7 +371,6 @@ fn assert_fits(r: &Run, rows: usize, cols: usize) {
 /// §5.5 appear exactly, one after the other. No check mark anywhere: the
 /// verdict is in words.
 #[test]
-#[ignore = "waits for DRC, LVS and the report block in render (Tasks 5-7)"]
 fn mvp_example_passes() {
     let r = tapeout(["--no-color", HERO]);
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -396,7 +389,6 @@ fn mvp_example_passes() {
 
 /// The hero's whole output fits a classic 80 × 24 terminal.
 #[test]
-#[ignore = "waits for the drawing in render (Task 7)"]
 fn hero_fits_one_screen() {
     let r = tapeout(["--no-color", HERO]);
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -405,7 +397,6 @@ fn hero_fits_one_screen() {
 
 /// The showcase designs fit 80 × 40, the size the README and GIF use.
 #[test]
-#[ignore = "waits for the drawing in render (Task 7)"]
 fn showcase_fits_80x40() {
     for f in ["~(a&b)", "y = s&a | ~s&b", "a^b^c", "y = a&b | a&c | b&c"] {
         let r = tapeout(["--no-color", f]);
@@ -417,7 +408,6 @@ fn showcase_fits_80x40() {
 /// A verdict line is a promise that the checks ran and passed, so a run
 /// that exits 1 (a constant output, a syntax error) prints none.
 #[test]
-#[ignore = "waits for synthesis (Task 2) and the verdict lines (Task 7)"]
 fn verdict_only_on_exit_0() {
     for f in ["1", "a &"] {
         let r = tapeout([f]);
@@ -434,7 +424,6 @@ fn verdict_only_on_exit_0() {
 /// allows, so the picture looks the same in any terminal font that has the
 /// box-drawing block.
 #[test]
-#[ignore = "waits for the drawing in render (Task 7)"]
 fn render_uses_allowed_glyphs() {
     const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█";
     for f in tapeout::generate::EXAMPLES {
@@ -449,7 +438,6 @@ fn render_uses_allowed_glyphs() {
 /// The key line sits directly under the die: everything above it is the
 /// drawing (which has no `:` anywhere; notes, tests and verdicts all do).
 #[test]
-#[ignore = "waits for the drawing in render (Task 7)"]
 fn key_line_under_die() {
     let r = tapeout(["--no-color", HERO]);
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -466,7 +454,6 @@ fn key_line_under_die() {
 /// An input that a constant switched off is named in a note, so the user
 /// knows why the chip has fewer pins than their formula has names.
 #[test]
-#[ignore = "waits for synthesis (Task 2) and the notes (Task 7)"]
 fn unused_input_note() {
     let r = tapeout(["--no-color", "a & 0 | b & c"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -482,7 +469,6 @@ fn unused_input_note() {
 /// The same note when the input drops out by logic rather than by a
 /// constant: `b | ~b` is always 1, so `b` can't change the output.
 #[test]
-#[ignore = "waits for synthesis (Task 2) and the notes (Task 7)"]
 fn semantic_dont_care_note() {
     let r = tapeout(["--no-color", "a & (b|~b)"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -550,7 +536,6 @@ fn multiple_args_are_joined() {
 
 /// `NO_COLOR=1` (no-color.org) keeps escape codes out of stdout.
 #[test]
-#[ignore = "waits for colour in render (Task 7)"]
 fn no_color_env() {
     let r = finish(
         tapeout_cmd()
@@ -566,7 +551,6 @@ fn no_color_env() {
 /// Output going to a pipe or a file has no escape codes, even without
 /// `--no-color`, so `tapeout ... > chip.txt` gives a clean file.
 #[test]
-#[ignore = "waits for colour in render (Task 7)"]
 fn piped_output_has_no_color() {
     let r = tapeout([HERO]);
     assert_eq!(r.code, 0, "{}", r.stderr);

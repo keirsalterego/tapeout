@@ -103,7 +103,7 @@
 //! line; the redundant line, only if there is one; the verdict lines, always
 //! last. Each line's wording is fixed by the spec, and each lives in one
 //! function here with a test that compares it character for character.
-//! [`render_parts`] puts together the lines whose checks exist so far.
+//! [`render`] puts them together.
 //!
 //! The hero fits a classic 80 × 24 terminal, and every design the README
 //! shows fits 80 × 40. A deep random design can be wider than 80 columns
@@ -129,23 +129,50 @@
 //! [ANSI escape codes]: https://en.wikipedia.org/wiki/ANSI_escape_code
 
 use crate::Report;
+use crate::atpg::coverage;
 use crate::drc::Violation;
 use crate::parse::{Design, eval};
 use crate::place::Cell;
 use crate::route::{Layout, Tile};
 use crate::synth::{GateKind, Netlist};
 
-/// Draws a report as the text tapeout prints on success.
+// ANCHOR: render
+/// Draws a report as the text tapeout prints on success, in spec §4.10's
+/// order: the die, the key line, the notes, the tests line, the redundant
+/// line (only if some stuck wire can never change an output), and the three
+/// verdict lines, always last. Every line ends in `\n`, so the CLI prints
+/// the string as is.
+///
+/// A [`Report`] only exists once DRC and LVS have passed (`run` returns an
+/// error otherwise), so the pass lines are earned by the type, not assumed.
+/// The factory-test lines read the *extracted* netlist: the test set is for
+/// the chip as drawn.
 ///
 /// `color` switches ANSI colour on; the CLI decides it from the terminal and
 /// `NO_COLOR` (spec §5.8), so this function never looks at the environment.
 #[must_use]
 pub fn render(report: &Report, color: bool) -> String {
-    // shortcut: nothing to draw until layout merges into `Report`; then
-    // this becomes a call to `render_parts`.
-    let _ = (report, color);
-    String::new()
+    let (n, a) = (&report.extracted, &report.atpg);
+    let redundant: Vec<String> = (a.redundant.iter())
+        .filter_map(|&i| a.faults.get(i))
+        .map(|f| f.name(n))
+        .collect();
+    let (detected, _) = coverage(a);
+    let mut lines = vec![key(color)];
+    lines.extend(report.notes.iter().cloned());
+    lines.push(tests_line(n, &a.tests));
+    lines.extend(redundant_line(&redundant, a.faults.len()));
+    lines.push(verdict("DRC", DRC_PASS));
+    lines.push(verdict("LVS", &lvs_pass(n)));
+    lines.push(verdict("ATPG", &atpg_pass(a.tests.len(), detected)));
+    let mut out = die(&report.netlist, &report.layout, None, color);
+    for line in lines {
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
 }
+// ANCHOR_END: render
 
 /// The colour of the lower metal layer, M1: cyan.
 const M1: &str = "\x1b[36m";
@@ -339,26 +366,6 @@ pub fn key(color: bool) -> String {
     k
 }
 // ANCHOR_END: key
-
-// ANCHOR: render_parts
-/// The exit-0 report as far as the checks that exist today reach: the die,
-/// the key, the notes, then the DRC and LVS verdict lines, in spec §4.10's
-/// order. Every line ends in `\n`, so the CLI prints the string as is.
-///
-/// Once the factory test lands, its tests line and redundant line go
-/// between the notes and the verdicts, and its ATPG verdict after the LVS
-/// line; [`tests_line`] and [`redundant_line`] already format the first two.
-#[must_use]
-pub fn render_parts(n: &Netlist, l: &Layout, notes: &[String], color: bool) -> String {
-    let mut out = die(n, l, None, color);
-    let verdicts = [verdict("DRC", DRC_PASS), verdict("LVS", &lvs_pass(n))];
-    for line in [key(color)].iter().chain(notes).chain(&verdicts) {
-        out.push_str(line);
-        out.push('\n');
-    }
-    out
-}
-// ANCHOR_END: render_parts
 
 // ANCHOR: notes
 /// The notes under the die: every input that can't change an output, and

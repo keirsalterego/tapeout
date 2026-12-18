@@ -70,6 +70,14 @@ pub struct Report {
     /// field for field. Later stages read this one anyway, so the factory
     /// test is computed on what was drawn, not on what was meant.
     pub extracted: Netlist,
+    /// The factory test, computed on the extracted netlist: every single
+    /// stuck wire, which input rows catch each one, and the smallest set of
+    /// rows that catches every catchable one.
+    pub atpg: atpg::Atpg,
+    /// Facts about the formula worth telling the user, from its truth table:
+    /// an input that never changes an output, an output that is always the
+    /// same. They never change the exit code.
+    pub notes: Vec<String>,
 }
 
 // ANCHOR: run
@@ -90,11 +98,15 @@ pub fn run(src: &str) -> Result<Report, Error> {
     let netlist = synth::synth(&design)?;
     let layout = layout(&netlist);
     let extracted = signoff(&design, &netlist, &layout)?;
+    let atpg = atpg::atpg(&extracted);
+    let notes = render::notes(&design);
     Ok(Report {
         design,
         netlist,
         layout,
         extracted,
+        atpg,
+        notes,
     })
 }
 // ANCHOR_END: run
