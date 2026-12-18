@@ -12,7 +12,7 @@ One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named 
 
 ![tapeout drawing a full adder, catching a planted short, and running its self-checks](docs/demo.gif)
 
-**Every claim on this page ends in a test name, and a test fails if that name doesn't exist. Every command on this page is run by the suite.** (tests: `readme_claims_name_real_tests`, `readme_examples_run`)
+**Every claim on this page ends in a test name, and a test fails if that name doesn't exist. Every `tapeout` command in this page's shell blocks is run by the suite, with the exit code its comment gives; `verify` runs in its own tests instead, since one run takes a second or two.** (tests: `readme_claims_name_real_tests`, `readme_examples_run`, `verify_small_n`)
 
 ### The judge's 2-minute path
 

@@ -133,8 +133,8 @@ jobs:
         if: ${{ !contains(github.ref_name, '-rc') }}
         run: |
           "$BIN" '(a&b)|~c'
-          # verify arrives with Task 9c; until then --help does not list it.
-          if grep -q 'tapeout verify' <<<"$("$BIN" --help)"; then "$BIN" verify 20; fi
+          "$BIN" '(a&b)|~c' --break swap
+          "$BIN" verify 20
       - name: Static on a different libc (alpine)
         if: runner.os == 'Linux'
         run: docker run --rm -v "$PWD:/t" alpine /t/tapeout --version
