@@ -15,7 +15,7 @@
 - [Synthesis: from formula to gates]()
 - [Placement: a spot for every gate](placement.md)
 - [Routing: drawing the wires](routing.md)
-- [Extraction and DRC: reading the metal back]()
+- [Extraction and DRC: reading the metal back](extract-drc.md)
 - [LVS: does the layout compute the formula?]()
 - [The factory test: stuck wires and the smallest test set]()
 - [Drawing the chip in a terminal]()
