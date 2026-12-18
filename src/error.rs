@@ -485,9 +485,9 @@ impl fmt::Display for Error {
             // a true sentence rather than panicking.
             Error::Drc(found) => f.write_str(&drc_summary(found)),
             Error::Lvs(line) => write!(f, "{REJECTED} LVS {line}"),
-            Error::VerifyFailed { .. } => f.write_str(
-                "verify found a failing design; the lines above give its seed and formula",
-            ),
+            Error::VerifyFailed { .. } => {
+                f.write_str("verify failed; the 'failed:' line above says where")
+            }
             Error::BreakNotApplicable { kind } => f.write_str(&no_site(kind)),
             Error::BreakSiteLost { kind } => write!(
                 f,

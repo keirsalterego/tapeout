@@ -109,7 +109,7 @@ failed: case 17 'a&b|c': LVS structural and functional
 verify: FAIL
 ```
 
-That block is from the test, which plants the failure by hand, because sound checkers never produce one. With the report on stdout, stderr gets the exit-2 bug block from the command-line chapter: the error line says "verify found a failing design; the lines above give its seed and formula", followed by "this is a bug in tapeout, not in your formula", then a repro line. For `verify` the repro isn't a formula, it's the command itself, `tapeout verify 3 --seed 0x7`, since the count and seed rebuild the exact run. `unreachable_failures_still_report` checks that repro line and the exit code 2.
+That block is from the test, which plants the failure by hand, because sound checkers never produce one. The run can also stop with no check failing: if the generator's designs keep getting refused as bad input, 64 draws per design asked for run out, and the line reads `failed: only K of N designs were accepted in M draws` instead, with no formula, since there isn't one. With the report on stdout, stderr gets the exit-2 bug block from the command-line chapter: the error line says "verify failed; the 'failed:' line above says where", followed by "this is a bug in tapeout, not in anything you typed", then a repro line. For `verify` the repro isn't a formula, it's the command itself, `tapeout verify 3 --seed 0x7`, since the count and seed rebuild the exact run. `unreachable_failures_still_report` checks that repro line and the exit code 2.
 
 A PASS exits 0. Bad arguments exit 1 with a hint, like every other user mistake:
 

@@ -122,6 +122,15 @@ const CRASHED: &str = "internal error: tapeout crashed (a bug in tapeout, not in
 /// use came out of the run.
 const NOT_YOURS: &str = "  this is a bug in tapeout, not in your formula; no layout was accepted";
 
+/// The second line for a failed `verify`, which has no formula of the
+/// user's to absolve: the designs were tapeout's own.
+const NOT_YOURS_VERIFY: &str = "  this is a bug in tapeout, not in anything you typed";
+
+/// The second line for a planted fault nothing caught. A layout *was*
+/// printed, the damaged one, so [`NOT_YOURS`] would be false here.
+const NOT_YOURS_BREAK: &str =
+    "  this is a bug in tapeout: the fault drawn above got past every check";
+
 /// The formula being run, kept where the panic hook can find it.
 ///
 /// A panic hook is a plain function with no access to `main`'s variables,
@@ -569,12 +578,17 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
         // layout with its promise of a hint.
         // A failed `verify` reproduces with its own arguments, not a formula.
         Error::VerifyFailed { count, seed } => format!(
-            "error: {err}\n{NOT_YOURS}\n{}",
+            "error: {err}\n{NOT_YOURS_VERIFY}\n{}",
             bug_tail(Some(format!("tapeout verify {count} --seed {seed:#X}")))
         ),
         // A `--break` bug reproduces with the same flag.
         Error::BreakNotCaught { kind } | Error::BreakSiteLost { kind } => format!(
-            "error: {err}\n{NOT_YOURS}\n{}",
+            "error: {err}\n{}\n{}",
+            if matches!(err, Error::BreakNotCaught { .. }) {
+                NOT_YOURS_BREAK
+            } else {
+                NOT_YOURS
+            },
             bug_tail(formula_repro(formula).map(|r| format!("{r} --break {kind}")))
         ),
         _ if err.exit_code() == 2 => {
@@ -1262,7 +1276,11 @@ mod tests {
     #[test]
     fn unreachable_failures_still_report() {
         let mut v = verify(1, 1);
-        v.failure = Some((0, "a&b".to_owned(), 2));
+        v.failure = Some(tapeout::verify::Failure::Check {
+            draw: 0,
+            formula: "a&b".to_owned(),
+            check: 2,
+        });
         let mut err = Vec::new();
         assert_eq!(verify_exit(&v, 0, &mut err), 2);
         let text = String::from_utf8(err).unwrap();
@@ -1270,6 +1288,7 @@ mod tests {
             text.contains("  repro: tapeout verify 1 --seed 0x1   ("),
             "{text}"
         );
+        assert!(text.contains(&format!("\n{NOT_YOURS_VERIFY}\n")), "{text}");
         assert_eq!(verify_exit(&v, 1, &mut Vec::new()), 2);
         v.failure = None;
         assert_eq!(verify_exit(&v, 0, &mut Vec::new()), 0);
@@ -1287,6 +1306,7 @@ mod tests {
             text.contains("  repro: tapeout '(a&b)|~c' --break short   ("),
             "{text}"
         );
+        assert!(text.contains(&format!("\n{NOT_YOURS_BREAK}\n")), "{text}");
         assert_eq!(break_exit(&p, "short", "(a&b)|~c", 1, &mut Vec::new()), 2);
         p.caught = true;
         assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut Vec::new()), 0);

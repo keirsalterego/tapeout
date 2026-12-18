@@ -99,11 +99,35 @@ pub struct Verification {
     pub swept: u64,
     /// Draws rejected as bad input before any check ran.
     pub skipped: u64,
-    /// The first failure: the draw number, its formula, and the check it
-    /// failed (an index into [`CHECKS`]).
-    pub failure: Option<(u64, String, usize)>,
+    /// The first failure, if there was one.
+    pub failure: Option<Failure>,
     /// Wall-clock seconds the run took.
     pub seconds: f64,
+}
+
+/// Why a `verify` run stopped short of a PASS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// Draw `draw`, the formula `formula`, failed check `check` (an index
+    /// into [`CHECKS`]).
+    Check {
+        /// The draw number, which with the seed rebuilds the formula.
+        draw: u64,
+        /// The formula that failed.
+        formula: String,
+        /// The check it failed.
+        check: usize,
+    },
+    /// Only `accepted` designs got past the bad-input filter in `draws`
+    /// draws. No check failed: the generator, or the parser or synthesis it
+    /// feeds, is producing far too much bad input, and there is no formula
+    /// to name. It has its own kind so the report can't dress it up as one.
+    Starved {
+        /// Designs accepted before the draws ran out.
+        accepted: u64,
+        /// Draws made: 64 per design asked for.
+        draws: u64,
+    },
 }
 
 /// Runs `count` random designs from `seed` through every check.
@@ -129,14 +153,23 @@ pub fn verify(count: u64, seed: u64) -> Verification {
     let mut draw = 0;
     while accepted < count && v.failure.is_none() {
         if draw >= count.saturating_mul(64) {
-            v.failure = Some((draw, "the generator kept producing bad input".to_owned(), 0));
+            v.failure = Some(Failure::Starved {
+                accepted,
+                draws: draw,
+            });
             break;
         }
         let size = 1 + u32::try_from(accepted * 8 / count).unwrap_or(7);
         let formula = gen_design(&mut Rng::new(splitmix64(seed ^ draw)), size);
         match check_design(&formula, &mut v, swept_here(accepted, count)) {
             Some(Ok(())) => accepted += 1,
-            Some(Err(check)) => v.failure = Some((draw, formula, check)),
+            Some(Err(check)) => {
+                v.failure = Some(Failure::Check {
+                    draw,
+                    formula,
+                    check,
+                });
+            }
             None => v.skipped += 1,
         }
         draw += 1;
@@ -280,9 +313,21 @@ fn fault_count(n: &Netlist) -> usize {
 pub fn report(v: &Verification) -> String {
     let seed = format!("{:#X}", v.seed);
     let mut out = format!("verify  {} random designs from seed {seed}\n", v.count);
-    if let Some((draw, formula, check)) = &v.failure {
-        let name = CHECKS.get(*check).copied().unwrap_or("unknown check");
-        out.push_str(&format!("failed: case {draw} '{formula}': {name}\n"));
+    if let Some(failure) = &v.failure {
+        out.push_str(&match failure {
+            Failure::Check {
+                draw,
+                formula,
+                check,
+            } => {
+                let name = CHECKS.get(*check).copied().unwrap_or("unknown check");
+                format!("failed: case {draw} '{formula}': {name}\n")
+            }
+            Failure::Starved { accepted, draws } => format!(
+                "failed: only {accepted} of {} designs were accepted in {draws} draws\n",
+                v.count
+            ),
+        });
         out.push_str("verify: FAIL\n");
         return out;
     }
@@ -389,10 +434,24 @@ mod tests {
     #[test]
     fn failure_report_names_the_case() {
         let mut v = verify(3, 7);
-        v.failure = Some((17, "a&b|c".to_owned(), 2));
+        v.failure = Some(Failure::Check {
+            draw: 17,
+            formula: "a&b|c".to_owned(),
+            check: 2,
+        });
         assert_eq!(
             report(&v),
             "verify  3 random designs from seed 0x7\nfailed: case 17 'a&b|c': LVS structural and functional\nverify: FAIL\n"
+        );
+        // Running out of draws is no check's failure and has no formula, so
+        // the report says what happened instead of naming either.
+        v.failure = Some(Failure::Starved {
+            accepted: 1,
+            draws: 192,
+        });
+        assert_eq!(
+            report(&v),
+            "verify  3 random designs from seed 0x7\nfailed: only 1 of 3 designs were accepted in 192 draws\nverify: FAIL\n"
         );
     }
 }
