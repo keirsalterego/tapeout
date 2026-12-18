@@ -11,7 +11,7 @@
 # Part II: The pipeline
 
 - [Day zero: skeleton, lints, CI and releases](day-zero.md)
-- [Parsing a formula]()
+- [Parsing a formula](parsing.md)
 - [Synthesis: from formula to gates]()
 - [Placement: a spot for every gate]()
 - [Routing: drawing the wires]()
