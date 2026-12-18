@@ -541,8 +541,20 @@ fn break_marks_the_spot() {
         // space and the outline's `║` put tile 0 at column 3.
         let row: Vec<char> = r.stdout.lines().nth(y + 1).unwrap().chars().collect();
         assert_eq!(row[3 + x], 'X', "{kind}: {}", r.stdout);
-        assert_eq!(r.stdout.matches('X').count(), 1, "{kind}");
+        assert_eq!(drawing(&r.stdout).matches('X').count(), 1, "{kind}");
+        // Under the key, one more line says what the `X` is.
+        assert!(r.stdout.contains("\n     X the planted fault\n"), "{kind}");
     }
+}
+
+/// The drawing part of a `--break` screen: every line before the key, which
+/// spells `XR2` and `XOR` and so has `X`s of its own.
+fn drawing(stdout: &str) -> String {
+    stdout
+        .lines()
+        .take_while(|l| !l.starts_with("key "))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Formulas with no site for the fault get a clean error and exit 1.
@@ -621,8 +633,17 @@ fn break_stuck_caught_on_examples() {
                 .starts_with("caught: the planted stuck wire ")
         );
         // XOR cells draw `XR2`; the marker is the one other `X`.
-        let marks = r.stdout.matches('X').count() - r.stdout.matches("XR2").count();
+        let die = drawing(&r.stdout);
+        let marks = die.matches('X').count() - die.matches("XR2").count();
         assert_eq!(marks, 1, "{src}");
+        // `planted:` comes right after the key, then the input order.
+        let lines: Vec<&str> = r.stdout.lines().collect();
+        let at = lines
+            .iter()
+            .position(|l| l.starts_with("planted: "))
+            .unwrap();
+        assert!(lines[at - 1].ends_with(" the planted fault"), "{src}");
+        assert!(lines[at + 1].starts_with("tests ("), "{src}");
     }
 }
 

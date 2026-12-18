@@ -94,15 +94,16 @@ The verdict line didn't always read this way. It used to say `4 inputs catch all
 
 ## Seeing it catch something
 
-A test set is only worth something if it fails a broken chip. `--break stuck`, from Part III, shows that on one. It holds one wire inside the chip at a fixed value and runs the four tests against it, row by row, the way a tester on the factory floor would. Here are the lines under the drawing, from commit `57f7a65`:
+A test set is only worth something if it fails a broken chip. `--break stuck`, from Part III, shows that on one. It holds one wire inside the chip at a fixed value and runs the four tests against it, row by row, the way a tester on the factory floor would. Here are the lines under the drawing and its key:
 
 ```text
 $ tapeout --no-color '(a&b)|~c' --break stuck
+planted: net n3 stuck at 0
+tests (a b c): 000 101 011 111
 test 1 of 4 (000): out should be 1, chip gives 1  ok
 test 2 of 4 (101): out should be 0, chip gives 1  FAIL
 test 3 of 4 (011): out should be 0, chip gives 1  FAIL
 test 4 of 4 (111): out should be 1, chip gives 1  ok
-planted: net n3 stuck at 0
 DRC   pass     wiring rules: 0 violations
 LVS   pass     the drawn chip computes your formula (pins + 8/8 rows)
 ATPG  FAIL     test 2 of 4 (101): out should be 0, chip gives 1

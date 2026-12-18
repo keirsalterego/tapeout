@@ -65,6 +65,8 @@ b ║●──●│ ●─▒▒▒▒   ●─▒▒▒▒  ║
 c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
+key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
+     X the planted fault
 planted: a short between nets a and b at x=0 y=6
 DRC   FAIL     SHORT at x=0 y=6: one piece of metal touches nets a and b
 LVS   not run  the layout failed DRC
@@ -89,6 +91,8 @@ b ║───●│ ●─▒▒▒▒   ●─▒▒▒▒  ║
 c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
+key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
+     X the planted fault
 planted: a cut in net a at x=3 y=0
 DRC   FAIL     OPEN at x=3 y=0: net a is broken into separate pieces
 LVS   not run  the layout failed DRC
@@ -117,6 +121,8 @@ b ║───●│ ●─▒▒▒▒   ●─▒▒▒▒  ║
 c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
+key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
+     X the planted fault
 planted: nets a and b swapped on cell 0 (ND2) pins A and B
 DRC   pass     wiring rules: 0 violations
 LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)
@@ -153,18 +159,21 @@ b ║───●│ ●─▒▒▒▒   ●─▒▒▒▒  ║
 c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
+key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
+     X the planted fault
+planted: net n3 stuck at 0
+tests (a b c): 000 101 011 111
 test 1 of 4 (000): out should be 1, chip gives 1  ok
 test 2 of 4 (101): out should be 0, chip gives 1  FAIL
 test 3 of 4 (011): out should be 0, chip gives 1  FAIL
 test 4 of 4 (111): out should be 1, chip gives 1  ok
-planted: net n3 stuck at 0
 DRC   pass     wiring rules: 0 violations
 LVS   pass     the drawn chip computes your formula (pins + 8/8 rows)
 ATPG  FAIL     test 2 of 4 (101): out should be 0, chip gives 1
 caught: the planted stuck wire n3/0 was found by the factory test
 ```
 
-The `X` is on cell 0's output pin, the driver of `n3`. DRC and LVS pass, as they must: the layout is the clean one. The good outputs come from synthesis's `simulate` and the faulty ones from `simulate_with_fault`, the scalar simulator, not from the bit-parallel one that chose the tests. The ATPG line repeats the first failing row, which is the row a tester on the factory floor would stop at.
+The `X` is on cell 0's output pin, the driver of `n3`, and the line under the key says what it is. The `tests` line under `planted:` gives the input order the rows' bits are in, as in a normal run. DRC and LVS pass, as they must: the layout is the clean one. The good outputs come from synthesis's `simulate` and the faulty ones from `simulate_with_fault`, the scalar simulator, not from the bit-parallel one that chose the tests. The ATPG line repeats the first failing row, which is the row a tester on the factory floor would stop at.
 
 ## Exit codes
 

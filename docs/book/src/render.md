@@ -139,7 +139,7 @@ The test `key_line_under_die` checks the order from the other end: the line righ
 {{#include ../../../src/render.rs:render_break}}
 ```
 
-It's the same `die` with a `mark`. In colour the `X` sits on a red background, and it replaces exactly one tile, which `faults_show_on_the_die` checks by drawing the hero with and without the mark and counting the characters that differ on that row: one. The lines under a `--break` drawing come from `--break` itself, and there is no key line among them.
+It's the same `die` with a `mark`. In colour the `X` sits on a red background, and it replaces exactly one tile, which `faults_show_on_the_die` checks by drawing the hero with and without the mark and counting the characters that differ on that row: one. Under a `--break` drawing come the usual key and one more line, `X the planted fault`: the 75-column key has no room for the mark, and in plain text an `X` beside a cell would read as part of its label (`ND2X`). The lines after that come from `--break` itself.
 
 ## How I know the picture is the grid
 

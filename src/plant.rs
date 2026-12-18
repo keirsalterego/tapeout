@@ -36,7 +36,7 @@ use crate::extract::{extract, pins};
 use crate::parse::parse;
 use crate::render::{
     DRC_PASS, bits, caught, lvs_pass, not_caught, planted_open, planted_short, planted_stuck,
-    planted_swap, status_line, violation,
+    planted_swap, status_line, tests_line, violation,
 };
 use crate::route::{Layer, Layout};
 use crate::synth::{NetId, Netlist, simulate, synth};
@@ -67,9 +67,9 @@ pub struct Planted {
     pub layout: Layout,
     /// The tile the `X` replaces: where the fault was planted.
     pub mark: (usize, usize),
-    /// The lines under the drawing: for `stuck` the test rows
-    /// first; then the `planted:` line, the three check lines and the
-    /// `caught:` line.
+    /// The lines under the drawing's key: the `planted:` line (for `stuck`,
+    /// then the `tests` line and the test rows), the three check lines and
+    /// the `caught:` line.
     pub lines: Vec<String>,
     /// Whether a check caught the fault. If not, it's a bug in tapeout.
     pub caught: bool,
@@ -246,9 +246,16 @@ fn plant_stuck(n: Netlist, l: Layout, extracted: &Netlist) -> Result<Planted, Er
         .ok_or_else(none)?;
     let cell = l.placement.cells.get(net.0 - inputs).ok_or_else(lost)?;
     let mark = cell.output().map(|p| (p.x, p.y)).ok_or_else(lost)?;
-    let (mut lines, first_fail) = stuck_rows(extracted, fault, &a.tests);
+    // `planted:` first, as for every other kind, then the input order the
+    // rows' bits are in (the same `tests` line a normal run prints), then
+    // the rows themselves.
+    let (rows, first_fail) = stuck_rows(extracted, fault, &a.tests);
     let label = fault.name(extracted);
-    lines.push(planted_stuck(&extracted.net_name(net), fault.stuck_at));
+    let mut lines = vec![
+        planted_stuck(&extracted.net_name(net), fault.stuck_at),
+        tests_line(extracted, &a.tests),
+    ];
+    lines.extend(rows);
     lines.push(status_line("DRC", "pass", DRC_PASS));
     lines.push(status_line("LVS", "pass", &lvs_pass(extracted)));
     let caught_it = first_fail.is_some();
@@ -348,11 +355,12 @@ mod tests {
         assert_eq!(
             stuck.lines,
             [
+                "planted: net n3 stuck at 0",
+                "tests (a b c): 000 101 011 111",
                 "test 1 of 4 (000): out should be 1, chip gives 1  ok",
                 "test 2 of 4 (101): out should be 0, chip gives 1  FAIL",
                 "test 3 of 4 (011): out should be 0, chip gives 1  FAIL",
                 "test 4 of 4 (111): out should be 1, chip gives 1  ok",
-                "planted: net n3 stuck at 0",
                 "DRC   pass     wiring rules: 0 violations",
                 "LVS   pass     the drawn chip computes your formula (pins + 8/8 rows)",
                 "ATPG  FAIL     test 2 of 4 (101): out should be 0, chip gives 1",

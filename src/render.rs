@@ -179,12 +179,20 @@ pub fn render(report: &Report, color: bool) -> String {
 
 // ANCHOR: render_break
 /// Draws the result of `--break`: the damaged chip with an `X`
-/// on the tile where the fault was planted, then the `planted:` line, the
-/// three check lines and the `caught:` line (for `stuck`, the test rows come
-/// first). Every line ends in `\n`.
+/// on the tile where the fault was planted, the key with one more entry for
+/// the `X`, then the `planted:` line, the three check lines and the
+/// `caught:` line (for `stuck`, the `tests` line and the test rows come
+/// right after `planted:`). Every line ends in `\n`.
 #[must_use]
 pub fn render_break(p: &Planted, color: bool) -> String {
     let mut out = die(&p.netlist, &p.layout, Some(p.mark), color);
+    // The 75-column key has no room for the mark, and in plain text an `X`
+    // beside a cell reads as part of its label (`ND2X`), so the mark gets a
+    // key line of its own, its entry under the key's first glyph.
+    out.push_str(&key(color));
+    out.push_str("\n     ");
+    span(&mut out, ['X'].into_iter(), MARK, color);
+    out.push_str(" the planted fault\n");
     for line in &p.lines {
         out.push_str(line);
         out.push('\n');
