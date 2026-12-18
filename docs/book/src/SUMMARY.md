@@ -23,7 +23,7 @@
 
 # Part III: Checking the checkers
 
-- [Property tests and fuzzing]()
+- [Property tests and fuzzing](properties.md)
 - [The corruption sweep](sweep.md)
 - [Planting a fault on purpose: --break](break.md)
 - [Self-checks without Rust: verify](verify.md)
