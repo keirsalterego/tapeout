@@ -10,3 +10,8 @@
 //! Everything here is exhaustive on purpose: at most 4 inputs means at most 16
 //! truth-table rows, so every proof is "I tried every case", not "I sampled".
 #![warn(missing_docs)]
+
+// Errors for every stage, with the exact user-facing texts and exit codes.
+pub mod error;
+// Stage 1: formula text in, syntax tree out.
+pub mod parse;

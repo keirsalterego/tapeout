@@ -1,0 +1,1243 @@
+//! Parsing: turning the formula you typed into a tree the rest of tapeout can
+//! work with.
+//!
+//! A chip computes a boolean function. Wires come in carrying 0 or 1, wires go
+//! out carrying 0 or 1, and in between sit gates: a handful of transistors
+//! each, computing NOT, NAND, NOR or XOR of the wires that feed them. Before I
+//! can pick gates I need the function in a shape a program can walk, and a
+//! line of text such as `(a&b)|~c` isn't that shape. Parsing turns it into a
+//! syntax tree:
+//!
+//! ```text
+//!         |
+//!        / \
+//!       &   ~
+//!      / \   \
+//!     a   b   c
+//! ```
+//!
+//! Every inner node is an operator and every leaf is an input or a constant.
+//! The parentheses are gone: the shape of the tree now says what they said,
+//! that `a&b` is computed before the `|`.
+//!
+//! # Where this sits
+//!
+//! tapeout is a pipeline, one module per stage:
+//!
+//! ```text
+//! parse → synth → place → route → extract → drc → lvs → atpg → render
+//! ```
+//!
+//! This is the front of it. [`parse`] hands synthesis a [`Design`]: the output
+//! and its [`Expr`] tree. Synthesis walks each tree from the leaves up and
+//! chooses a gate for every node; everything after that works on gates and
+//! wires and never sees the text again. This module has one more job, for
+//! the end of the pipeline: [`eval`] computes the formula on one row of its
+//! truth table. That is the reference LVS (layout versus schematic:
+//! re-reading the drawn wires to check they compute the formula) needs to
+//! compare the drawn chip against, row by row.
+//!
+//! # The language
+//!
+//! The grammar, with whitespace (space, tab, CR and LF) allowed anywhere
+//! between tokens:
+//!
+//! ```text
+//! input      := assignment
+//! assignment := (ident '=')? expr          -- lookahead: ident, then '='
+//! expr       := xor ('|' xor)*             -- loosest
+//! xor        := and ('^' and)*
+//! and        := unary ('&' unary)*
+//! unary      := ('~' | '!') unary | atom   -- each ~ or ! adds 1 to depth
+//! atom       := ident | '0' | '1' | '(' expr ')'   -- each ( adds 1 to depth
+//! ident      := [a-z][a-z0-9_]*, at most 8 characters
+//! ```
+//!
+//! One rule per line, one function per rule. The precedence comes from which
+//! rule calls which: `expr` is built out of `xor`s, which are built out of
+//! `and`s, so `&` groups first, then `^`, then `|`, and `~` binds tightest of
+//! all. That's the order C and Rust give their bitwise operators, so
+//! `a | b & c` means `a | (b & c)` here too. Each binary operator is
+//! left-associative: `a ^ b ^ c` is `(a ^ b) ^ c`. `!` is a second spelling
+//! of `~`, because programmers type it out of habit; both become
+//! [`Expr::Not`].
+//!
+//! An `ident '='` at the start names the output (`y = a & b`). Without a
+//! name the output is called `out`. The `;` that separates several outputs
+//! isn't part of the language yet; for now it's an unexpected character like
+//! any other.
+//!
+//! # Limits, and the order I check them in
+//!
+//! tapeout proves things by trying every case, so every input it accepts must
+//! be small enough to try every case on. The limits, checked in this order:
+//!
+//! 1. **Length**: at most [`MAX_LEN`] bytes, else [`Error::TooLong`]. This
+//!    goes first and costs nothing, so a 100,000-byte argument is turned
+//!    away before a single character is read.
+//! 2. **Syntax**: the grammar above, plus two limits that only make sense
+//!    while reading it: nesting at most [`MAX_DEPTH`] levels
+//!    ([`Error::TooDeep`]) and names at most [`MAX_NAME`] characters
+//!    ([`Error::IdentTooLong`]). Everything else is [`Error::Parse`] with a
+//!    column. The syntax errors are reported left to right: whichever
+//!    problem comes first in the text wins.
+//! 3. **Inputs**: at most [`MAX_INPUTS`] distinct names, else
+//!    [`Error::TooManyInputs`]. Four inputs is 16 truth-table rows, small
+//!    enough that every later check tries all of them.
+//! 4. **Names**: an output name may not also be an input name, else
+//!    [`Error::NameClash`].
+//!
+//! Each step assumes the ones before it passed. The input count needs a
+//! whole tree to count over, and a clash is only worth reporting once the
+//! design is known to be small enough to build.
+//!
+//! # How the parser works
+//!
+//! It's a hand-written recursive-descent parser over a token list:
+//!
+//! - The lexer (`lex`) runs once, up front, and cuts the text into tokens.
+//!   It stops at the first character it can't use and leaves an error token
+//!   there, so the parser still meets every problem in left-to-right order.
+//! - The parser has one method per grammar rule, and each method calls the
+//!   rules below it. Reading the code is reading the grammar.
+//!
+//! Recursion has one danger: every nested `(` costs a few stack frames, and a
+//! hostile input can nest deeply. I count the depth explicitly and refuse the
+//! 33rd level *before* recursing into it, so the parser never nests deeper
+//! than 32 levels. Chains of `~` don't recurse at all: `Parser::unary`
+//! counts them in a loop. A chain of 255 `~` is refused as `TooDeep` without
+//! a stack overflow, even on Windows, where the main thread's stack is 1 MB.
+//!
+//! What I didn't do: a parser generator would be a dependency, and tapeout
+//! has none. The shunting-yard algorithm parses without recursion, but on
+//! its own it doesn't check that operands and operators take turns (it
+//! happily reads `a b &`), so precise messages like "expected operand" would
+//! need a second state machine running beside it. With the depth bound,
+//! recursion is safe, and the grammar stays visible in the code.
+//!
+//! # Columns
+//!
+//! Errors carry a 1-based **character** column counted over the whole input,
+//! newlines included. The CLI echoes the input on one line (with control
+//! characters replaced) and puts a caret under that column. The lexer stops
+//! at the first non-ASCII character, and every non-ASCII character is an
+//! error, so everything before an error's column is ASCII and one character
+//! is one terminal cell: the caret needs no character-width table. An error
+//! at the end of the input points one past the last character, where the
+//! missing piece belongs.
+//!
+//! # What the rest of the crate can rely on
+//!
+//! For every [`Design`] that [`parse`] returns:
+//!
+//! - There is exactly one output, called `out` unless the formula named it.
+//! - Every name matches `[a-z][a-z0-9_]*` and has at most 8 characters, so
+//!   names are printable ASCII and safe to draw next to the chip.
+//! - At most 4 distinct inputs appear across the design.
+//! - No output name is also an input name.
+//! - Every tree is at most [`MAX_LEN`] nodes deep. On any path from the root
+//!   to a leaf, each node owns at least one character of the input that no
+//!   other node on the path owns (its operator, its `~`, or the leaf's name
+//!   or constant), so code that walks a tree recursively can't overflow the
+//!   stack.
+
+use crate::error::{Error, quote_char};
+use std::collections::BTreeSet;
+use std::fmt;
+
+/// The longest formula I accept, in bytes.
+///
+/// 256 bytes holds any design that fits the other limits several times over:
+/// 4 inputs and 8 gates need a few dozen characters. The cap is there so a
+/// hostile input costs nothing to refuse, and it bounds everything after it:
+/// the token count, the tree's height, the length of every error message.
+pub const MAX_LEN: usize = 256;
+
+/// The deepest nesting I accept: each `(` and each `~` or `!` adds one level.
+///
+/// 32 is far deeper than any sensible formula over 4 inputs needs, and small
+/// enough that the parser's recursion (a few stack frames per level) stays
+/// tiny on any platform.
+pub const MAX_DEPTH: usize = 32;
+
+/// The longest name I accept, in characters.
+///
+/// Names become pin labels printed beside the chip drawing, and the drawing
+/// has to fit a terminal. Eight characters is enough for `carry_in`.
+pub const MAX_NAME: usize = 8;
+
+/// The most distinct inputs a design may read.
+///
+/// With n inputs the truth table has 2^n rows, and every check tapeout makes
+/// (LVS, the minimal factory test) tries all of them. 4 inputs is 16 rows,
+/// which keeps each check exhaustive and instant. Above 4, the exact search
+/// for the smallest factory test stops being instant.
+pub const MAX_INPUTS: usize = 4;
+
+/// The name an output gets when the formula doesn't give it one.
+const DEFAULT_OUTPUT: &str = "out";
+
+/// A boolean formula as a tree: what the text meant, without the text.
+///
+/// There's one variant per thing the grammar can produce. The children are
+/// boxed because an `Expr` contains `Expr`s, and a type can't contain itself
+/// by value (it would have infinite size); a `Box` is one pointer wide.
+///
+/// The tree keeps only meaning. `!a` and `~a` both become `Not`, redundant
+/// parentheses leave no trace, and whitespace is gone, so two formulas that
+/// mean the same thing in the same shape compare equal. The [`Display`]
+/// impl prints a tree back as the shortest formula with that shape.
+///
+/// [`Display`]: fmt::Display
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Expr {
+    /// An input, by name. Every name that comes out of [`parse`] matches
+    /// `[a-z][a-z0-9_]*` and is at most [`MAX_NAME`] characters long.
+    Var(String),
+    /// A constant wire: `0` is `Const(false)`, `1` is `Const(true)`.
+    /// Synthesis folds these away; they never become gates.
+    Const(bool),
+    /// NOT: true when its operand is false. Written `~` or `!`.
+    Not(Box<Expr>),
+    /// AND: true when both operands are true. Written `&`.
+    And(Box<Expr>, Box<Expr>),
+    /// OR: true when either operand is true. Written `|`.
+    Or(Box<Expr>, Box<Expr>),
+    /// XOR: true when exactly one operand is true. Written `^`.
+    Xor(Box<Expr>, Box<Expr>),
+}
+
+/// A parsed design: the outputs of the chip, each with its name and formula.
+///
+/// I made `outputs` a `Vec` from the start, even though this parser accepts
+/// only one output for now. That way the stages after this one loop over the
+/// outputs from day one instead of reaching for "the" output, and when
+/// several outputs arrive nothing downstream has to change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Design {
+    /// The outputs in the order the formula gave them, each as
+    /// `(name, formula)`. An unnamed output is called `out`.
+    pub outputs: Vec<(String, Expr)>,
+}
+
+impl Design {
+    /// Every input name the design reads, sorted and without repeats.
+    ///
+    /// Sorted means byte order, so `a0 a1 b0 b1`, and `a10` before `a2`.
+    /// Sorting makes the order depend only on the names, never on where
+    /// they first appear in the formula, so `b & a` and `a & b` list their
+    /// inputs the same way, and so does every run on every OS.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tapeout::parse::parse;
+    ///
+    /// let d = parse("y = (b & a) | ~b")?;
+    /// assert_eq!(d.inputs(), ["a", "b"]);
+    /// # Ok::<(), tapeout::error::Error>(())
+    /// ```
+    pub fn inputs(&self) -> Vec<String> {
+        let mut names = BTreeSet::new();
+        for (_, e) in &self.outputs {
+            collect_vars(e, &mut names);
+        }
+        names.into_iter().map(str::to_owned).collect()
+    }
+}
+
+/// Parses a formula into a [`Design`], checking every limit on the way.
+///
+/// The checks run in the order the module docs give: length, then syntax
+/// (with depth and name length), then the input count, then name clashes.
+/// The first one that fails decides the error.
+///
+/// # Errors
+///
+/// - [`Error::TooLong`] if `src` is longer than [`MAX_LEN`] bytes.
+/// - [`Error::TooDeep`] if parentheses and NOTs nest deeper than
+///   [`MAX_DEPTH`].
+/// - [`Error::IdentTooLong`] for a name longer than [`MAX_NAME`].
+/// - [`Error::Parse`] for anything else the grammar doesn't allow, with the
+///   column, message and hint the user sees.
+/// - [`Error::TooManyInputs`] if more than [`MAX_INPUTS`] names are used.
+/// - [`Error::NameClash`] if the output's name is also an input.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::parse::{Expr, parse};
+///
+/// let d = parse("y = a | ~b")?;
+/// let (name, e) = &d.outputs[0];
+/// assert_eq!(name, "y");
+/// assert!(matches!(e, Expr::Or(..)));
+/// assert!(parse("a &").is_err());
+/// # Ok::<(), tapeout::error::Error>(())
+/// ```
+// ANCHOR: parse
+pub fn parse(src: &str) -> Result<Design, Error> {
+    if src.len() > MAX_LEN {
+        return Err(Error::TooLong { len: src.len() });
+    }
+    let (name, expr) = Parser::new(src).assignment()?;
+
+    let inputs = vars(&expr);
+    if inputs.len() > MAX_INPUTS {
+        return Err(Error::TooManyInputs { names: inputs });
+    }
+    // An unnamed output takes the default name, and it can clash just like a
+    // chosen one; the error says which kind of clash it was, because the fix
+    // differs (name the output, or rename it).
+    let default_output = name.is_none();
+    let name = name.unwrap_or_else(|| DEFAULT_OUTPUT.to_owned());
+    if inputs.contains(&name) {
+        return Err(Error::NameClash {
+            name,
+            default_output,
+        });
+    }
+    Ok(Design {
+        outputs: vec![(name, expr)],
+    })
+}
+// ANCHOR_END: parse
+
+/// The input names one formula reads, sorted and without repeats.
+///
+/// This lists the names the formula *mentions*, which isn't always the
+/// inputs the function *depends on*: `a & 0 | b` mentions `a`, and synthesis
+/// will fold it away. Comparing against a synthesized chip needs the chip's
+/// own input list, not this one (see [`eval`]).
+pub fn vars(e: &Expr) -> Vec<String> {
+    let mut names = BTreeSet::new();
+    collect_vars(e, &mut names);
+    names.into_iter().map(str::to_owned).collect()
+}
+
+/// Adds every variable name in `e` to `names`.
+///
+/// I collect `&str` borrowed from the tree into a `BTreeSet`, which sorts
+/// and removes repeats as it goes, and copy the names into `String`s only
+/// once at the end. Recursion is safe here: a parsed tree is at most
+/// [`MAX_LEN`] nodes deep (see the module docs).
+fn collect_vars<'e>(e: &'e Expr, names: &mut BTreeSet<&'e str>) {
+    match e {
+        Expr::Var(name) => {
+            names.insert(name.as_str());
+        }
+        Expr::Const(_) => {}
+        Expr::Not(x) => collect_vars(x, names),
+        Expr::And(l, r) | Expr::Or(l, r) | Expr::Xor(l, r) => {
+            collect_vars(l, names);
+            collect_vars(r, names);
+        }
+    }
+}
+
+/// Computes the formula on one row of its truth table.
+///
+/// A truth table lists every combination of input values, one per row. I
+/// number the rows so that the row number *is* the combination: `vars[i]`
+/// takes bit `i` of `row`. With `vars = [a, b]`, row 1 (binary `01`) is
+/// a=1 b=0 and row 2 is a=0 b=1. With at most 4 inputs there are at most
+/// 16 rows, so callers loop `0..1 << n` and see the whole function.
+///
+/// A variable that isn't in `vars` reads as 0. That's on purpose. Synthesis
+/// folds constants, so `a & 0 | b & c` becomes a chip whose only inputs are
+/// `b` and `c`; to check that chip I evaluate the original formula with the
+/// chip's input list, and the folded-away `a` must not matter. (It doesn't:
+/// any value of `a` gives the same answer, so 0 is as good as any.) Callers
+/// comparing against a chip must therefore pass the chip's input names, not
+/// [`vars`] of the formula. A name at a position past bit 31 also reads as
+/// 0, because a `u32` row has no such bit; I use a checked shift so that
+/// case can't panic.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::parse::{eval, parse, vars};
+///
+/// let d = parse("a & ~b")?;
+/// let e = &d.outputs[0].1;
+/// let names = vars(e);
+/// let table: Vec<bool> = (0..4).map(|row| eval(e, &names, row)).collect();
+/// assert_eq!(table, [false, true, false, false]);
+/// # Ok::<(), tapeout::error::Error>(())
+/// ```
+// ANCHOR: eval
+pub fn eval(e: &Expr, vars: &[String], row: u32) -> bool {
+    match e {
+        Expr::Var(name) => vars
+            .iter()
+            .position(|v| v == name)
+            .and_then(|i| u32::try_from(i).ok())
+            .and_then(|i| row.checked_shr(i))
+            .is_some_and(|bits| bits & 1 == 1),
+        Expr::Const(bit) => *bit,
+        Expr::Not(x) => !eval(x, vars, row),
+        Expr::And(l, r) => eval(l, vars, row) && eval(r, vars, row),
+        Expr::Or(l, r) => eval(l, vars, row) || eval(r, vars, row),
+        Expr::Xor(l, r) => eval(l, vars, row) ^ eval(r, vars, row),
+    }
+}
+// ANCHOR_END: eval
+
+/// Prints a tree back as a formula with the fewest parentheses that keep its
+/// shape.
+///
+/// The output has no spaces, uses `~` for every NOT, and puts parentheses
+/// only where the grammar would otherwise read a different tree. Two rules
+/// decide where:
+///
+/// - A left child needs parentheses when it binds *more loosely* than its
+///   parent: `(a|b)&c`.
+/// - A right child needs them when it binds *as loosely or more loosely*:
+///   `a|(b|c)`. The "or equal" is what left-associativity costs, because
+///   without the parentheses `a|b|c` reads as `(a|b)|c`, a different tree.
+///
+/// So `parse(e.to_string())` gives `e` back. The printed text is also never
+/// longer than the formula `e` was parsed from, and never nests deeper: it
+/// drops every space and every parenthesis the grammar didn't need, and
+/// keeps only parentheses the source must have had at the same place. A
+/// tree that came out of [`parse`] therefore prints to text that [`parse`]
+/// accepts again.
+// ANCHOR: printer
+impl fmt::Display for Expr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (op, l, r) = match self {
+            Expr::Var(name) => return f.write_str(name),
+            Expr::Const(bit) => return f.write_str(if *bit { "1" } else { "0" }),
+            Expr::Not(x) => {
+                f.write_str("~")?;
+                return child(f, x, binds(x) < binds(self));
+            }
+            Expr::And(l, r) => ('&', l, r),
+            Expr::Or(l, r) => ('|', l, r),
+            Expr::Xor(l, r) => ('^', l, r),
+        };
+        child(f, l, binds(l) < binds(self))?;
+        write!(f, "{op}")?;
+        child(f, r, binds(r) <= binds(self))
+    }
+}
+
+/// How tightly a node binds: higher binds tighter. `|` is loosest at 1,
+/// then `^`, then `&`, and a NOT or a leaf can never be split, so it's 4.
+fn binds(e: &Expr) -> u8 {
+    match e {
+        Expr::Or(..) => 1,
+        Expr::Xor(..) => 2,
+        Expr::And(..) => 3,
+        Expr::Not(_) | Expr::Var(_) | Expr::Const(_) => 4,
+    }
+}
+
+/// Prints one child of a node, in parentheses if `parens` says it needs them.
+fn child(f: &mut fmt::Formatter<'_>, e: &Expr, parens: bool) -> fmt::Result {
+    if parens {
+        write!(f, "({e})")
+    } else {
+        write!(f, "{e}")
+    }
+}
+// ANCHOR_END: printer
+
+/// One kind of token: the smallest piece of a formula that means something.
+///
+/// The lexer turns `y = a1&~b` into `Ident(y) Eq Ident(a1) Op(&) Not(~)
+/// Ident(b) End`. The parser then only ever looks at tokens, never at raw
+/// characters, except to recognise the programmers' operators (`&&`, `!=`),
+/// which hinge on two characters standing next to each other.
+///
+/// Two kinds are errors waiting to be reported: `Bad` and `LongName`. The
+/// lexer stops right after it emits one, and the parser reports it when it
+/// gets there. That keeps errors in left-to-right order: in `a b é`, the
+/// missing operator at column 3 is reported, not the `é` at column 5.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tok<'s> {
+    /// A name, borrowed from the input: `[a-z][a-z0-9_]*`, at most
+    /// [`MAX_NAME`] characters.
+    Ident(&'s str),
+    /// `0` or `1`.
+    Const(bool),
+    /// `~` or `!`, keeping which one was typed, so a hint can quote it back.
+    Not(char),
+    /// A binary operator: `&`, `|` or `^`.
+    Op(char),
+    /// `(`.
+    LParen,
+    /// `)`.
+    RParen,
+    /// `=`, which names an output when it follows a leading name.
+    Eq,
+    /// The end of the input. Its position is the input's length in bytes,
+    /// so its column is one past the last character.
+    End,
+    /// A character the language doesn't use. The lexer stops here.
+    Bad(char),
+    /// A name longer than [`MAX_NAME`], with its length in characters. The
+    /// lexer stops here.
+    LongName(usize),
+}
+
+/// A token and where it starts.
+#[derive(Debug, Clone, Copy)]
+struct Token<'s> {
+    /// What it is.
+    tok: Tok<'s>,
+    /// The byte offset of its first character in the input. Converted to a
+    /// character column only when an error needs one (see [`Parser::col`]).
+    at: usize,
+}
+
+/// Cuts `src` into tokens, skipping whitespace, and ends the list with
+/// either [`Tok::End`] or the first error token.
+///
+/// Names are read greedily: `abc1` is one name, not `abc` then `1`. A name
+/// can't start with a digit, so `1a` is the constant `1` followed by the
+/// name `a`, and the parser will say an operator is missing between them.
+///
+/// Cost: one pass, O(n) in the input's length, and at most one token per
+/// byte plus the final one.
+// ANCHOR: lex
+fn lex(src: &str) -> Vec<Token<'_>> {
+    let mut toks = Vec::new();
+    let mut chars = src.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        let tok = match c {
+            ' ' | '\t' | '\r' | '\n' => continue,
+            'a'..='z' => {
+                let mut end = at + 1;
+                while let Some((i, _)) =
+                    chars.next_if(|&(_, c)| matches!(c, 'a'..='z' | '0'..='9' | '_'))
+                {
+                    end = i + 1;
+                }
+                // `at` and `end` both sit on ASCII characters from
+                // `char_indices`, so the slice is on character boundaries,
+                // and the name's length in bytes is its length in characters.
+                let len = end - at;
+                if len > MAX_NAME {
+                    Tok::LongName(len)
+                } else {
+                    Tok::Ident(&src[at..end])
+                }
+            }
+            '0' => Tok::Const(false),
+            '1' => Tok::Const(true),
+            '~' | '!' => Tok::Not(c),
+            '&' | '|' | '^' => Tok::Op(c),
+            '(' => Tok::LParen,
+            ')' => Tok::RParen,
+            '=' => Tok::Eq,
+            _ => Tok::Bad(c),
+        };
+        toks.push(Token { tok, at });
+        if matches!(tok, Tok::Bad(_) | Tok::LongName(_)) {
+            return toks;
+        }
+    }
+    toks.push(Token {
+        tok: Tok::End,
+        at: src.len(),
+    });
+    toks
+}
+// ANCHOR_END: lex
+
+/// The parser's state while it reads one formula.
+///
+/// I keep it a plain struct with a cursor instead of threading an iterator
+/// through every function, because two rules need to look ahead (the
+/// assignment's `ident '='`) or behind (the hint for a missing operand
+/// depends on the token before the gap), and an index makes both one line.
+struct Parser<'s> {
+    /// The whole input, for columns and for the two-character checks.
+    src: &'s str,
+    /// Every token, ending with `End` or an error token.
+    toks: Vec<Token<'s>>,
+    /// The index of the current token in `toks`. The parser only moves past
+    /// a token it has accepted, so it never moves past the last one.
+    next: usize,
+    /// How many `(` and `~`/`!` enclose the current position. Never above
+    /// [`MAX_DEPTH`]: [`Parser::enter`] refuses the level that would pass it.
+    depth: usize,
+}
+
+impl<'s> Parser<'s> {
+    /// Lexes `src` and puts the cursor on the first token.
+    fn new(src: &'s str) -> Self {
+        Parser {
+            src,
+            toks: lex(src),
+            next: 0,
+            depth: 0,
+        }
+    }
+
+    /// The token `ahead` places after the cursor.
+    ///
+    /// The list always ends with `End` or an error token, and the parser
+    /// never steps past either, so the fallback only answers the
+    /// assignment's two-token lookahead when the list is shorter than that.
+    fn peek(&self, ahead: usize) -> Token<'s> {
+        self.toks.get(self.next + ahead).copied().unwrap_or(Token {
+            tok: Tok::End,
+            at: self.src.len(),
+        })
+    }
+
+    /// The 1-based character column of byte offset `at`.
+    ///
+    /// Everything before an error is ASCII (the lexer stops at the first
+    /// character it can't use, and it can't use any non-ASCII one), so this
+    /// is `at + 1` in practice. I count characters anyway, because the spec
+    /// promises character columns, and this keeps that promise even if a
+    /// non-ASCII token is ever allowed. It runs only when building an error.
+    // ANCHOR: columns
+    fn col(&self, at: usize) -> usize {
+        self.src
+            .get(..at)
+            .map_or(at, |before| before.chars().count())
+            + 1
+    }
+    // ANCHOR_END: columns
+
+    /// The byte at offset `at`, if there is one. For the checks that look
+    /// at a token's neighbour (`&&`, `==`, `!=`).
+    fn byte(&self, at: usize) -> Option<u8> {
+        self.src.as_bytes().get(at).copied()
+    }
+
+    /// Goes one nesting level deeper, or refuses with `TooDeep`.
+    ///
+    /// Every `(` and every `~`/`!` calls this *before* the parser reads what
+    /// it encloses. That ordering is the whole guard: the 33rd level is
+    /// refused before any recursion happens for it, so the parser's own
+    /// depth can't exceed 32 levels however the input is built.
+    // ANCHOR: depth_guard
+    fn enter(&mut self) -> Result<(), Error> {
+        if self.depth == MAX_DEPTH {
+            return Err(Error::TooDeep);
+        }
+        self.depth += 1;
+        Ok(())
+    }
+    // ANCHOR_END: depth_guard
+
+    /// `assignment := (ident '=')? expr`, which must then end the input.
+    ///
+    /// The name is optional, so I look two tokens ahead: only a name followed
+    /// by `=` is a name for the output. `y & b` starts with a name too, but
+    /// it's the start of the formula.
+    ///
+    /// Returns the name, if one was given, and the formula.
+    fn assignment(&mut self) -> Result<(Option<String>, Expr), Error> {
+        let name = match (self.peek(0).tok, self.peek(1).tok) {
+            (Tok::Ident(name), Tok::Eq) => {
+                self.next += 2;
+                Some(name.to_owned())
+            }
+            _ => None,
+        };
+        let expr = self.expr()?;
+        self.end_operand(None)?;
+        Ok((name, expr))
+    }
+
+    /// `expr := xor ('|' xor)*`: the loosest level, OR.
+    ///
+    /// The loop, rather than recursion on the right, is what makes `|`
+    /// left-associative: each new operand is attached to everything parsed
+    /// so far, so `a|b|c` becomes `(a|b)|c`.
+    // ANCHOR: parse_expr
+    fn expr(&mut self) -> Result<Expr, Error> {
+        let mut lhs = self.xor()?;
+        while self.peek(0).tok == Tok::Op('|') {
+            self.next += 1;
+            lhs = Expr::Or(Box::new(lhs), Box::new(self.xor()?));
+        }
+        Ok(lhs)
+    }
+    // ANCHOR_END: parse_expr
+
+    /// `xor := and ('^' and)*`: XOR binds tighter than OR, looser than AND.
+    // ANCHOR: parse_xor
+    fn xor(&mut self) -> Result<Expr, Error> {
+        let mut lhs = self.and()?;
+        while self.peek(0).tok == Tok::Op('^') {
+            self.next += 1;
+            lhs = Expr::Xor(Box::new(lhs), Box::new(self.and()?));
+        }
+        Ok(lhs)
+    }
+    // ANCHOR_END: parse_xor
+
+    /// `and := unary ('&' unary)*`: the tightest binary operator.
+    // ANCHOR: parse_and
+    fn and(&mut self) -> Result<Expr, Error> {
+        let mut lhs = self.unary()?;
+        while self.peek(0).tok == Tok::Op('&') {
+            self.next += 1;
+            lhs = Expr::And(Box::new(lhs), Box::new(self.unary()?));
+        }
+        Ok(lhs)
+    }
+    // ANCHOR_END: parse_and
+
+    /// `unary := ('~' | '!') unary | atom`, read with a loop instead of
+    /// recursion.
+    ///
+    /// The grammar rule is recursive, but its recursion has a simple shape:
+    /// any number of NOTs, then one atom. So I count the NOTs, read the
+    /// atom, and wrap it that many times. Each NOT still counts one level of
+    /// depth, and is refused past [`MAX_DEPTH`] before anything else is
+    /// read, as the spec asks; the loop just means a long chain of `~` costs
+    /// no stack at all.
+    // ANCHOR: parse_unary
+    fn unary(&mut self) -> Result<Expr, Error> {
+        let mut nots = 0;
+        while matches!(self.peek(0).tok, Tok::Not(_)) {
+            self.enter()?;
+            self.next += 1;
+            nots += 1;
+        }
+        let mut e = self.atom()?;
+        for _ in 0..nots {
+            e = Expr::Not(Box::new(e));
+        }
+        self.depth -= nots;
+        Ok(e)
+    }
+    // ANCHOR_END: parse_unary
+
+    /// `atom := ident | '0' | '1' | '(' expr ')'`: the only rule that
+    /// recurses, and only through a `(` that [`Parser::enter`] let in.
+    ///
+    /// Anything else where an operand belongs is an "expected operand"
+    /// error, built by [`Parser::operand_error`].
+    // ANCHOR: parse_atom
+    fn atom(&mut self) -> Result<Expr, Error> {
+        let open = self.peek(0);
+        let e = match open.tok {
+            Tok::Ident(name) => Expr::Var(name.to_owned()),
+            Tok::Const(bit) => Expr::Const(bit),
+            Tok::LParen => {
+                self.enter()?;
+                self.next += 1;
+                let inner = self.expr()?;
+                self.end_operand(Some(open.at))?;
+                self.depth -= 1;
+                inner
+            }
+            _ => return Err(self.operand_error()),
+        };
+        // Step over the name, the constant, or the `)` that
+        // `end_operand` just confirmed.
+        self.next += 1;
+        Ok(e)
+    }
+    // ANCHOR_END: parse_atom
+
+    /// Checks that the token after a complete operand legally ends it, or
+    /// builds the error explaining why not.
+    ///
+    /// `expr` stops at the first token that isn't `&`, `|` or `^`. What's
+    /// allowed there depends on where we are: inside parentheses (`open` is
+    /// the byte offset of the `(`) only `)` is, and at the top level only
+    /// the end of the input is. Everything else is a mistake, and which
+    /// mistake it is decides the message:
+    ///
+    /// - end of input with a `(` open: §5.3 item 5, naming the `(`.
+    /// - `)` with nothing open: item 6.
+    /// - `=`: item 8, unless a second `=` touches it, which makes it `==`
+    ///   and item 44.
+    /// - `!` followed by `=`: the programmer's `!=`, item 45, with the caret
+    ///   on the `!`.
+    /// - a name, constant, `(`, `~` or a lone `!`: two operands in a row,
+    ///   item 7 (an operator is missing).
+    /// - an error token from the lexer: its own message.
+    ///
+    /// The spec puts item 44's column on the *second* `=` of `==`, which is
+    /// what `a == b` gives (the first `=` names an output). In `y = a == b`
+    /// the first `=` is already wrong, and I report item 44 on it rather
+    /// than item 8, because the user clearly typed a comparison.
+    // ANCHOR: end_operand
+    fn end_operand(&self, open: Option<usize>) -> Result<(), Error> {
+        let t = self.peek(0);
+        let col = self.col(t.at);
+        let then_eq = self.byte(t.at + 1) == Some(b'=');
+        Err(match (t.tok, open) {
+            (Tok::RParen, Some(_)) | (Tok::End, None) => return Ok(()),
+            (Tok::End, Some(open)) => syntax(
+                col,
+                format!(
+                    "expected ')' at column {col} to close '(' at column {}",
+                    self.col(open)
+                ),
+                "add the missing ')', e.g. '(a & b)'",
+            ),
+            (Tok::RParen, None) => syntax(
+                col,
+                format!("unexpected ')' at column {col}"),
+                "remove it, or add the matching '(' before it",
+            ),
+            (Tok::Eq, _) if then_eq => programmer_op('=', col),
+            (Tok::Eq, _) => unexpected('=', col, "write one 'name = formula' per output"),
+            (Tok::Not('!'), _) if then_eq => programmer_op('!', col),
+            (Tok::Bad(c), _) => bad_char(c, col),
+            (Tok::LongName(len), _) => Error::IdentTooLong { col, len },
+            _ => syntax(
+                col,
+                format!("expected an operator at column {col}"),
+                "join signals with & | or ^, e.g. 'a & b'",
+            ),
+        })
+    }
+    // ANCHOR_END: end_operand
+
+    /// Builds the error for a token that sits where an operand belongs.
+    ///
+    /// Usually that's "expected operand", and the hint depends on the token
+    /// *before* the gap, because that token is what's missing its partner
+    /// (§5.3):
+    ///
+    /// - nothing (start of input) or `(`: item 1, "type a formula".
+    /// - `&`, `|` or `^`: item 2, "needs a signal on each side", quoting
+    ///   whichever operator it was.
+    /// - `~` or `!`: item 3, "needs a signal after it". The spec's example
+    ///   is `~`; for `!` I quote `!` back, the same way item 2 quotes the
+    ///   operator that was typed.
+    /// - `=`: item 4, "put a formula after '='".
+    ///
+    /// Two cases come before that rule. An error token from the lexer gets
+    /// its own message. And a `&`, `|` or `=` touching the same character
+    /// just before it is the second half of `&&`, `||` or `==`: a
+    /// programmer's operator (items 42 to 44), so the hint names the one to
+    /// use instead.
+    // ANCHOR: operand_error
+    fn operand_error(&self) -> Error {
+        let t = self.peek(0);
+        let col = self.col(t.at);
+        let doubled = |c: u8| t.at.checked_sub(1).and_then(|i| self.byte(i)) == Some(c);
+        match t.tok {
+            Tok::Bad(c) => return bad_char(c, col),
+            Tok::LongName(len) => return Error::IdentTooLong { col, len },
+            Tok::Op(op @ ('&' | '|')) if doubled(op as u8) => return programmer_op(op, col),
+            Tok::Eq if doubled(b'=') => return programmer_op('=', col),
+            _ => {}
+        }
+        let before = self.next.checked_sub(1).and_then(|i| self.toks.get(i));
+        let hint = match before.map(|t| t.tok) {
+            Some(Tok::Op(op)) => format!("'{op}' needs a signal on each side, e.g. 'a {op} b'"),
+            Some(Tok::Not(op)) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
+            Some(Tok::Eq) => "put a formula after '=', e.g. 'y = a & b'".to_owned(),
+            // The start of the input or a `(`: nothing has been typed for
+            // this operand yet.
+            _ => "type a formula, e.g. tapeout '(a&b)|~c'".to_owned(),
+        };
+        syntax(col, format!("expected operand at column {col}"), hint)
+    }
+    // ANCHOR_END: operand_error
+}
+
+/// Builds a [`Error::Parse`] from its three parts. Every syntax error the
+/// parser reports goes through here, so every one has a hint.
+fn syntax(col: usize, msg: String, hint: impl Into<String>) -> Error {
+    Error::Parse {
+        col,
+        msg,
+        hint: Some(hint.into()),
+    }
+}
+
+/// "unexpected 'X' at column N", with `X` quoted by the spec's rule (see
+/// [`quote_char`]).
+fn unexpected(c: char, col: usize, hint: &str) -> Error {
+    syntax(
+        col,
+        format!("unexpected {} at column {col}", quote_char(c)),
+        hint,
+    )
+}
+
+/// The error for an operator borrowed from C-like languages: §5.3 items 42
+/// to 45.
+///
+/// `op` is the character the caret points at: `&` for `&&`, `|` for `||`,
+/// `=` for `==`, `!` for `!=`. These come up because people who write code
+/// all day type `a && b` without thinking; the hint names the operator this
+/// language uses instead (or, for the comparisons, the formula that
+/// computes them).
+fn programmer_op(op: char, col: usize) -> Error {
+    let hint = match op {
+        '&' => "'&&' is not an operator here: use a single & for AND",
+        '|' => "'||' is not an operator here: use a single | for OR",
+        '!' => "'!=' is not an operator here: for not-equal write a ^ b",
+        // The only other caller passes '='.
+        _ => "'==' is not an operator here: for equal write ~(a ^ b)",
+    };
+    unexpected(op, col, hint)
+}
+
+/// The error for a character the language doesn't use at all.
+///
+/// The message always says which character it was; the hint guesses what
+/// the user meant (§5.3 items 9 to 15):
+///
+/// - Uppercase letters: names are lowercase. I also give this hint for a
+///   digit from 2 to 9 or an `_` where a name would start: those characters
+///   are allowed *inside* names, so item 15's hint ("formulas use a-z 0-9
+///   _ ...") would contradict the error, while item 9's says what's wrong:
+///   a name starts with a-z.
+/// - `+`, `*` and `'`: OR, AND and NOT in other notations.
+/// - Typographic quotes and the non-breaking space: what copy-paste from a
+///   document brings in. The non-breaking space gets named in words, since
+///   quoting it would show a blank.
+/// - Anything else: the list of characters a formula can use.
+fn bad_char(c: char, col: usize) -> Error {
+    let hint = match c {
+        'A'..='Z' | '2'..='9' | '_' => "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)",
+        '+' => "'+' is not an operator here: use | for OR",
+        '*' => "'*' is not an operator here: use & for AND",
+        '\'' => "use ~a for NOT",
+        '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}' => {
+            "that is a typographic quote from a document; type a plain ' instead"
+        }
+        '\u{a0}' => {
+            return syntax(
+                col,
+                format!("unexpected non-breaking space at column {col}"),
+                "retype the spaces; copy-paste brought in a non-breaking space",
+            );
+        }
+        _ => "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces",
+    };
+    unexpected(c, col, hint)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A variable leaf, so the expected trees below read like the formulas.
+    fn v(name: &str) -> Expr {
+        Expr::Var(name.to_owned())
+    }
+
+    /// `~e`, boxed.
+    fn not(e: Expr) -> Expr {
+        Expr::Not(Box::new(e))
+    }
+
+    /// `l & r`, boxed.
+    fn and(l: Expr, r: Expr) -> Expr {
+        Expr::And(Box::new(l), Box::new(r))
+    }
+
+    /// `l | r`, boxed.
+    fn or(l: Expr, r: Expr) -> Expr {
+        Expr::Or(Box::new(l), Box::new(r))
+    }
+
+    /// The expression of a formula that must parse to exactly one output.
+    fn expr(src: &str) -> Expr {
+        let mut d = parse(src).unwrap();
+        assert_eq!(d.outputs.len(), 1, "{src:?} should give one output");
+        d.outputs.remove(0).1
+    }
+
+    /// The column, message and hint of a `Parse` error; anything else fails
+    /// the test with what came back instead.
+    fn err(src: &str) -> (usize, String, String) {
+        match parse(src) {
+            Err(Error::Parse {
+                col,
+                msg,
+                hint: Some(hint),
+            }) => (col, msg, hint),
+            other => panic!("{src:?}: expected a Parse error with a hint, got {other:?}"),
+        }
+    }
+
+    /// The column alone, for the rows of §7 that only pin the caret.
+    fn col(src: &str) -> usize {
+        err(src).0
+    }
+
+    /// §7 Task 1: `~` binds tightest, then `&`, then `^`, then `|`, as in C
+    /// and Rust. A judge's first "ambiguous" probe is `a | b & c`.
+    #[test]
+    fn parses_precedence() {
+        assert_eq!(expr("a | b & ~c"), or(v("a"), and(v("b"), not(v("c")))));
+    }
+
+    /// §7 Task 1: `y = ...` names the output; without a name it is `out`.
+    #[test]
+    fn parses_named_output() {
+        let d = parse("y = a ^ b").unwrap();
+        assert_eq!(d.outputs.len(), 1);
+        assert_eq!(d.outputs[0].0, "y");
+        assert_eq!(parse("a ^ b").unwrap().outputs[0].0, "out");
+    }
+
+    /// §7 Task 1: `!` is a second spelling of `~`, so C programmers are not
+    /// punished for habit.
+    #[test]
+    fn bang_is_not() {
+        assert_eq!(expr("!a"), expr("~a"));
+    }
+
+    /// §7 Task 1: nothing to parse is an `expected operand` error whose caret
+    /// sits at the end of the input, after any spaces.
+    #[test]
+    fn rejects_empty() {
+        assert_eq!(col(""), 1);
+        assert_eq!(col("   "), 4);
+        assert_eq!(col("y ="), 4);
+    }
+
+    /// §7 Task 1: a dangling operator points just past itself.
+    #[test]
+    fn rejects_trailing_op() {
+        assert_eq!(col("a &"), 4);
+    }
+
+    /// §7 Task 1: uppercase and non-ASCII letters are refused at their own
+    /// character column (`é` is 2 bytes but 1 column).
+    #[test]
+    fn rejects_uppercase_and_unicode() {
+        assert_eq!(col("A & b"), 1);
+        assert_eq!(col("a & é"), 5);
+    }
+
+    /// §7 Task 1 and §5.3 items 5 and 6: a missing `)` names the `(` it
+    /// should close; a stray `)` is pointed at directly.
+    #[test]
+    fn rejects_unbalanced() {
+        let (c, msg, hint) = err("(a & b");
+        assert_eq!(c, 7);
+        assert_eq!(msg, "expected ')' at column 7 to close '(' at column 1");
+        assert_eq!(hint, "add the missing ')', e.g. '(a & b)'");
+        assert_eq!(col("a)"), 2);
+    }
+
+    /// §7 Task 1: 258 bytes is over the 256-byte limit, and the error says
+    /// how long the input was.
+    #[test]
+    fn rejects_too_long() {
+        assert_eq!(parse(&"a|".repeat(129)), Err(Error::TooLong { len: 258 }));
+    }
+
+    /// §7 Task 1: the limit is inclusive: exactly 256 bytes parses.
+    #[test]
+    fn len_256_accepted_257_rejected() {
+        let hero = "(a&b)|~c";
+        let at = |n: usize| format!("{hero}{}", " ".repeat(n - hero.len()));
+        assert!(parse(&at(256)).is_ok());
+        assert_eq!(parse(&at(257)), Err(Error::TooLong { len: 257 }));
+    }
+
+    /// §7 Task 1: the length limit counts bytes (what the shell hands us),
+    /// while columns count characters.
+    #[test]
+    fn len_counts_bytes_not_chars() {
+        assert_eq!(col(&"é".repeat(128)), 1);
+        assert_eq!(parse(&"é".repeat(129)), Err(Error::TooLong { len: 258 }));
+    }
+
+    /// §7 Task 1: 33 levels of `(` is too deep, and 100,000 `(` is refused
+    /// by the length check before the parser ever sees it.
+    #[test]
+    fn rejects_too_deep() {
+        let deep = format!("{}a{}", "(".repeat(33), ")".repeat(33));
+        assert_eq!(parse(&deep), Err(Error::TooDeep));
+        assert_eq!(
+            parse(&"(".repeat(100_000)),
+            Err(Error::TooLong { len: 100_000 })
+        );
+    }
+
+    /// §7 Task 1: a 256-byte chain of `~` is `TooDeep`, not a stack overflow.
+    /// The parser counts depth before it nests, so this holds on Windows's
+    /// 1 MB main-thread stack too.
+    #[test]
+    fn deep_unary_chain() {
+        let src = format!("{}a", "~".repeat(255));
+        assert_eq!(parse(&src), Err(Error::TooDeep));
+    }
+
+    /// §7 Task 1: a fifth input is refused, and the error lists all of them
+    /// in sorted order.
+    #[test]
+    fn rejects_five_inputs() {
+        let names = ["a", "b", "c", "d", "e"].map(String::from).to_vec();
+        assert_eq!(parse("a&b&c&d&e"), Err(Error::TooManyInputs { names }));
+    }
+
+    /// §7 Task 1: an output may not share its name with an input, or the
+    /// layout would have two pins called the same thing.
+    #[test]
+    fn rejects_name_clash() {
+        for (src, name) in [("a = a & b", "a"), ("y = y", "y")] {
+            assert_eq!(
+                parse(src),
+                Err(Error::NameClash {
+                    name: name.to_owned(),
+                    default_output: false
+                })
+            );
+        }
+    }
+
+    /// §7 Task 1: an input called `out` clashes only with the default output
+    /// name; naming the output makes it fine.
+    #[test]
+    fn input_named_out() {
+        assert_eq!(
+            parse("out & a"),
+            Err(Error::NameClash {
+                name: "out".to_owned(),
+                default_output: true
+            })
+        );
+        assert!(parse("y = out & a").is_ok());
+    }
+
+    /// §7 Task 1: the places `=` can go wrong, each with its own column.
+    #[test]
+    fn grammar_edge_cases() {
+        assert_eq!(col("y = = a"), 5);
+        assert_eq!(col("y = a = b"), 7);
+        assert_eq!(col("= a"), 1);
+        assert_eq!(col("1 = a"), 3);
+    }
+
+    /// §7 Task 1: names stop at 8 characters; the 9th is refused with the
+    /// name's column and length.
+    #[test]
+    fn ident_9_chars_rejected() {
+        assert_eq!(
+            parse("abcdefghi & b"),
+            Err(Error::IdentTooLong { col: 1, len: 9 })
+        );
+        assert!(parse("abcdefgh & b").is_ok());
+    }
+
+    /// §7 Task 1: digits after the first letter are fine, and inputs sort as
+    /// strings.
+    #[test]
+    fn digits_in_names_ok() {
+        let d = parse("eq = ~(a1^b1) & ~(a0^b0)").unwrap();
+        assert_eq!(d.inputs(), ["a0", "a1", "b0", "b1"]);
+    }
+
+    /// §7 Task 1: tab, CR and LF are whitespace, so a formula pasted from a
+    /// Windows file parses like the typed one.
+    #[test]
+    fn tabs_crlf_are_whitespace() {
+        assert_eq!(parse("a\t&\r\nb"), parse("a & b"));
+    }
+
+    /// §7 Task 1, §5.3 items 14 and 13: the two invisible copy-paste traps
+    /// get messages that say what they are.
+    #[test]
+    fn nbsp_and_smart_quotes_clear_error() {
+        assert_eq!(
+            err("a\u{a0}& b"),
+            (
+                2,
+                "unexpected non-breaking space at column 2".to_owned(),
+                "retype the spaces; copy-paste brought in a non-breaking space".to_owned()
+            )
+        );
+        assert_eq!(
+            err("‘a & b’"),
+            (
+                1,
+                "unexpected '‘' at column 1".to_owned(),
+                "that is a typographic quote from a document; type a plain ' instead".to_owned()
+            )
+        );
+    }
+
+    /// §7 Task 1, §5.3 items 10, 11, 12 and 42 to 45: operators from other
+    /// notations get a hint naming the one to use. The column of `&&`, `||`
+    /// and `==` is their second character; for `!=` it is the `!`.
+    #[test]
+    fn notation_hints() {
+        let cases = [
+            (
+                "a + b",
+                3,
+                "unexpected '+' at column 3",
+                "'+' is not an operator here: use | for OR",
+            ),
+            (
+                "a * b",
+                3,
+                "unexpected '*' at column 3",
+                "'*' is not an operator here: use & for AND",
+            ),
+            ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
+            (
+                "a && b",
+                4,
+                "unexpected '&' at column 4",
+                "'&&' is not an operator here: use a single & for AND",
+            ),
+            (
+                "a || b",
+                4,
+                "unexpected '|' at column 4",
+                "'||' is not an operator here: use a single | for OR",
+            ),
+            (
+                "a == b",
+                4,
+                "unexpected '=' at column 4",
+                "'==' is not an operator here: for equal write ~(a ^ b)",
+            ),
+            (
+                "a != b",
+                3,
+                "unexpected '!' at column 3",
+                "'!=' is not an operator here: for not-equal write a ^ b",
+            ),
+        ];
+        for (src, c, msg, hint) in cases {
+            assert_eq!(err(src), (c, msg.to_owned(), hint.to_owned()), "{src}");
+        }
+    }
+
+    /// §7 Task 1: printing then parsing gives the same tree back, and these
+    /// inputs, already minimal, print exactly as written.
+    #[test]
+    fn printer_roundtrip_examples() {
+        for src in ["a|b&~c", "(a|b)&c", "~(a^b)", "a|(b|c)", "a^(b^c)"] {
+            let e = expr(src);
+            assert_eq!(e.to_string(), src);
+            assert_eq!(expr(&e.to_string()), e);
+        }
+    }
+
+    /// §7 Task 1: `vars[i]` reads bit `i` of the row, so row 1 is a=1 b=0.
+    #[test]
+    fn eval_truth_table() {
+        let e = expr("a & ~b");
+        let names = vars(&e);
+        let rows: Vec<bool> = (0..4).map(|r| eval(&e, &names, r)).collect();
+        assert_eq!(rows, [false, true, false, false]);
+    }
+
+    /// §7 Task 1: a variable missing from `vars` reads as 0. Synthesis folds
+    /// `a & 0` away, and the comparison with the folded netlist relies on it.
+    #[test]
+    fn eval_unknown_var_is_false() {
+        let e = expr("a | z");
+        let names = ["a".to_owned()];
+        assert!(!eval(&e, &names, 0));
+        assert!(eval(&e, &names, 1));
+    }
+}
