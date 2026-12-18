@@ -47,6 +47,19 @@
 //! Nothing outside the parser assumes there is only one output: the full
 //! adder has two.
 
+/// The most gates a design may synthesise to, over all its outputs together.
+///
+/// Eight cells keep the drawn chip small enough to read in a terminal, and
+/// they bound everything after synthesis: the die size, the number of nets,
+/// the work every check does. They also give each output a bit in the `u8`
+/// that `simulate` returns, because every output I accept needs at least
+/// one gate of its own, so a ninth output can only arrive with a ninth gate.
+///
+/// The limit counts the gates synthesis actually emits, after folding and
+/// after the dynamic program has picked the cheapest form, so a formula that
+/// looks big but simplifies is fine.
+pub const MAX_GATES: usize = 8;
+
 /// The identity of one net (one electrical wire) in a [`Netlist`].
 ///
 /// A newtype rather than a bare `usize`, so a net id can't be mixed up with a
