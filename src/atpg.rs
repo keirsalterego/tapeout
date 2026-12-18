@@ -287,6 +287,22 @@ pub fn coverage(a: &Atpg) -> (usize, usize) {
 /// rows and the coverage sets 64 faults; parsing and synthesis never build
 /// such a netlist (at most 4 inputs and 8 gates, so 56 faults), so this is a
 /// bug in the caller, and I'd rather stop than answer wrongly.
+///
+/// # Examples
+///
+/// The hero, `(a&b)|~c`: 10 faults, all catchable, by the rows printed as
+/// `000 101 011 111`.
+///
+/// ```
+/// use tapeout::atpg::{atpg, coverage};
+///
+/// let n = tapeout::synth::synth(&tapeout::parse::parse("(a&b)|~c")?)?;
+/// let t = atpg(&n);
+/// assert_eq!(coverage(&t), (10, 10));
+/// assert_eq!(t.tests, [0, 5, 6, 7]);
+/// assert_eq!(t.faults[6].name(&n), "n3/0");
+/// # Ok::<(), tapeout::error::Error>(())
+/// ```
 #[must_use]
 pub fn atpg(n: &Netlist) -> Atpg {
     let faults = fault_list(n);
@@ -446,26 +462,39 @@ fn simulate_rows(n: &Netlist, fault: Option<&Fault>) -> Vec<u16> {
 /// else is a plain simulation through [`GateKind::eval`].
 ///
 /// This is the second opinion on [`atpg`] (module docs): a row detects a
-/// fault exactly when this differs from the good circuit's outputs on that
-/// row. The `u8` holds 8 outputs, the most the limits allow.
+/// fault exactly when this differs from [`simulate`] on that row. I wrote it
+/// apart from the bit-parallel simulator on purpose: `bool`s instead of
+/// words, one row instead of sixteen, [`GateKind::eval`] instead of word
+/// operators. Only the rule for where a fault goes is shared, because that
+/// rule is the spec; the hand-worked tests pin it down separately.
+///
+/// Like [`simulate`], it reports at most 8 outputs, the most the limits
+/// allow.
+///
+/// [`simulate`]: crate::synth::simulate
+///
+/// # Examples
+///
+/// The hero's first NAND stuck at 0 (`n3/0`) makes the output 1 on every
+/// row. On row 5 (a=1 b=0 c=1) the formula gives 0, so that row catches it.
+///
+/// ```
+/// use tapeout::atpg::{Fault, FaultSite, simulate_with_fault};
+/// use tapeout::synth::{NetId, simulate, synth};
+///
+/// let n = synth(&tapeout::parse::parse("(a&b)|~c")?)?;
+/// let n3_stuck_at_0 = Fault { site: FaultSite::Stem(NetId(3)), stuck_at: false };
+/// assert_eq!(simulate(&n, 5), 0);
+/// assert_eq!(simulate_with_fault(&n, &n3_stuck_at_0, 5), 1);
+/// # Ok::<(), tapeout::error::Error>(())
+/// ```
 #[must_use]
 pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u8 {
-    simulate_row(n, Some(fault), row)
-}
-
-/// The scalar simulator behind [`simulate_with_fault`]; `None` runs the good
-/// circuit, which the tests use as the reference.
-///
-/// I wrote it apart from [`simulate_rows`] on purpose: `bool`s instead of
-/// words, one row instead of sixteen, and [`GateKind::eval`] instead of word
-/// operators. Only the rule for where a fault goes is the same, because that
-/// rule is the spec; the hand-worked tests pin it down separately.
-fn simulate_row(n: &Netlist, fault: Option<&Fault>, row: u32) -> u8 {
-    let stem = |net: NetId, value: bool| match fault {
-        Some(&Fault {
+    let stem = |net: NetId, value: bool| match *fault {
+        Fault {
             site: FaultSite::Stem(at),
             stuck_at,
-        }) if at == net => stuck_at,
+        } if at == net => stuck_at,
         _ => value,
     };
     let mut value = vec![false; n.net_count];
@@ -473,26 +502,37 @@ fn simulate_row(n: &Netlist, fault: Option<&Fault>, row: u32) -> u8 {
         value[net.0] = stem(net, row >> i & 1 == 1);
     }
     for (g, gate) in n.gates.iter().enumerate() {
-        let pin = |p: usize| match fault {
-            Some(&Fault {
+        let pin = |p: usize| match *fault {
+            Fault {
                 site: FaultSite::Branch { gate: fg, pin: fp },
                 stuck_at,
-            }) if (fg, fp) == (g, p) => stuck_at,
+            } if (fg, fp) == (g, p) => stuck_at,
             _ => gate.inputs.get(p).is_some_and(|net| value[net.0]),
         };
         value[gate.output.0] = stem(gate.output, gate.kind.eval(&[pin(0), pin(1)]));
     }
-    let outputs = n.outputs.iter().enumerate();
+    // `take(8)`, as in `simulate`: a `u8` has eight bits, so the shift can't
+    // overflow.
+    let outputs = n.outputs.iter().enumerate().take(8);
     outputs.fold(0, |bits, (k, (_, net))| bits | u8::from(value[net.0]) << k)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generate::DEFAULT_SEED;
-    use crate::parse::{eval, parse};
+    use crate::generate::{DEFAULT_SEED, EXAMPLES};
+    use crate::parse::parse_outputs;
     use crate::place::fixtures::{self, netlist};
     use crate::rng::Rng;
+    use crate::synth::{simulate, synth};
+
+    /// The two-output designs of the Task 8 table: the half adder, and the
+    /// full adder in its 6-gate and 8-gate forms.
+    const ADDERS: [&str; 3] = [
+        "s = a^b; co = a&b",
+        "s = a^b^c; co = a&b | c&(a^b)",
+        "s = a^b^c; co = a&b | a&c | b&c",
+    ];
 
     // The formulas the Task 8 table needs that have no placement fixture,
     // each with the netlist I derived by hand from synthesis's rules (BUILD.md
@@ -557,24 +597,21 @@ mod tests {
         ),
     ];
 
-    /// The hand-derived netlist for `formula`, from [`HAND`].
-    fn hand(formula: &str) -> Netlist {
-        let (_, inputs, gates, outputs) = HAND.iter().find(|h| h.0 == formula).unwrap();
-        netlist(inputs, gates, outputs)
+    /// The netlist synthesis builds for a formula. It parses without the
+    /// one-output guard, so the adders work too.
+    fn synthesized(src: &str) -> Netlist {
+        synth(&parse_outputs(src).unwrap()).unwrap()
     }
 
-    /// Every netlist the whole-table tests run on: the fixtures (the six
-    /// examples and the adders), the hand-built ones, and 300 random
-    /// netlists of every shape synthesis can produce.
+    /// Every netlist the whole-table tests run on: the six examples, the
+    /// adders and the [`HAND`] formulas as synthesis builds them, then 300
+    /// random netlists of every shape synthesis can produce.
     fn every() -> Vec<Netlist> {
         let mut rng = Rng::new(DEFAULT_SEED);
-        let hand = HAND.iter().map(|h| self::hand(h.0));
+        let hand = HAND.iter().map(|h| h.0);
+        let formulas = EXAMPLES.into_iter().chain(ADDERS).chain(hand);
         let random = (0..300).map(|_| fixtures::random(&mut rng));
-        fixtures::all()
-            .into_iter()
-            .chain(hand)
-            .chain(random)
-            .collect()
+        formulas.map(synthesized).chain(random).collect()
     }
 
     /// The names of some faults of `n`, in order.
@@ -583,26 +620,21 @@ mod tests {
     }
 
     /// The rows on which `fault` changes some output, found the slow way:
-    /// [`simulate_with_fault`] against the good circuit, one row at a time.
+    /// [`simulate_with_fault`] against synthesis's own `simulate` for the
+    /// good circuit, one row at a time.
     fn rows_changed(n: &Netlist, fault: &Fault) -> u32 {
         (0..1 << n.inputs.len())
-            .filter(|&row| simulate_with_fault(n, fault, row) != simulate_row(n, None, row))
+            .filter(|&row| simulate_with_fault(n, fault, row) != simulate(n, row))
             .fold(0, |rows, row| rows | 1 << row)
     }
 
-    /// My hand derivations must at least compute their formulas: every row
-    /// of the good circuit equals `eval` of the parsed formula. Otherwise the
-    /// textbook tests below would be checking the wrong circuit.
+    /// Synthesis builds exactly the netlists I derived by hand in [`HAND`].
+    /// The tests below read their circuits from synthesis, and the hand
+    /// work explains, gate by gate, what they are checking.
     #[test]
-    fn hand_netlists_compute_their_formulas() {
-        for (formula, ..) in HAND {
-            let n = hand(formula);
-            let e = &parse(formula).unwrap().outputs[0].1;
-            let vars: Vec<String> = n.inputs.iter().map(|(s, _)| s.clone()).collect();
-            for row in 0..1 << vars.len() {
-                let want = u8::from(eval(e, &vars, row));
-                assert_eq!(simulate_row(&n, None, row), want, "{formula} row {row}");
-            }
+    fn hand_derivations_match_synth() {
+        for (formula, inputs, gates, outputs) in HAND {
+            assert_eq!(synthesized(formula), netlist(inputs, gates, outputs));
         }
     }
 
@@ -611,7 +643,7 @@ mod tests {
     /// get none (their stem fault is the same fault).
     #[test]
     fn fanout_branches_listed() {
-        let t = atpg(&hand("a&b | a&c"));
+        let t = atpg(&synthesized("a&b | a&c"));
         let branches: Vec<_> = t
             .faults
             .iter()
@@ -631,7 +663,7 @@ mod tests {
     /// stuck` rely on: stems in net order, then branches, `/0` before `/1`.
     #[test]
     fn fault_names_format() {
-        let n = hand("a&b | a&c");
+        let n = synthesized("a&b | a&c");
         assert_eq!(
             names(&n, &atpg(&n).faults),
             [
@@ -649,7 +681,7 @@ mod tests {
     /// changes: 3, 5 and 7.
     #[test]
     fn simulate_with_fault_stem_and_branch() {
-        let n = hand("a&b | a&c");
+        let n = synthesized("a&b | a&c");
         let stuck_at_0 = |site| Fault {
             site,
             stuck_at: false,
@@ -668,7 +700,7 @@ mod tests {
     /// forces the same 0. The other 10 of the 14 faults are caught.
     #[test]
     fn redundancy_reported() {
-        let n = hand("a & (a | b)");
+        let n = synthesized("a & (a | b)");
         let t = atpg(&n);
         let redundant = t.redundant.iter().map(|&i| &t.faults[i]);
         assert_eq!(names(&n, redundant), ["b/0", "b/1", "n3/0", "c1.A/1"]);
@@ -680,7 +712,7 @@ mod tests {
     /// The 4 left are the ones that pull the output to 0 somewhere.
     #[test]
     fn tautology_note() {
-        let n = hand("a | ~a");
+        let n = synthesized("a | ~a");
         let t = atpg(&n);
         assert_eq!(coverage(&t), (4, 10));
         let redundant = t.redundant.iter().map(|&i| &t.faults[i]);
@@ -706,9 +738,9 @@ mod tests {
     }
 
     /// Oracle 4 of BUILD.md §6.2: the scalar simulator, one row at a time
-    /// through `GateKind::eval`, must find exactly the detect set the
-    /// bit-parallel simulator found, for every fault (stems and branches) of
-    /// every fixture, every hand-built netlist and 300 random netlists.
+    /// through `GateKind::eval` and compared with synthesis's `simulate`,
+    /// must find exactly the detect set the bit-parallel simulator found, for
+    /// every fault (stems and branches) of every netlist in [`every`].
     #[test]
     fn prop_fault_sim_matches_literal_injection() {
         let mut branches = 0;
@@ -730,7 +762,7 @@ mod tests {
     /// row 3.
     #[test]
     fn nand2_textbook() {
-        let t = atpg(&hand("~(a&b)"));
+        let t = atpg(&synthesized("~(a&b)"));
         assert!(
             t.faults
                 .iter()
@@ -749,11 +781,11 @@ mod tests {
     /// with `a` as the lowest bit.
     #[test]
     fn atpg_textbook_and_or() {
-        let and3 = atpg(&hand("a&b&c"));
+        let and3 = atpg(&synthesized("a&b&c"));
         assert_eq!(and3.tests, [0b011, 0b101, 0b110, 0b111]);
-        let and4 = atpg(&hand("a&b&c&d"));
+        let and4 = atpg(&synthesized("a&b&c&d"));
         assert_eq!(and4.tests, [0b0111, 0b1011, 0b1101, 0b1110, 0b1111]);
-        let or4 = atpg(&hand("a|b|c|d"));
+        let or4 = atpg(&synthesized("a|b|c|d"));
         assert_eq!(or4.tests, [0b0000, 0b0001, 0b0010, 0b0100, 0b1000]);
     }
 
@@ -763,7 +795,7 @@ mod tests {
     /// or 2, and the smallest-mask rule picks 0.
     #[test]
     fn hero_atpg_vectors() {
-        let t = atpg(&fixtures::hero());
+        let t = atpg(&synthesized("(a&b)|~c"));
         assert_eq!(coverage(&t), (10, 10));
         assert_eq!(t.tests, [0, 5, 6, 7]);
     }
@@ -775,14 +807,15 @@ mod tests {
     /// the only row for `a/1`, 11 the only one for `b/0`.
     #[test]
     fn atpg_prints_inputs_in_order() {
-        let n = hand("a & ~b");
+        let n = synthesized("a & ~b");
         assert_eq!(n.inputs[0].0, "a");
         assert_eq!(atpg(&n).tests, [0, 1, 3]);
     }
 
     /// Soundness: the test set catches every catchable fault, on every
-    /// fixture, hand-built netlist and random netlist. A fault counts as
-    /// caught when some test row is in its detect set.
+    /// netlist in [`every`]: the examples, the adders, the table's formulas
+    /// and 300 random netlists. A fault counts as caught when some test row
+    /// is in its detect set.
     #[test]
     fn tests_detect_all_detectable() {
         for (case, n) in every().iter().enumerate() {
@@ -822,15 +855,15 @@ mod tests {
     /// tests.
     #[test]
     fn two_output_any_bit_detects() {
-        let half = fixtures::half_adder();
+        let half = synthesized("s = a^b; co = a&b");
         let t = atpg(&half);
         assert_eq!((t.faults.len(), t.tests.len()), (18, 3));
         let co0 = t.faults.iter().position(|f| f.name(&half) == "co/0");
         assert_eq!(t.detect[co0.unwrap()], 1 << 3);
-        let t = atpg(&fixtures::adder6());
+        let t = atpg(&synthesized("s = a^b^c; co = a&b | c&(a^b)"));
         assert_eq!(coverage(&t), (34, 34));
         assert_eq!(t.tests, [1, 2, 3, 4, 5, 6]);
-        let t = atpg(&fixtures::adder8());
+        let t = atpg(&synthesized("s = a^b^c; co = a&b | a&c | b&c"));
         assert_eq!((t.faults.len(), t.tests.len()), (40, 6));
     }
 
@@ -839,9 +872,9 @@ mod tests {
     /// 3 gates over 4 inputs, needs 4 of its 16 rows for 14 faults.
     #[test]
     fn atpg_minimum_sizes() {
-        let t = atpg(&fixtures::adder6());
+        let t = atpg(&synthesized("s = a^b^c; co = a&b | c&(a^b)"));
         assert_eq!((t.tests.len(), t.faults.len()), (6, 34));
-        let eq = hand("eq = ~(a1^b1) & ~(a0^b0)");
+        let eq = synthesized("eq = ~(a1^b1) & ~(a0^b0)");
         let t = atpg(&eq);
         assert_eq!((eq.gates.len(), 1 << eq.inputs.len()), (3, 16));
         assert_eq!((t.tests.len(), t.faults.len()), (4, 14));
