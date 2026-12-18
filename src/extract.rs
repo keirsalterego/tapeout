@@ -65,7 +65,7 @@
 //! grows on the heap instead, so its only limit is memory.
 //!
 //! I rejected union-find for this file, although it is the other textbook way
-//! to label components. The corruption sweep is specified to check the
+//! to label components. The corruption sweep checks the
 //! extractor against an independent oracle, and union-find is that oracle. Two different
 //! algorithms that agree on thousands of damaged layouts is evidence; the
 //! same algorithm written twice is not.

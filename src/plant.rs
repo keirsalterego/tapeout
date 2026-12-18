@@ -83,56 +83,76 @@ pub struct Planted {
 ///
 /// Any error the formula itself gets without `--break` (exit 1), and
 /// [`Error::BreakNotApplicable`] when the formula has no site for this
-/// kind of fault (exit 1). A fault that no check catches is *not* an error
-/// here: it comes back with `caught: false`, and the CLI reports it.
+/// kind of fault (exit 1). Exit 2 if the clean chip already fails its
+/// checks ([`Error::Drc`], [`Error::Lvs`]), or if a site was found and
+/// then lost ([`Error::BreakSiteLost`]). A fault that no check catches is
+/// *not* an error here: it comes back with `caught: false`, and the CLI
+/// reports it.
 pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
     let design = parse(src)?;
     let netlist = synth(&design)?;
+    // Only the site searches may say "no site": that's a fact about the
+    // formula. Once a site is found, every lookup after it must succeed, and
+    // one that doesn't is my bug, so it gets the exit-2 error instead.
     let none = || Error::BreakNotApplicable {
         kind: kind.to_owned(),
     };
+    let lost = || Error::BreakSiteLost {
+        kind: kind.to_owned(),
+    };
+    // The clean chip has to pass before I damage it. Without this, a layout
+    // I had already got wrong would fail its checks here too, and the report
+    // would credit the planted fault with a catch it didn't cause.
+    let clean = layout(&netlist);
+    let extracted = signoff(&design, &netlist, &clean)?;
     let (l, mark, planted) = match kind {
         "short" => {
-            let mut l = layout(&netlist);
+            let mut l = clean;
             let (edits, mark) = short_edits(&l).ok_or_else(none)?;
             let mut inputs = l.placement.io.iter().filter(|p| p.x == 0);
             let (a, b) = (inputs.next().map(|p| p.net), inputs.next().map(|p| p.net));
-            let (a, b) = (a.ok_or_else(none)?, b.ok_or_else(none)?);
+            let (a, b) = (a.ok_or_else(lost)?, b.ok_or_else(lost)?);
             let text = planted_short(&netlist.net_name(a), &netlist.net_name(b), mark);
             edits.iter().for_each(|e| apply(&mut l, e));
             (l, mark, text)
         }
         "open" => {
-            let mut l = layout(&netlist);
+            let mut l = clean;
             let (edit, mark) = open_edit(&l).ok_or_else(none)?;
-            let net = net_at(&l, mark).ok_or_else(none)?;
+            let net = net_at(&l, mark).ok_or_else(lost)?;
             apply(&mut l, &edit);
             (l, mark, planted_open(&netlist.net_name(net), mark))
         }
         "swap" => {
             let (cell, edit) = swap_edit(&netlist).ok_or_else(none)?;
-            let gate = netlist.gates.get(cell).ok_or_else(none)?;
-            let (a, b) = (
-                netlist.net_name(gate.inputs[0]),
-                netlist.net_name(gate.inputs[1]),
-            );
+            let gate = netlist.gates.get(cell).ok_or_else(lost)?;
+            let [a, b] = gate.inputs[..] else {
+                return Err(lost());
+            };
+            let (a, b) = (netlist.net_name(a), netlist.net_name(b));
             let l = layout_with(&netlist, edit);
             // LVS reports the cell's pin A first: after the swap it is the
             // first pin in cell order whose metal leads to the wrong net.
             let pin = l.placement.cells.get(cell).and_then(|c| c.pins.first());
-            let mark = pin.map(|p| (p.x, p.y)).ok_or_else(none)?;
+            let mark = pin.map(|p| (p.x, p.y)).ok_or_else(lost)?;
             (l, mark, planted_swap(&a, &b, cell, gate.kind))
         }
-        "stuck" => return plant_stuck(&design, netlist),
+        "stuck" => return plant_stuck(netlist, clean, &extracted),
         _ => return Err(none()),
     };
-    Ok(checked(&design, netlist, l, mark, planted, kind))
+    checked(&design, netlist, l, mark, planted, kind)
 }
 // ANCHOR_END: plant
 
 /// Runs signoff on a damaged layout and writes the `--break` lines:
 /// `planted:`, then DRC, LVS and ATPG in order, with every check after the
 /// failing one `not run`, then `caught:`.
+///
+/// # Errors
+///
+/// Any error signoff returns other than [`Error::Drc`] and [`Error::Lvs`],
+/// unchanged. There is none today; if one appeared, printing "DRC pass, LVS
+/// pass" over it would be a lie, so it goes up to the CLI instead.
 fn checked(
     d: &crate::parse::Design,
     n: Netlist,
@@ -140,7 +160,7 @@ fn checked(
     mark: (usize, usize),
     planted: String,
     kind: &str,
-) -> Planted {
+) -> Result<Planted, Error> {
     let mut lines = vec![planted];
     let caught_by = match signoff(d, &n, &l) {
         Err(Error::Drc(found)) => {
@@ -159,24 +179,25 @@ fn checked(
         }
         // Passing every check is the one outcome `--break` must never see;
         // the CLI turns it into a bug report.
-        Ok(_) | Err(_) => {
+        Ok(_) => {
             lines.push(status_line("DRC", "pass", DRC_PASS));
             lines.push(status_line("LVS", "pass", &lvs_pass(&n)));
             None
         }
+        Err(e) => return Err(e),
     };
     lines.push(
         caught_by
             .as_ref()
             .map_or_else(|| not_caught(kind), |by| caught(kind, by)),
     );
-    Planted {
+    Ok(Planted {
         netlist: n,
         layout: l,
         mark,
         lines,
         caught: caught_by.is_some(),
-    }
+    })
 }
 
 /// The net whose wire runs through tile `(x, y)` of a clean layout, found
@@ -202,13 +223,17 @@ fn net_at(l: &Layout, (x, y): (usize, usize)) -> Option<NetId> {
 /// in the fault list's fixed order. Each row of the minimal test set is
 /// applied to the good chip and to the faulty one; a row where an output
 /// differs is a FAIL, and the first FAIL is what the factory would see.
-fn plant_stuck(d: &crate::parse::Design, n: Netlist) -> Result<Planted, Error> {
+///
+/// `l` is the clean layout and `extracted` the netlist its signoff rebuilt;
+/// [`plant`] has already checked both.
+fn plant_stuck(n: Netlist, l: Layout, extracted: &Netlist) -> Result<Planted, Error> {
     let none = || Error::BreakNotApplicable {
         kind: "stuck".to_owned(),
     };
-    let l = layout(&n);
-    let extracted = signoff(d, &n, &l)?;
-    let a = atpg(&extracted);
+    let lost = || Error::BreakSiteLost {
+        kind: "stuck".to_owned(),
+    };
+    let a = atpg(extracted);
     let inputs = extracted.inputs.len();
     let (fault, net) = a
         .faults
@@ -219,13 +244,13 @@ fn plant_stuck(d: &crate::parse::Design, n: Netlist) -> Result<Planted, Error> {
             _ => None,
         })
         .ok_or_else(none)?;
-    let cell = l.placement.cells.get(net.0 - inputs).ok_or_else(none)?;
-    let mark = cell.output().map(|p| (p.x, p.y)).ok_or_else(none)?;
-    let (mut lines, first_fail) = stuck_rows(&extracted, fault, &a.tests);
-    let label = fault.name(&extracted);
+    let cell = l.placement.cells.get(net.0 - inputs).ok_or_else(lost)?;
+    let mark = cell.output().map(|p| (p.x, p.y)).ok_or_else(lost)?;
+    let (mut lines, first_fail) = stuck_rows(extracted, fault, &a.tests);
+    let label = fault.name(extracted);
     lines.push(planted_stuck(&extracted.net_name(net), fault.stuck_at));
     lines.push(status_line("DRC", "pass", DRC_PASS));
-    lines.push(status_line("LVS", "pass", &lvs_pass(&extracted)));
+    lines.push(status_line("LVS", "pass", &lvs_pass(extracted)));
     let caught_it = first_fail.is_some();
     match first_fail {
         Some(line) => {

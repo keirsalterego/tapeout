@@ -40,6 +40,7 @@
 //! recipe every failure message prints, so any failing formula can be
 //! regenerated exactly with `TAPEOUT_SEED=<base> TAPEOUT_CASES=<n>`.
 
+use crate::error::Error;
 use crate::rng::{Rng, splitmix64};
 
 // ANCHOR: examples
@@ -134,6 +135,37 @@ pub fn gen_design(rng: &mut Rng, size: u32) -> String {
     let p = gen_node(rng, p_size);
     let q = gen_node(rng, q_size);
     format!("p = {p}; q = {q}")
+}
+
+/// Whether `e` is a fair way for tapeout to refuse a formula from
+/// [`gen_design`]: the formula has nothing to build (it folds to a constant
+/// or a bare wire) or too much (more than 8 gates).
+///
+/// Everything the generator writes is valid syntax over the inputs `a` to
+/// `d`, short and shallow, with output names that can't clash with an input.
+/// So it can never earn a parse error, too many inputs, too deep, too long or
+/// a name clash, and of course never an exit-2 error. Any of those from a
+/// generated formula means tapeout is wrong, not the formula. `verify` and
+/// the property tests share this one definition, so they can't drift apart
+/// on what "skipped as bad input" means; before it existed, `verify` skipped
+/// *every* rejection, and a parser that started refusing valid formulas
+/// would have shown up only as a slightly bigger skipped count.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::generate::fair_rejection;
+/// use tapeout::run;
+///
+/// assert!(run("a | ~a & 0").is_err_and(|e| fair_rejection(&e)));
+/// assert!(run("a &").is_err_and(|e| !fair_rejection(&e)));
+/// ```
+#[must_use]
+pub fn fair_rejection(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Constant { .. } | Error::JustWire { .. } | Error::TooLarge { .. }
+    )
 }
 // ANCHOR_END: gen_design
 
@@ -245,9 +277,15 @@ pub fn case_seed(base: u64, index: u64) -> u64 {
 #[must_use]
 pub fn parse_seed(text: &str) -> Option<u64> {
     let hex = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"));
+    // Rust's integer parsers take a leading `+` (`+5`, `0x+FF`). A seed is
+    // copied out of a report, which never prints one, so only digits count;
+    // anything else is refused rather than quietly read as something.
     match hex {
-        Some(digits) => u64::from_str_radix(digits, 16).ok(),
-        None => text.parse().ok(),
+        Some(digits) if digits.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            u64::from_str_radix(digits, 16).ok()
+        }
+        None if text.bytes().all(|b| b.is_ascii_digit()) => text.parse().ok(),
+        _ => None,
     }
 }
 

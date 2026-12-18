@@ -96,8 +96,7 @@ pub enum Error {
         /// I store the finished sentence instead of a message without the
         /// column, because the column doesn't always sit at the end:
         /// "expected ')' at column 7 to close '(' at column 1" has two of
-        /// them, and the multiple-output guard's message has none at all
-        /// (only its caret shows where the second output starts).
+        /// them.
         msg: String,
         /// The hint line after `hint: `.
         ///
@@ -269,6 +268,16 @@ pub enum Error {
         /// The `--break` kind, one of `plant::KINDS`.
         kind: String,
     },
+    /// `--break KIND` found a place to plant its fault, then couldn't find
+    /// that place again in the chip it built: the site search and the layout
+    /// disagree about where things are. Nothing a user types can cause that,
+    /// so it exits 2. It used to fall back on the exit-1 "no site" error,
+    /// which blamed the formula and claimed there was no site when one had
+    /// just been found.
+    BreakSiteLost {
+        /// The `--break` kind whose site went missing.
+        kind: String,
+    },
     /// A fault `--break` planted passed every check. That would mean a
     /// checker missed a real defect, a bug in tapeout, so it exits 2.
     BreakNotCaught {
@@ -304,6 +313,7 @@ impl Error {
             Error::Drc(_)
             | Error::Lvs(_)
             | Error::VerifyFailed { .. }
+            | Error::BreakSiteLost { .. }
             | Error::BreakNotCaught { .. } => 2,
         }
     }
@@ -326,6 +336,7 @@ impl Error {
             | Error::Drc(_)
             | Error::Lvs(_)
             | Error::VerifyFailed { .. }
+            | Error::BreakSiteLost { .. }
             | Error::BreakNotCaught { .. } => return None,
             Error::BreakNotApplicable { kind } => break_hint(kind),
             Error::JustWire { .. } | Error::Constant { .. } | Error::TooLarge { .. } => {
@@ -376,6 +387,16 @@ impl Error {
                 simplified: false,
                 ..
             } => "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'",
+            // `tapeout --no-color verify` and `tapeout -- verify` reach the
+            // parser as the formula `verify`. Nothing was lost to the shell
+            // there; the word was just in the wrong place.
+            Error::JustWire {
+                input,
+                simplified: false,
+                ..
+            } if input == "verify" => {
+                "verify runs the self-checks only as the first word: tapeout verify"
+            }
             Error::JustWire {
                 simplified: false, ..
             } => {
@@ -466,6 +487,10 @@ impl fmt::Display for Error {
                 "verify found a failing design; the lines above give its seed and formula",
             ),
             Error::BreakNotApplicable { kind } => f.write_str(&no_site(kind)),
+            Error::BreakSiteLost { kind } => write!(
+                f,
+                "--break {kind} found a place to plant the fault, then lost track of it in the layout"
+            ),
             Error::BreakNotCaught { kind } => {
                 write!(f, "the planted {kind} was not caught by any check")
             }
@@ -481,13 +506,15 @@ impl fmt::Display for Error {
 /// character, any whitespace but a plain space, or one of the invisible
 /// formatting characters (soft hyphen, zero-width spaces and joiners, the
 /// bidirectional overrides and isolates, the byte-order mark, the tag
-/// characters).
+/// characters), the characters that draw as blank (the Hangul fillers, the
+/// blank braille cell), and the zero-width ones that attach to the
+/// character before them (combining accents, variation selectors).
 ///
 /// Two places print user text and both use this: the error message names
 /// such a character by code point (`U+202E`), and the CLI's echo of the
 /// formula shows it as `?`. A right-to-left override printed as itself would
-/// reverse the rest of the line on screen, and a zero-width space would make
-/// the caret point one glyph off.
+/// reverse the rest of the line on screen, and a zero-width space or a
+/// combining accent would make the caret point one glyph off.
 ///
 /// # Examples
 ///
@@ -506,14 +533,23 @@ pub fn is_invisible(c: char) -> bool {
         || matches!(
             c,
             '\u{ad}'
+                | '\u{300}'..='\u{36f}'
                 | '\u{61c}'
+                | '\u{115f}'..='\u{1160}'
                 | '\u{180e}'
                 | '\u{200b}'..='\u{200f}'
                 | '\u{202a}'..='\u{202e}'
                 | '\u{2060}'..='\u{2064}'
                 | '\u{2066}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
                 | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{1d173}'..='\u{1d17a}'
                 | '\u{e0000}'..='\u{e007f}'
+                | '\u{e0100}'..='\u{e01ef}'
         )
 }
 // ANCHOR_END: is_invisible

@@ -61,11 +61,6 @@ use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
 /// start at, and a literal is the only form where what I read in the source
 /// is exactly what the user gets. `tests/cli.rs` holds an independent copy
 /// and compares the two.
-///
-/// This is the variant for what has merged so far. The spec's full help
-/// also lists `verify` (two lines), `--break` (in the usage, the options and
-/// two examples) and the two-output `;` syntax; each goes back in when its
-/// stage merges.
 // ANCHOR: help
 const HELP: &str = concat!(
     "tapeout ",
@@ -407,7 +402,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
 fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     const HINT: &str = "tapeout verify 500 --seed 0x5EED";
     let mut count = None;
-    let mut seed = SEED;
+    let mut seed = None;
     let mut rest = args.iter().copied();
     while let Some(arg) = rest.next() {
         let seed_text = match arg {
@@ -420,13 +415,23 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
                 "--seed takes a number (decimal or 0x hex), got '{}'",
                 printable(text)
             );
-            seed = parse_seed(text).ok_or_else(|| usage(msg, HINT))?;
+            // A second `--seed` is refused like a second `--break`: one of
+            // the two would be ignored, and the run wouldn't be the one the
+            // command line seems to ask for.
+            if seed.is_some() {
+                return Err(usage("--seed given twice".to_owned(), HINT));
+            }
+            seed = Some(parse_seed(text).ok_or_else(|| usage(msg, HINT))?);
         } else if count.is_none() && !arg.starts_with('-') {
             let msg = format!(
                 "verify takes a count from 1 to {MAX_N}, got '{}'",
                 printable(arg)
             );
-            let n = arg.parse().ok().filter(|n| (1..=MAX_N).contains(n));
+            let digits = arg.bytes().all(|b| b.is_ascii_digit());
+            let n = arg
+                .parse()
+                .ok()
+                .filter(|n| digits && (1..=MAX_N).contains(n));
             count = Some(n.ok_or_else(|| usage(msg, "tapeout verify 500"))?);
         } else {
             let msg = format!("verify takes [N] [--seed S], got '{}'", printable(arg));
@@ -435,7 +440,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     }
     Ok(Cmd::Verify {
         count: count.unwrap_or(DEFAULT_N),
-        seed,
+        seed: seed.unwrap_or(SEED),
     })
 }
 
@@ -457,8 +462,8 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     Ok(text)
 }
 
-/// Checks the word after `--break` against [`KINDS`] (the errors for a missing or unknown kind
-/// and 33). The kind comes back as the `&'static str` from the list, so the
+/// Checks the word after `--break` against [`KINDS`], with a usage error
+/// for a missing or unknown kind. The kind comes back as the `&'static str` from the list, so the
 /// rest of the program never holds a kind that isn't one.
 fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
     const HINT: &str = "tapeout '(a&b)|~c' --break short";
@@ -485,8 +490,7 @@ fn usage(msg: String, hint: &str) -> Error {
     }
 }
 
-/// The error for an argument that looks like a flag but isn't one of mine
-///.
+/// The error for an argument that looks like a flag but isn't one of mine.
 ///
 /// Two kinds of typo land here, and they need different advice:
 ///
@@ -566,8 +570,8 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
             "error: {err}\n{NOT_YOURS}\n{}",
             bug_tail(Some(format!("tapeout verify {count} --seed {seed:#X}")))
         ),
-        // A missed `--break` reproduces with the same flag.
-        Error::BreakNotCaught { kind } => format!(
+        // A `--break` bug reproduces with the same flag.
+        Error::BreakNotCaught { kind } | Error::BreakSiteLost { kind } => format!(
             "error: {err}\n{NOT_YOURS}\n{}",
             bug_tail(formula_repro(formula).map(|r| format!("{r} --break {kind}")))
         ),
@@ -631,8 +635,7 @@ fn emit(text: &str) -> i32 {
 }
 // ANCHOR_END: emit
 
-/// Decides whether to colour the output, from everything that has a say
-///.
+/// Decides whether to colour the output, from everything that has a say.
 ///
 /// Colour is on only when all of these hold:
 ///
@@ -965,6 +968,19 @@ mod tests {
                 "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
             ),
             (os(&["verify", "abc"]), "tapeout verify 500"),
+            (os(&["verify", "+5"]), "tapeout verify 500"),
+            (
+                os(&["verify", "--seed", "+7"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
+            (
+                os(&["verify", "--seed", "0x+FF"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
+            (
+                os(&["verify", "--seed", "1", "--seed", "2"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
             (os(&["verify", "0"]), "tapeout verify 500"),
             (os(&["verify", "100001"]), "tapeout verify 500"),
             (
@@ -1049,6 +1065,9 @@ mod tests {
             (Error::Usage { msg: s(USAGE), hint: None }, 1),
             (Error::Usage { msg: s("--no-color takes no value"), hint: Some(s("use --no-color")) }, 1),
             (Error::Io(s("No space left on device (os error 28)")), 1),
+            (Error::BreakNotApplicable { kind: s("short") }, 1),
+            (Error::BreakSiteLost { kind: s("open") }, 2),
+            (Error::BreakNotCaught { kind: s("swap") }, 2),
         ];
         for (e, code) in &table {
             assert_eq!(reported(e, Some("a")).0, *code, "{e:?}");
@@ -1265,6 +1284,18 @@ mod tests {
         );
         p.caught = true;
         assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut Vec::new()), 0);
+
+        // A site found and then lost is my bug too, and its repro keeps the
+        // flag: without it the command runs the normal path and passes.
+        let lost = Error::BreakSiteLost {
+            kind: "open".to_owned(),
+        };
+        let (code, text) = reported(&lost, Some("(a&b)|~c"));
+        assert_eq!(code, 2);
+        assert!(
+            text.contains("  repro: tapeout '(a&b)|~c' --break open   ("),
+            "{text}"
+        );
     }
 
     /// `NO_COLOR` counts only when it isn't empty; the build identity is

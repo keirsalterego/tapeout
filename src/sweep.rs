@@ -18,9 +18,14 @@
 //!
 //! - **caught by DRC**, counted under the rule of the first violation;
 //! - **caught by LVS only**: the wiring is legal, but the chip no longer
-//!   computes the formula;
+//!   computes the formula. For edits to the metal this bucket stays at 0, by
+//!   construction rather than by luck: once DRC passes, every piece of metal
+//!   carries exactly one placement label, so the netlist LVS extracts is the
+//!   labels read back (`drc_clean_edits_never_fail_lvs` checks this edit by
+//!   edit). LVS gets its own sweep instead, [`relabel_sweep`], which lies to
+//!   the router about the labels;
 //! - **proven harmless**: it passes every check, *and* an independent
-//!   extractor ([`crate::corrupt::oracle_partition`]) confirms that which pins
+//!   extractor ([`crate::oracle::partition`]) confirms that which pins
 //!   are connected to which didn't change. A legal stub of wire hanging off a
 //!   net, or a via between two wires of the same net, really is harmless.
 //! - **missed**: it passes every check, but the pins are connected
@@ -32,14 +37,17 @@
 //! `half_edge_rule_catches_bit_toggles` shows it), so sweeping them would
 //! only inflate the count.
 
-use crate::corrupt::{Edit, apply, oracle_partition};
+use crate::corrupt::{Edit, apply};
 use crate::drc::Rule;
 use crate::error::Error;
+use crate::extract::pins;
+use crate::oracle::partition;
 use crate::parse::Design;
+use crate::place::{Placement, place};
 use crate::rng::{Rng, splitmix64};
 use crate::route::{Layer, Layout, N, S};
-use crate::signoff;
-use crate::synth::Netlist;
+use crate::synth::{NetId, Netlist};
+use crate::{layout_with, signoff};
 
 /// How many random edits anywhere on the die each layout gets, on top of the
 /// systematic ones near the metal. They cover the far-away cases the
@@ -97,14 +105,12 @@ impl SweepTally {
 /// edited, so the extractor under test is never its own judge.
 #[must_use]
 pub fn sweep(d: &Design, n: &Netlist, l: &Layout, index: u64) -> SweepTally {
-    let clean = oracle_partition(l);
+    let clean = partition(l);
     let mut t = SweepTally::default();
     for edit in sweep_edits(l, index) {
         let mut edited = l.clone();
         apply(&mut edited, &edit);
-        t.count(&signoff(d, n, &edited), || {
-            oracle_partition(&edited) == clean
-        });
+        t.count(&signoff(d, n, &edited), || partition(&edited) == clean);
     }
     t
 }
@@ -230,6 +236,87 @@ fn edge_layer(w: usize, h: usize, x: usize, y: usize) -> Option<Layer> {
     }
 }
 
+// ANCHOR: relabel_sweep
+/// LVS's own sweep: every way to give two sink pins each other's net labels
+/// before routing, each one signed off and tallied like [`sweep`].
+///
+/// # Why the metal sweep can't test LVS
+///
+/// Once DRC passes, every piece of metal touches pins of one label only and
+/// every label's pins are in one piece, so the netlist LVS extracts is just
+/// the placement's labels read back. A metal edit that gets past DRC can't
+/// change what LVS sees, which is why the metal sweep's LVS bucket is always
+/// 0. What does reach LVS is metal drawn faithfully to the *wrong* labels: the
+/// router believed the placement, and the placement lied. `--break swap`
+/// plants one such lie. This plants every one.
+///
+/// # The edits
+///
+/// The sinks are the pins a net arrives at: each cell's inputs (A, and B on a
+/// two-input cell) and the die's output pins. For every pair of sinks that
+/// carry different nets, I swap their labels, route the placement as if it
+/// were true, and sign it off against the real design and netlist. The
+/// drivers (cell outputs and die inputs) keep their labels; crossed inputs are
+/// the mistake that happens in practice, and the one `--break swap` models.
+///
+/// Every swap must be caught. DRC catching one is fine, since a label moved
+/// somewhere the router has no track for can leave metal DRC objects to; a
+/// swap that passes every check is a miss. Most land on LVS's structural
+/// check, which refuses a chip wired to the wrong labels even when its truth
+/// table still matches: swapping a NAND's two inputs computes the same
+/// function, and LVS still names the pin and adds that the functional check
+/// passes.
+///
+/// Time is O(s² · signoff) for s sinks. The largest designs have 8 two-input
+/// cells and 2 outputs, so at most 18 sinks and 153 pairs.
+#[must_use]
+pub fn relabel_sweep(d: &Design, n: &Netlist) -> SweepTally {
+    let p = place(n);
+    let labels: Vec<NetId> = pins(&p).map(|pin| pin.net).collect();
+    let sinks = sink_pins(&p, n.inputs.len());
+    let mut t = SweepTally::default();
+    for (i, &a) in sinks.iter().enumerate() {
+        for &b in &sinks[i + 1..] {
+            // Two sinks of one net: swapping them changes nothing, so it
+            // isn't an edit and doesn't pad the count.
+            if labels.get(a) == labels.get(b) {
+                continue;
+            }
+            let l = layout_with(n, |p| swap_labels(p, a, b));
+            t.count(&signoff(d, n, &l), || false);
+        }
+    }
+    t
+}
+// ANCHOR_END: relabel_sweep
+
+/// The sinks among the placement's pins, as indices in checker order (each
+/// cell's pins in cell order, then the die's io pins). A cell's output Y is
+/// always its last pin, so every cell pin before it is a sink; the die's
+/// outputs follow its `inputs` input pins.
+fn sink_pins(p: &Placement, inputs: usize) -> Vec<usize> {
+    let mut sinks = Vec::new();
+    let mut k = 0;
+    for c in &p.cells {
+        sinks.extend(k..k + c.pins.len().saturating_sub(1));
+        k += c.pins.len();
+    }
+    sinks.extend(k + inputs..k + p.io.len());
+    sinks
+}
+
+/// Swaps the net labels of pins `a` and `b`, given as checker-order indices
+/// with `a < b` (which [`relabel_sweep`]'s loop guarantees).
+fn swap_labels(p: &mut Placement, a: usize, b: usize) {
+    let mut all = (p.cells.iter_mut().flat_map(|c| c.pins.iter_mut())).chain(p.io.iter_mut());
+    // `nth` consumes what it skips, so the second call counts on from just
+    // past `a`. Both borrows are of different pins, which is what lets them
+    // live side by side.
+    if let (Some(x), Some(y)) = (all.nth(a), all.nth(b - a - 1)) {
+        std::mem::swap(&mut x.net, &mut y.net);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,6 +368,9 @@ mod tests {
             assert!(count > 0, "{rule} never fired: {all:?}");
         }
         assert!(all.harmless > 0, "{all:?}");
+        // No metal edit that passes DRC can fail LVS (see the module docs),
+        // so a nonzero count here would mean DRC's own guarantee broke.
+        assert_eq!(all.lvs_only, 0, "{all:?}");
         // The tally for the README; the test harness captures it unless
         // run with --nocapture.
         eprintln!("sweep on {} layouts: {all:?}", formulas.len());
@@ -294,6 +384,35 @@ mod tests {
         let t = sweep(&r.design, &r.netlist, &r.layout, 99);
         assert_eq!(t.missed, 0, "{t:?}");
         assert!(t.total > 1000, "{t:?}");
+    }
+
+    /// LVS's sweep: every label swap between two sinks with different nets,
+    /// on the six examples, the full adder and 200 generated designs, is
+    /// caught, and most by LVS, so the sweep really exercises it. The tally
+    /// is printed (`--nocapture`) because the README quotes it.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn relabel_sweep_is_always_caught() {
+        use crate::generate::{DEFAULT_SEED, EXAMPLES, case_seed, case_size, gen_design};
+        let mut formulas: Vec<String> = EXAMPLES.iter().map(|s| (*s).to_owned()).collect();
+        formulas.push("s = a^b^c; co = a&b | c&(a^b)".to_owned());
+        formulas.extend((0..200).map(|i| {
+            let mut rng = Rng::new(case_seed(DEFAULT_SEED, i));
+            gen_design(&mut rng, case_size(i, 200))
+        }));
+        let (mut all, mut designs) = (SweepTally::default(), 0);
+        for src in &formulas {
+            // Some generated formulas are user errors (a bare wire, a
+            // constant); they have no chip to relabel.
+            let Ok(r) = crate::run(src) else { continue };
+            let t = relabel_sweep(&r.design, &r.netlist);
+            assert_eq!(t.missed, 0, "{src}: {t:?}");
+            all.add(&t);
+            designs += 1;
+        }
+        assert!(designs > 150, "only {designs} designs ran");
+        assert!(all.lvs_only > all.caught() / 2, "{all:?}");
+        eprintln!("relabel sweep on {designs} designs: {all:?}");
     }
 
     /// The referee itself: a passing signoff counts as harmless only when

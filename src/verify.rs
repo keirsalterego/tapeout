@@ -42,7 +42,7 @@ use std::time::Instant;
 
 use crate::atpg::{Atpg, atpg, simulate_with_fault};
 use crate::error::Error;
-use crate::generate::{DEFAULT_SEED, gen_design};
+use crate::generate::{DEFAULT_SEED, fair_rejection, gen_design};
 use crate::parse::{Design, eval, parse};
 use crate::rng::{Rng, splitmix64};
 use crate::sweep::{SweepTally, sweep};
@@ -155,12 +155,18 @@ fn swept_here(accepted: u64, count: u64) -> bool {
 
 /// One design through every check, counting passes into `v`.
 ///
-/// Returns `None` for bad input (skipped), `Some(Ok(()))` when every check
-/// passed, and `Some(Err(check))` with the index of the first check that
-/// failed.
+/// Returns `None` for a design the generator can fairly get refused for
+/// ([`fair_rejection`]: nothing to build, or too much), `Some(Ok(()))` when
+/// every check passed, and `Some(Err(check))` with the index of the first
+/// check that failed. Any other refusal of a generated formula fails check
+/// 0, since the front end turned away a formula it should have built.
 fn check_design(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<(), usize>> {
-    let design = parse(src).ok()?;
-    let netlist = synth(&design).ok()?;
+    let built = parse(src).and_then(|design| synth(&design).map(|netlist| (design, netlist)));
+    let (design, netlist) = match built {
+        Ok(pair) => pair,
+        Err(e) if fair_rejection(&e) => return None,
+        Err(_) => return Some(Err(0)),
+    };
     if !matches_formula(&design, &netlist) {
         return Some(Err(0));
     }
@@ -298,6 +304,26 @@ mod tests {
         assert!(lines[6].starts_with("  layout edits caught or harmless    "));
         assert!(lines[6].ends_with(" on 12 layouts"));
         assert!(lines[8].starts_with("verify: PASS  12 designs · "));
+    }
+
+    /// Only nothing-to-build and too-much-to-build count as skipped. Any
+    /// other refusal (here a parse error, a name clash and a fifth input)
+    /// fails check 0: the generator never writes such a formula, so getting
+    /// one refused means the front end is wrong, and a parser regression
+    /// can't hide in the skipped count.
+    #[test]
+    fn only_fair_rejections_are_skipped() {
+        let mut v = verify(1, 1);
+        for fair in ["a & 0", "a"] {
+            assert_eq!(check_design(fair, &mut v, false), None, "{fair}");
+        }
+        for unfair in ["a &", "b = b & c", "e & a & b & c & d"] {
+            assert_eq!(
+                check_design(unfair, &mut v, false),
+                Some(Err(0)),
+                "{unfair}"
+            );
+        }
     }
 
     /// The sweep goes to 20 layouts spread over the whole run, never the

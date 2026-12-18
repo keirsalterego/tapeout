@@ -25,11 +25,11 @@
 
 use tapeout::atpg::simulate_with_fault;
 use tapeout::error::Error;
-use tapeout::generate::{DEFAULT_SEED, case_seed, gen_design};
+use tapeout::generate::{DEFAULT_SEED, case_seed, fair_rejection, gen_design};
 use tapeout::parse::{Expr, parse};
 use tapeout::render::render;
 use tapeout::rng::Rng;
-use tapeout::synth::{GateKind, Netlist, simulate};
+use tapeout::synth::{GateKind, Netlist, project_row, simulate};
 use tapeout::{Report, run};
 
 /// Runs a formula that must be accepted.
@@ -57,6 +57,11 @@ fn truth_tables_match_extracted() {
     // y = s ? a : b, inputs a, b, s at bits 0, 1, 2: with s=0 the output is
     // b, with s=1 it's a.
     assert_eq!(table(&report("y = s&a | ~s&b")), [0, 0, 1, 1, 0, 1, 0, 1]);
+    // ^ binds between & and |: a | b ^ c is a | (b ^ c), and a ^ b & c is
+    // a ^ (b & c). The wrong groupings would give [0,1,1,1,1,0,0,0] and
+    // [0,0,0,0,0,1,1,0].
+    assert_eq!(table(&report("a | b ^ c")), [0, 1, 1, 1, 1, 1, 0, 1]);
+    assert_eq!(table(&report("a ^ b & c")), [0, 1, 0, 1, 0, 1, 1, 0]);
     // a^b^c is 1 when an odd number of inputs are 1.
     assert_eq!(table(&report("a^b^c")), [0, 1, 1, 0, 1, 0, 0, 1]);
     // Majority is 1 when at least two inputs are 1.
@@ -84,7 +89,14 @@ fn designs() -> Vec<(String, Report)> {
                 1 + (i % 8) as u32,
             )
         })
-        .filter_map(|f| run(&f).ok().map(|r| (f, r)))
+        .filter_map(|f| match run(&f) {
+            Ok(r) => Some((f, r)),
+            // Skipping is only fair for a formula with nothing or too much
+            // to build; anything else is a bug these properties must report,
+            // not quietly step over.
+            Err(e) if fair_rejection(&e) => None,
+            Err(e) => panic!("'{f}': {e}"),
+        })
         .take(300)
         .collect()
 }
@@ -246,38 +258,83 @@ fn generator_reaches_every_feature() {
     assert!(fanout && redundant && eight && bang && named && two);
 }
 
+/// A leaf's truth table over the inputs `a`, `b`, `c` as an 8-bit mask: bit
+/// `row` is the leaf's value on that row, where `a` is bit 0 of the row, `b`
+/// bit 1 and `c` bit 2. So `a` is 1 on the odd rows, `0xAA`.
+fn leaf_mask(leaf: &str) -> u8 {
+    match leaf {
+        "a" => 0xAA,
+        "b" => 0xCC,
+        "c" => 0xF0,
+        "1" => 0xFF,
+        _ => 0x00,
+    }
+}
+
 /// Every expression with exactly `ops` operators over `leaves`, fully
 /// parenthesised, so each string has exactly one parse: a leaf; `~x`;
 /// `(x & y)`, `(x | y)` and `(x ^ y)` for every way of splitting the
 /// remaining operators between x and y.
-fn all_exprs(ops: usize, leaves: &[&str]) -> Vec<String> {
+///
+/// Each comes with its truth table, worked out while the text is built,
+/// with Rust's own `!`, `&`, `|` and `^` on the masks. That makes the
+/// enumerator a second opinion on what a formula means: it never parses
+/// anything, so a precedence or evaluation bug in tapeout can't agree with
+/// it by accident.
+fn all_exprs(ops: usize, leaves: &[&str]) -> Vec<(String, u8)> {
     if ops == 0 {
-        return leaves.iter().map(|s| (*s).to_owned()).collect();
+        return leaves
+            .iter()
+            .map(|s| ((*s).to_owned(), leaf_mask(s)))
+            .collect();
     }
-    let mut out: Vec<String> = all_exprs(ops - 1, leaves)
-        .iter()
-        .map(|x| format!("~{x}"))
+    let mut out: Vec<(String, u8)> = all_exprs(ops - 1, leaves)
+        .into_iter()
+        .map(|(x, m)| (format!("~{x}"), !m))
         .collect();
     for left in 0..ops {
-        for x in all_exprs(left, leaves) {
-            for y in all_exprs(ops - 1 - left, leaves) {
-                for op in ["&", "|", "^"] {
-                    out.push(format!("({x} {op} {y})"));
-                }
+        for (x, mx) in all_exprs(left, leaves) {
+            for (y, my) in all_exprs(ops - 1 - left, leaves) {
+                out.push((format!("({x} & {y})"), mx & my));
+                out.push((format!("({x} | {y})"), mx | my));
+                out.push((format!("({x} ^ {y})"), mx ^ my));
             }
         }
     }
     out
 }
 
-/// Runs every formula and returns (accepted, rejected); fails on anything
-/// but a pass or a clean user error, and on a rejection outside `allowed`.
-fn run_all(formulas: &[String], allowed: fn(&Error) -> bool) -> (usize, usize) {
+/// Runs every formula and returns (accepted, rejected). Fails on anything
+/// but a pass or a clean user error, on a rejection outside `allowed`, and
+/// on any answer that disagrees with the formula's mask: a chip that
+/// computes something else on some row, a constant of the wrong value, or a
+/// wire to the wrong input.
+fn run_all(formulas: &[(String, u8)], allowed: fn(&Error) -> bool) -> (usize, usize) {
+    let names = ["a", "b", "c"].map(str::to_owned);
     let (mut ok, mut rejected) = (0, 0);
-    for f in formulas {
+    for (f, mask) in formulas {
         match run(f) {
-            Ok(_) => ok += 1,
-            Err(e) if e.exit_code() == 1 && allowed(&e) => rejected += 1,
+            Ok(r) => {
+                // The extracted netlist, the chip as drawn, on all 8 rows
+                // over a, b, c; `project_row` drops the inputs it doesn't use.
+                for row in 0..8u32 {
+                    let got = simulate(&r.extracted, project_row(&r.extracted, &names, row)) & 1;
+                    assert_eq!(got, mask >> row & 1, "'{f}' row {row:03b}");
+                }
+                ok += 1;
+            }
+            Err(e) if e.exit_code() == 1 && allowed(&e) => {
+                match &e {
+                    Error::Constant { value, .. } => {
+                        assert_eq!(*mask, if *value { 0xFF } else { 0x00 }, "'{f}': {e}");
+                    }
+                    Error::JustWire { input, .. } => {
+                        assert_eq!(*mask, leaf_mask(input), "'{f}': {e}");
+                    }
+                    _ => {}
+                }
+                rejected += 1;
+            }
             Err(e) => panic!("'{f}': {e}"),
         }
     }
@@ -289,10 +346,13 @@ fn run_all(formulas: &[String], allowed: fn(&Error) -> bool) -> (usize, usize) {
 /// 1`. There are 2,565 (5 leaves, 80 with one operator, 2,480 with two),
 /// and each one either passes every check or is a clean user error: a
 /// constant or a bare wire, which this alphabet makes often (`a & 0`, `~~b`).
+/// Either way the answer must match the truth table the enumerator worked
+/// out on its own: the drawn chip on every row, or the constant's value,
+/// or the wire's input.
 #[test]
 fn all_exprs_up_to_2_ops() {
     let leaves = ["a", "b", "c", "0", "1"];
-    let all: Vec<String> = (0..=2).flat_map(|k| all_exprs(k, &leaves)).collect();
+    let all: Vec<(String, u8)> = (0..=2).flat_map(|k| all_exprs(k, &leaves)).collect();
     assert_eq!(all.len(), 2565);
     let (ok, rejected) = run_all(&all, |e| {
         matches!(e, Error::Constant { .. } | Error::JustWire { .. })
@@ -307,7 +367,7 @@ fn all_exprs_up_to_2_ops() {
 #[test]
 #[ignore = "14,133 full pipeline runs; CI tier 2 runs it"]
 fn all_exprs_up_to_3_ops_over_abc() {
-    let all: Vec<String> = (0..=3)
+    let all: Vec<(String, u8)> = (0..=3)
         .flat_map(|k| all_exprs(k, &["a", "b", "c"]))
         .collect();
     assert_eq!(all.len(), 14_133);
@@ -322,7 +382,12 @@ fn all_exprs_up_to_3_ops_over_abc() {
 fn all_exprs_counts() {
     assert_eq!(all_exprs(0, &["a", "b", "c"]).len(), 3);
     assert_eq!(all_exprs(1, &["a", "b", "c"]).len(), 30);
-    assert!(parse(&all_exprs(2, &["a", "b"])[0]).is_ok());
+    assert!(parse(&all_exprs(2, &["a", "b"])[0].0).is_ok());
+    // The masks follow the operators, not the parser: `~a` is the even
+    // rows, and `(a ^ b)` the rows where exactly one of them is 1.
+    let one = all_exprs(1, &["a", "b"]);
+    assert!(one.contains(&("~a".to_owned(), 0x55)));
+    assert!(one.contains(&("(a ^ b)".to_owned(), 0x66)));
 }
 
 /// Designs with three to eight outputs, beyond the generator's two: every

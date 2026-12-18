@@ -106,8 +106,9 @@ fn cell(gate: usize, kind: GateKind, x: usize, y: usize, nets: [usize; 3]) -> Ce
 /// starting at columns 1, 12 and 21. In gap 0, column 1 holds no track,
 /// columns 2–4 are the source tracks of `a`, `b`, `c` and columns 5–6 the
 /// sink tracks of `a` and `b`; in gap 1, column 13 is `n3`'s source track and
-/// columns 14–15 the sink tracks of `n3` and `c`. Drawn with the renderer's
-/// glyphs (`▓` pin, `░` cell body, `●` via, `┼` a crossing without a via):
+/// columns 14–15 the sink tracks of `n3` and `c`. Drawn with a debug key of
+/// its own, not the renderer's glyphs (`▓` pin, `░` cell body, `●` via, `┼` a
+/// crossing without a via):
 ///
 /// ```text
 ///    01234567890123456789012

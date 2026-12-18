@@ -46,11 +46,14 @@
 use std::panic::catch_unwind;
 use std::sync::OnceLock;
 
-use tapeout::corrupt::{canonical_groups, oracle_partition};
 use tapeout::error::Error;
 use tapeout::extract::extract;
-use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_design};
+use tapeout::generate::{
+    DEFAULT_SEED, case_seed, case_size, env_count, env_seed, fair_rejection, gen_design,
+};
+use tapeout::oracle::{canonical_groups, partition};
 use tapeout::parse::{Expr, eval, parse};
+use tapeout::plant::{KINDS, plant};
 use tapeout::render::render;
 use tapeout::rng::Rng;
 use tapeout::sweep::{SweepTally, sweep};
@@ -58,7 +61,7 @@ use tapeout::synth::{project_row, simulate};
 use tapeout::{Report, run};
 
 /// The default number of generated cases: enough to reach every operator
-/// count many times over, small enough for the 20-second budget of
+/// count many times over, small enough for the 30-second budget CI gives
 /// `cargo test`. CI's tier-2 job runs 10,000.
 const DEFAULT_CASES: u64 = 500;
 
@@ -292,7 +295,7 @@ fn verdict_lines_fit(r: &Report) -> Result<(), String> {
 /// are connected, on every accepted layout.
 fn oracle_matches_extract(r: &Report) -> Result<(), String> {
     let e = extract(&r.layout);
-    if oracle_partition(&r.layout) == canonical_groups(&e.pin_component) {
+    if partition(&r.layout) == canonical_groups(&e.pin_component) {
         Ok(())
     } else {
         Err("the oracle and the extractor disagree on the pin partition".to_owned())
@@ -362,6 +365,49 @@ fn prop_always_routes_and_passes() {
     );
 }
 
+/// Every kind of `--break` on every accepted case is either caught by a
+/// check or cleanly refused because the chip has no site for it. A fault
+/// that slips through, or any other error, fails with the repro line.
+///
+/// The examples get the same test in `src/plant.rs`; this is the claim
+/// "every planted fault is caught" checked on random designs, two-output
+/// ones included, instead of on seven formulas I picked.
+#[test]
+fn prop_every_planted_fault_caught() {
+    let mut caught = 0;
+    for (case, _) in accepted() {
+        for kind in KINDS {
+            match plant(&case.formula, kind) {
+                Ok(p) if p.caught => caught += 1,
+                Err(Error::BreakNotApplicable { .. }) => {}
+                Ok(_) => panic!(
+                    "{}",
+                    repro(
+                        case,
+                        "prop_every_planted_fault_caught",
+                        &format!("{kind}: no check caught it")
+                    )
+                ),
+                Err(e) => panic!(
+                    "{}",
+                    repro(
+                        case,
+                        "prop_every_planted_fault_caught",
+                        &format!("{kind}: {e}")
+                    )
+                ),
+            }
+        }
+    }
+    // Most designs have a site for most kinds; if almost none did, this
+    // property would pass while planting nothing.
+    let accepted = accepted().count();
+    assert!(
+        caught >= accepted * 2,
+        "only {caught} faults planted on {accepted} designs"
+    );
+}
+
 /// Running the same formula twice draws exactly the same picture, byte for
 /// byte, colour codes included. Output determinism starts here: if the
 /// pipeline depended on hash order or on the clock, two runs would differ.
@@ -392,14 +438,17 @@ fn prop_at_least_half_accepted() {
         "TAPEOUT_CASES=0 generates no cases to check"
     );
     let ok = generated.iter().filter(|c| c.result.is_ok()).count();
-    let rejected_by_user_error = generated
+    // A generated formula may only be refused for having nothing or too
+    // much to build; a parse error here would be a parser bug, and before
+    // this check it passed as long as half the cases still got through.
+    let rejected_fairly = generated
         .iter()
-        .filter(|c| c.result.as_ref().is_err_and(|e| e.exit_code() == 1))
+        .filter(|c| c.result.as_ref().is_err_and(fair_rejection))
         .count();
     assert_eq!(
-        ok + rejected_by_user_error,
+        ok + rejected_fairly,
         generated.len(),
-        "some case failed with exit 2"
+        "some case failed with exit 2, or was refused unfairly"
     );
     assert!(
         ok * 2 >= generated.len(),

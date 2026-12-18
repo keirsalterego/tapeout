@@ -764,8 +764,10 @@ impl<'s> Parser<'s> {
         let start = self.peek(0);
         let name = match (start.tok, self.peek(1).tok) {
             (Tok::Ident(name), Tok::Eq) => {
+                let col = self.col(start.at);
+                reserved(name, col)?;
                 self.next += 2;
-                Some((name.to_owned(), self.col(start.at)))
+                Some((name.to_owned(), col))
             }
             _ => None,
         };
@@ -855,7 +857,10 @@ impl<'s> Parser<'s> {
     fn atom(&mut self) -> Result<Expr, Error> {
         let open = self.peek(0);
         let e = match open.tok {
-            Tok::Ident(name) => Expr::Var(name.to_owned()),
+            Tok::Ident(name) => {
+                reserved(name, self.col(open.at))?;
+                Expr::Var(name.to_owned())
+            }
             Tok::Const(bit) => Expr::Const(bit),
             Tok::LParen => {
                 self.enter()?;
@@ -1012,6 +1017,28 @@ fn syntax(col: usize, msg: String, hint: impl Into<String>) -> Error {
     }
 }
 
+/// Refuses `n` followed only by digits (`n0`, `n3`, `n12`) as a name.
+///
+/// Those are the names every report gives the chip's internal wires (see
+/// `Netlist::net_name`): the output of gate 3 is `n3`. If an input could
+/// be called `n3` too, two different wires would print with one label, and
+/// a line like `planted: net n3 stuck at 0` could mean either. The checks
+/// themselves compare net numbers, not names, so they'd still be right;
+/// it's the report that would lie, and the report is what a reader trusts.
+/// Renaming the internal wires instead would change every drawing and test
+/// row already written down, so the parser gives these few names up.
+fn reserved(name: &str, col: usize) -> Result<(), Error> {
+    let digits = name.strip_prefix('n').unwrap_or("");
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(());
+    }
+    Err(syntax(
+        col,
+        format!("'{name}' at column {col} is reserved: n0, n1, ... name the chip's internal wires"),
+        format!("rename it, e.g. 'x{digits}'"),
+    ))
+}
+
 /// "unexpected 'X' at column N", with `X` quoted by the spec's rule (see
 /// [`quote_char`]).
 fn unexpected(c: char, col: usize, hint: &str) -> Error {
@@ -1088,6 +1115,15 @@ fn bad_char(c: char, col: usize) -> Error {
 }
 // ANCHOR_END: bad_char
 
+/// The number of truth-table rows over `k` inputs, 2^k, or `None` when a
+/// `u32` row number can't hold them (32 inputs or more). Every design that
+/// gets past `parse` has at most 4 inputs, so `None` only reaches code that
+/// built an impossible design by hand, which then gets a harmless answer
+/// instead of an overflow panic.
+pub(crate) fn row_count(k: usize) -> Option<u32> {
+    u32::try_from(k).ok().and_then(|k| 1u32.checked_shl(k))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1147,6 +1183,16 @@ mod tests {
     #[test]
     fn parses_precedence() {
         assert_eq!(expr("a | b & ~c"), or(v("a"), and(v("b"), not(v("c")))));
+        // `^` sits between `&` and `|`, and like them it groups left.
+        let xor = |l, r| Expr::Xor(Box::new(l), Box::new(r));
+        assert_eq!(expr("a ^ b & c"), xor(v("a"), and(v("b"), v("c"))));
+        assert_eq!(expr("a | b ^ c"), or(v("a"), xor(v("b"), v("c"))));
+        assert_eq!(
+            expr("a & b ^ c & d"),
+            xor(and(v("a"), v("b")), and(v("c"), v("d")))
+        );
+        assert_eq!(expr("~a ^ b"), xor(not(v("a")), v("b")));
+        assert_eq!(expr("a ^ b ^ c"), xor(xor(v("a"), v("b")), v("c")));
     }
 
     /// `y = ...` names the output; without a name it is `out`.
@@ -1380,6 +1426,20 @@ mod tests {
                 3,
                 "unexpected '!' at column 3",
                 "'!=' is not an operator here: for not-equal write a ^ b",
+            ),
+            // Internal wire names, as an input and as an output; `n`,
+            // `n3x` and `nb` stay ordinary names.
+            (
+                "y = (a & n3) | ~c",
+                10,
+                "'n3' at column 10 is reserved: n0, n1, ... name the chip's internal wires",
+                "rename it, e.g. 'x3'",
+            ),
+            (
+                "n12 = a & b",
+                1,
+                "'n12' at column 1 is reserved: n0, n1, ... name the chip's internal wires",
+                "rename it, e.g. 'x12'",
             ),
         ];
         for (src, c, msg, hint) in cases {
