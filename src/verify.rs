@@ -46,7 +46,7 @@ use crate::generate::{DEFAULT_SEED, fair_rejection, gen_design};
 use crate::parse::{Design, eval, parse};
 use crate::rng::{Rng, splitmix64};
 use crate::sweep::{SweepTally, sweep};
-use crate::synth::{Netlist, project_row, simulate, synth};
+use crate::synth::{NetId, Netlist, project_row, simulate, synth};
 use crate::{layout, signoff};
 
 /// How many designs `tapeout verify` checks with no count given.
@@ -241,17 +241,36 @@ fn sound_and_minimal(a: &Atpg, inputs: usize) -> bool {
 }
 // ANCHOR_END: sound_and_minimal
 
-/// Check 5: for every fault and row, the scalar simulator with that one
-/// fault forced differs from the good circuit exactly on the rows ATPG's
-/// bit-parallel simulator said it would.
+/// Check 5: ATPG lists every fault, with one detection set each, and for
+/// every fault and row the scalar simulator with that one fault forced
+/// differs from the good circuit exactly on the rows ATPG's bit-parallel
+/// simulator said it would.
+///
+/// The length checks come first because `zip` stops at the shorter list:
+/// without them a fault with no detection set, or a fault list that left
+/// some out, would pass by never being looked at.
 fn injection_agrees(n: &Netlist, a: &Atpg) -> bool {
     let rows = 1u32 << n.inputs.len();
-    a.faults.iter().zip(&a.detect).all(|(f, &want)| {
-        let got = (0..rows)
-            .filter(|&r| simulate_with_fault(n, f, r) != simulate(n, r))
-            .fold(0u32, |m, r| m | 1 << r);
-        got == want
-    })
+    a.faults.len() == fault_count(n)
+        && a.detect.len() == a.faults.len()
+        && a.faults.iter().zip(&a.detect).all(|(f, &want)| {
+            let got = (0..rows)
+                .filter(|&r| simulate_with_fault(n, f, r) != simulate(n, r))
+                .fold(0u32, |m, r| m | 1 << r);
+            got == want
+        })
+}
+
+/// How many faults ATPG has to list, counted here by a different method from
+/// its own: two per net (its stem, stuck at 0 and at 1), and two per gate
+/// input pin whose net goes to two or more places (gate pins or die
+/// outputs). I search for each pin's other sinks instead of counting them in
+/// one pass, as ATPG does; at 8 gates the quadratic search costs nothing.
+fn fault_count(n: &Netlist) -> usize {
+    let pins = || n.gates.iter().flat_map(|g| &g.inputs);
+    let outputs = || n.outputs.iter().map(|(_, net)| net);
+    let fans_out = |net: &NetId| pins().chain(outputs()).filter(|m| *m == net).count() >= 2;
+    2 * (n.net_count + pins().filter(|net| fans_out(net)).count())
 }
 
 /// The report `tapeout verify` prints: a header, one line per
@@ -352,6 +371,15 @@ mod tests {
         let mut padded = a.clone();
         padded.tests.push(1);
         assert!(!sound_and_minimal(&padded, 3));
+        // A fault without its detection set, or a fault list that left one
+        // out, fails check 5 too, instead of passing by not being looked at.
+        let mut short = a.clone();
+        short.detect.pop();
+        assert!(!injection_agrees(&n, &short));
+        let mut missing = a.clone();
+        missing.faults.pop();
+        missing.detect.pop();
+        assert!(!injection_agrees(&n, &missing));
         a.detect[0] ^= 1;
         assert!(!injection_agrees(&n, &a));
     }

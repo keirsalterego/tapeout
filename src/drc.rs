@@ -183,9 +183,10 @@ fn pieces(
     // least one node. Every `get` below quietly skips an id outside that, so
     // an extractor that broke the promise would make a component vanish from
     // SHORT and DANGLING instead of failing. These asserts make that bug loud
-    // in every test run, at no cost to release builds.
-    debug_assert!(e.component.iter().flatten().all(|&c| c < e.component_count));
-    debug_assert!(
+    // in the shipped binary too, where a panic becomes the exit-2 bug block:
+    // one pass over a few thousand nodes costs nothing next to extraction.
+    assert!(e.component.iter().flatten().all(|&c| c < e.component_count));
+    assert!(
         table
             .iter()
             .all(|(_, c)| c.is_none_or(|c| c < e.component_count))
