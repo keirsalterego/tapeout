@@ -566,8 +566,8 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
             "error: {err}\n{NOT_YOURS}\n{}",
             bug_tail(Some(format!("tapeout verify {count} --seed {seed:#X}")))
         ),
-        // A missed `--break` reproduces with the same flag.
-        Error::BreakNotCaught { kind } => format!(
+        // A `--break` bug reproduces with the same flag.
+        Error::BreakNotCaught { kind } | Error::BreakSiteLost { kind } => format!(
             "error: {err}\n{NOT_YOURS}\n{}",
             bug_tail(formula_repro(formula).map(|r| format!("{r} --break {kind}")))
         ),
@@ -1049,6 +1049,9 @@ mod tests {
             (Error::Usage { msg: s(USAGE), hint: None }, 1),
             (Error::Usage { msg: s("--no-color takes no value"), hint: Some(s("use --no-color")) }, 1),
             (Error::Io(s("No space left on device (os error 28)")), 1),
+            (Error::BreakNotApplicable { kind: s("short") }, 1),
+            (Error::BreakSiteLost { kind: s("open") }, 2),
+            (Error::BreakNotCaught { kind: s("swap") }, 2),
         ];
         for (e, code) in &table {
             assert_eq!(reported(e, Some("a")).0, *code, "{e:?}");
@@ -1265,6 +1268,18 @@ mod tests {
         );
         p.caught = true;
         assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut Vec::new()), 0);
+
+        // A site found and then lost is my bug too, and its repro keeps the
+        // flag: without it the command runs the normal path and passes.
+        let lost = Error::BreakSiteLost {
+            kind: "open".to_owned(),
+        };
+        let (code, text) = reported(&lost, Some("(a&b)|~c"));
+        assert_eq!(code, 2);
+        assert!(
+            text.contains("  repro: tapeout '(a&b)|~c' --break open   ("),
+            "{text}"
+        );
     }
 
     /// `NO_COLOR` counts only when it isn't empty; the build identity is

@@ -25,7 +25,7 @@
 
 use tapeout::atpg::simulate_with_fault;
 use tapeout::error::Error;
-use tapeout::generate::{DEFAULT_SEED, case_seed, gen_design};
+use tapeout::generate::{DEFAULT_SEED, case_seed, fair_rejection, gen_design};
 use tapeout::parse::{Expr, parse};
 use tapeout::render::render;
 use tapeout::rng::Rng;
@@ -84,7 +84,14 @@ fn designs() -> Vec<(String, Report)> {
                 1 + (i % 8) as u32,
             )
         })
-        .filter_map(|f| run(&f).ok().map(|r| (f, r)))
+        .filter_map(|f| match run(&f) {
+            Ok(r) => Some((f, r)),
+            // Skipping is only fair for a formula with nothing or too much
+            // to build; anything else is a bug these properties must report,
+            // not quietly step over.
+            Err(e) if fair_rejection(&e) => None,
+            Err(e) => panic!("'{f}': {e}"),
+        })
         .take(300)
         .collect()
 }

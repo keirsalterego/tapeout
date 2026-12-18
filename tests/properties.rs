@@ -48,7 +48,9 @@ use std::sync::OnceLock;
 
 use tapeout::error::Error;
 use tapeout::extract::extract;
-use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_design};
+use tapeout::generate::{
+    DEFAULT_SEED, case_seed, case_size, env_count, env_seed, fair_rejection, gen_design,
+};
 use tapeout::oracle::{canonical_groups, partition};
 use tapeout::parse::{Expr, eval, parse};
 use tapeout::render::render;
@@ -392,14 +394,17 @@ fn prop_at_least_half_accepted() {
         "TAPEOUT_CASES=0 generates no cases to check"
     );
     let ok = generated.iter().filter(|c| c.result.is_ok()).count();
-    let rejected_by_user_error = generated
+    // A generated formula may only be refused for having nothing or too
+    // much to build; a parse error here would be a parser bug, and before
+    // this check it passed as long as half the cases still got through.
+    let rejected_fairly = generated
         .iter()
-        .filter(|c| c.result.as_ref().is_err_and(|e| e.exit_code() == 1))
+        .filter(|c| c.result.as_ref().is_err_and(fair_rejection))
         .count();
     assert_eq!(
-        ok + rejected_by_user_error,
+        ok + rejected_fairly,
         generated.len(),
-        "some case failed with exit 2"
+        "some case failed with exit 2, or was refused unfairly"
     );
     assert!(
         ok * 2 >= generated.len(),

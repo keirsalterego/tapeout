@@ -269,6 +269,16 @@ pub enum Error {
         /// The `--break` kind, one of `plant::KINDS`.
         kind: String,
     },
+    /// `--break KIND` found a place to plant its fault, then couldn't find
+    /// that place again in the chip it built: the site search and the layout
+    /// disagree about where things are. Nothing a user types can cause that,
+    /// so it exits 2. It used to fall back on the exit-1 "no site" error,
+    /// which blamed the formula and claimed there was no site when one had
+    /// just been found.
+    BreakSiteLost {
+        /// The `--break` kind whose site went missing.
+        kind: String,
+    },
     /// A fault `--break` planted passed every check. That would mean a
     /// checker missed a real defect, a bug in tapeout, so it exits 2.
     BreakNotCaught {
@@ -304,6 +314,7 @@ impl Error {
             Error::Drc(_)
             | Error::Lvs(_)
             | Error::VerifyFailed { .. }
+            | Error::BreakSiteLost { .. }
             | Error::BreakNotCaught { .. } => 2,
         }
     }
@@ -326,6 +337,7 @@ impl Error {
             | Error::Drc(_)
             | Error::Lvs(_)
             | Error::VerifyFailed { .. }
+            | Error::BreakSiteLost { .. }
             | Error::BreakNotCaught { .. } => return None,
             Error::BreakNotApplicable { kind } => break_hint(kind),
             Error::JustWire { .. } | Error::Constant { .. } | Error::TooLarge { .. } => {
@@ -466,6 +478,10 @@ impl fmt::Display for Error {
                 "verify found a failing design; the lines above give its seed and formula",
             ),
             Error::BreakNotApplicable { kind } => f.write_str(&no_site(kind)),
+            Error::BreakSiteLost { kind } => write!(
+                f,
+                "--break {kind} found a place to plant the fault, then lost track of it in the layout"
+            ),
             Error::BreakNotCaught { kind } => {
                 write!(f, "the planted {kind} was not caught by any check")
             }
