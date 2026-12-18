@@ -29,6 +29,14 @@ pub mod generate;
 pub mod rng;
 // The terminal drawing and the report lines under it.
 pub mod render;
+// The edit injector: the one way tests, `--break` and the sweep damage a
+// layout on purpose, so every checker is tested against the same faults.
+pub mod corrupt;
+// The checkers, which re-read the routed layout from its geometry alone:
+// extraction finds what the metal connects, DRC judges it against the
+// wiring rules.
+pub mod drc;
+pub mod extract;
 
 use error::Error;
 use parse::Design;
