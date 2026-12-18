@@ -114,3 +114,47 @@ jobs:
         run: |
           cargo llvm-cov --summary-only --fail-under-lines 97 --fail-under-regions 97 | tee coverage.txt
           { echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # The README's quoting table, row by row, each in the shell it's for. A
+  # formula full of & | ( ) ~ is the first thing a shell mangles, so the
+  # line a reader copies is the line CI runs, verbatim. zsh runs on Linux
+  # rather than macOS: its quoting rules don't depend on the OS, and a macOS
+  # runner bills ten times the minutes while the repo is private.
+  quoting:
+    name: quoting (${{ matrix.shells }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            shells: bash, zsh
+          - os: windows-latest
+            shells: pwsh, cmd
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        shell: bash
+        run: rustup toolchain install "$RUST_PIN" --profile minimal && rustup default "$RUST_PIN"
+      - name: Build, and put the binary where the README's lines expect it
+        shell: bash
+        run: cargo build --release && cp target/release/tapeout* .
+      - name: bash row
+        if: runner.os == 'Linux'
+        shell: bash
+        run: ./tapeout '(a&b)|~c'
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -qq zsh > /dev/null
+      - name: zsh row
+        if: runner.os == 'Linux'
+        shell: zsh {0}
+        run: ./tapeout '(a&b)|~c'
+      - name: PowerShell row
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\tapeout.exe '(a&b)|~c'
+      - name: cmd row
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: .\tapeout.exe "(a&b)|~c"
