@@ -2,4 +2,255 @@
 
 **Formula in, chip out, proof attached.**
 
-*Code Olympics Winter 2026, Precision lane. Work in progress: the build started at 18:00 UTC on 18 December 2026.*
+*Code Olympics Winter 2026 · Precision lane. Run it: the box below. Test it: `cargo test`. Why Precision: a chip can't be patched after it's made, so chip design checks every layout twice, against its wiring rules and against its schematic. tapeout does both, then checks the checkers.*
+
+Type a logic formula. Get a chip layout, a machine-checked proof that the wiring computes your formula, and the smallest factory test that catches every stuck wire that can change the answer.
+
+Every proof here is by exhaustion: at most 16 input rows, and every smaller test set tried. That's why the limits are 4 inputs and 8 gates. Then try to break it: every check that says pass has already been attacked.
+
+One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use.
+
+![tapeout drawing a full adder, catching a planted short, and running its self-checks](docs/demo.gif)
+
+**Every claim on this page ends in a test name, and a test fails if that name doesn't exist. Every command on this page is run by the suite.** (tests: `readme_claims_name_real_tests`, `readme_examples_run`)
+
+### The judge's 2-minute path
+
+```sh
+curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-$(uname -s)-$(uname -m) && chmod +x tapeout
+./tapeout '(a&b)|~c'                  # a chip, its proof and its factory test
+./tapeout '(a&b)|~c' --break swap     # plant a wiring bug; only LVS can catch it
+./tapeout verify                      # self-check 10,000 random chips, no Rust needed
+cargo test                            # every default test, in about a second (Rust 1.87+)
+# now try to break it:
+./tapeout ''                          # exit 1: expected operand at column 1
+./tapeout 'a&b&c&d&e'                 # exit 1: 5 inputs; the limit is 4
+./tapeout "‘a&b’"                     # exit 1: typographic quote; type a plain '
+./tapeout -a                          # exit 1: unknown option; for NOT write ~a
+./tapeout '(a & b'                    # exit 1: expected ')' at column 7
+./tapeout '1'                         # exit 1: constant output, nothing to fabricate
+```
+
+**Why this is hard.** Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula. The router writes only geometry, so the layout is re-checked from its routed metal, and the netlist against your formula on every input row, in one binary with no dependencies.
+
+### Try it in 30 seconds (no Rust needed)
+
+- **macOS or Linux:** the `curl` line above, then `./tapeout 's = a^b^c; co = a&b | c&(a^b)'`. That's a full adder: it adds the bits a+b+c, with `s` the sum and `co` the carry. `a^b` is built twice, because each output is synthesised separately (see Known limits). Check it yourself: the layout, re-read from its metal, adds. Row 111 gives co=1 s=1, binary 11, which is 3. (test: `truth_tables_match_extracted`)
+- **Windows (PowerShell or cmd):** `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`. Run it from a terminal; double-clicking a console app only flashes a window.
+- **Tests:** `./tapeout verify` (about 2 s) or `cargo test`. `cargo test` runs 306 tests in about 1.2 s once built; cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
+
+Limits: 4 inputs, 8 gates, 256 bytes. See [Why the limits](#why-the-limits).
+
+| Check | In plain words |
+|---|---|
+| DRC | wiring rules: no shorts, no breaks, no wire through a cell |
+| LVS | the drawn chip computes your formula, pin by pin and row by row |
+| ATPG | the factory test: the fewest inputs that catch every stuck wire (a stuck-at fault), proved minimal |
+
+### Tested three levels deep
+
+| Level | What is tested | How | Test |
+|---|---|---|---|
+| The chip | every stuck wire in your layout | exhaustive fault simulation, then the exact minimum test set, checked against every smaller set | `minimum_cross_check` |
+| The checker | DRC and LVS themselves | every single wire and via edit near the metal on every layout is caught or proved harmless by a second, independent extractor; `--break` shows one live | `sweep_breakdown_has_no_misses` |
+| tapeout | its own code | property tests on random designs, every formula up to 2 operators, fuzzing, and mutation testing | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
+
+**Why not test every input?** Here you could: 8 rows for the formula above. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
+
+---
+
+## What it prints
+
+The full adder, with `--no-color`:
+
+```text
+  ╔════════════════════════════════════╗
+  ║  ●──●                              ║
+  ║  │●─┼●                             ║
+  ║  ││●┼┼─────────●─────────●         ║
+  ║  │││││      ●──┼────────●│         ║
+  ║  │││││      │ ●┼────────┼┼●        ║
+  ║  │││││      │●┼┼●       │││        ║
+  ║  │││││      │││││      ●┼┼┼●       ║
+  ║  │││││      │││││      │││││       ║
+a ║──●││●┼─▒▒▒▒ │││●┼─▒▒▒▒ │●┼┼┼─▒▒▒▒  ║
+  ║   ││││▒XR2──●││ │▒ND2──● │││▒XR2───║ s
+b ║───●││●─▒▒▒▒  ││ ●─▒▒▒▒   ●┼┼─▒▒▒▒  ║
+  ║    │││       ││           ││       ║
+c ║────●●┼─▒▒▒▒  ││           ●┼─▒▒▒▒  ║
+  ║     ││▒XR2───●│            │▒ND2───║ co
+  ║     │●─▒▒▒▒   │            ●─▒▒▒▒  ║
+  ║     ││        │                    ║
+  ║     ●┼─▒▒▒▒   │                    ║
+  ║      │▒ND2────●                    ║
+  ║      ●─▒▒▒▒                        ║
+  ║                                    ║
+  ╚════════════════════════════════════╝
+key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
+tests (a b c): 100 010 110 001 101 011
+DRC   pass  wiring rules: 0 violations
+LVS   pass  the drawn chip computes all 2 formulas (pins + 8/8 rows each)
+ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can
+```
+
+Each tile shows exactly its own metal: `─` is the lower wire layer, `│` the upper one, `┼` the two crossing without touching, `●` a via joining them. Cells are shaded blocks with their name (`XR2` is an XOR, `ND2` a NAND). The picture is drawn from the same grid the checkers read, tile for tile (test: `render_matches_grid`). The `tests` line is the factory test: six input rows, here read left to right as a b c.
+
+And a planted fault, `--break swap`, which swaps the two inputs of one NAND before routing. The router draws perfectly legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the formula, can catch it:
+
+```text
+planted: nets a and b swapped on cell 0 (ND2) pins A and B
+DRC   pass     wiring rules: 0 violations
+LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)
+ATPG  not run  the layout failed LVS
+caught: the planted swap was found by LVS (structural)
+```
+
+The functional check alone would have passed it: a NAND gives the same answer with its inputs swapped. The structural check, pin by pin, doesn't. (test: `hero_break_blocks_match_the_spec`)
+
+## Why the limits
+
+At most 4 inputs keep every proof exhaustive: 2^4 = 16 rows, so LVS checks every row of every output, and the minimum factory test is found by trying every subset of rows (2^16 of them) rather than by a heuristic. Above 4 inputs that search stops being instant. The 8-gate limit keeps every fault list within one 64-bit word and every die on a screen. The 256-byte limit is far above what 4 inputs and 8 gates need, and turns away a 30 KB argument before reading a character. (tests: `rejects_five_inputs`, `huge_arg`, `len_256_accepted_257_rejected`)
+
+## How it works
+
+One module per stage, each a function from the last stage's output to its own:
+
+- **parse** reads the formula with a hand-written recursive-descent parser whose nesting depth is counted, so 100,000 `(` can't overflow the stack (test: `rejects_too_deep`).
+- **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks the cost of each node in both polarities, because CMOS gates invert.
+- **place** puts each gate in a column by its logic depth and orders each column by where its outputs go.
+- **route** is a channel router where every wire gets its own private tracks, so routing can't fail: no search, no rip-up. The cost is area.
+- **extract** rediscovers every connection from the drawn metal alone: the grid stores no net names, so the checkers never trust the router (test: `grid_has_no_net_ids`).
+- **drc** checks six wiring rules; **lvs** rebuilds the netlist from the metal and compares it with the formula, structurally and on every row.
+- **atpg** simulates every single stuck-at fault on every row at once (16 rows per machine word), then finds the smallest set of rows that catches them all.
+- **render** draws the die; **plant** (`--break`) damages it on purpose; **sweep** and **verify** attack the checkers.
+
+| Stage | File | Code lines | Contract |
+|---|---|---|---|
+| parse | `src/parse.rs` | 457 | formula text → named outputs, or an error with a column and a hint |
+| synth | `src/synth.rs` | 251 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
+| place | `src/place.rs` | 328 | netlist → cells and pins on a grid |
+| route | `src/route.rs` | 216 | placement → two-layer metal, with no net names stored |
+| extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
+| drc | `src/drc.rs` | 186 | metal + pins → wiring-rule violations |
+| lvs | `src/lvs.rs` | 157 | metal + pins → the netlist drawn, checked against the formula |
+| atpg | `src/atpg.rs` | 165 | netlist → fault list, detection sets, minimum test set |
+| render | `src/render.rs` | 281 | report → the drawing and the lines under it |
+| plant | `src/plant.rs` | 186 | `--break`: a planted fault and which check caught it |
+| corrupt, sweep | `src/corrupt.rs`, `src/sweep.rs` | 319 | the edit injector, the union-find oracle, the corruption sweep |
+| verify | `src/verify.rs` | 163 | `tapeout verify`: the self-checks, inside the binary |
+| CLI | `src/main.rs`, `src/error.rs` | 638 | arguments, errors, exit codes, output plumbing |
+
+3,652 lines of code in `src/` outside tests (counted with `tokei`); with tests and comments, the code is mostly explanation: every module opens with what its stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
+
+## Try to break it
+
+Every row below is a test. Errors exit 1 with a column, a caret under it, and a hint saying how to fix the input; nothing a user types makes tapeout panic, and a panic anywhere would print a bug report and exit 2, never a Rust backtrace.
+
+| Attack | What happens | Test |
+|---|---|---|
+| **Empty** | | |
+| no arguments | the usage, exit 1 | `no_args_usage_exit_1` |
+| stdin piped in | never read; the usage, at once | `piped_stdin_is_ignored` |
+| `''`, `'   '` | expected operand at column 1 / 4 | `rejects_empty` |
+| a constant, `'1'` or `'a & 0'` | constant output: nothing to fabricate; the hint says what it folded to | `constant_exit_1` |
+| a wire, `'~~a'`, `'a&1'` | it simplifies to just input a | `wire_hint_matches_input` |
+| unquoted shell, `tapeout a&b` | the shell ate `&b`; the hint says to quote | `bare_wire_hints_quoting` |
+| **Malformed** | | |
+| unicode, emoji, `é` | named, with the caret under it | `caret_aligns_after_tab_and_wide_char` |
+| smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
+| right-to-left override, zero-width space | named by code point; shown as `?` in the echo, so nothing reorders the line | `invisible_chars_escaped_in_error_echo` |
+| control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
+| uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
+| `&&`, `\|\|`, `==`, `!=` | a hint naming the operator to use | `notation_hints` |
+| non-UTF-8 argument | argument 1 is not valid UTF-8 | `non_utf8_arg_exit_1` |
+| unknown flag, `-a` | the usage and a hint; for NOT write `~a` | `unknown_flag_usage`, `dash_a_hints_not` |
+| **Huge** | | |
+| 30,000 bytes | formula is 30000 bytes; the limit is 256 | `huge_arg` |
+| 257 bytes; 128 `é` (256 bytes) | refused; accepted, because the limit counts bytes | `len_256_accepted_257_rejected`, `len_counts_bytes_not_chars` |
+| 33 nested `(`, 255 `~` | nesting deeper than 32, no stack overflow (Windows too) | `rejects_too_deep`, `deep_unary_chain` |
+| 5 inputs; 13 gates | the limit is 4; too large: 13 gates (max 8) | `rejects_five_inputs`, `dp_gate_counts` |
+| **Ambiguous** | | |
+| `a \| b & c` | `a \| (b & c)`: `~` binds tightest, then `&`, `^`, `\|` | `parses_precedence` |
+| `tapeout verify` vs `tapeout -- verify` | the command vs. the formula `verify` | `verify_word_after_double_dash_is_expression` |
+| `y = a = b`, a repeated output name | refused, with the column of the second `=` or name | `grammar_edge_cases`, `duplicate_output_rejected` |
+| `--break` twice | refused: plant one fault per run | `break_unknown_kind_usage` |
+| a tautology, `a \| ~a` | built, with a note that the output is always 1 (tautologies aren't detected; see Known limits) | `rejects_constant` |
+| **The environment** | | |
+| a closed pipe, `\| head -1` | exit 0, quietly | `broken_pipe_no_panic` |
+| stdout on a full disk (`> /dev/full`) | exit 1 with the OS's reason | `stdout_full_errors_cleanly` |
+| stderr on a full disk | still exits 1, no panic | `stderr_full_still_exits_1` |
+| `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `no_color_env`, `piped_output_has_no_color` |
+| **The one that needs both checks** | | |
+| `--break swap` | DRC passes, LVS catches it (output above) | `break_verdict_lines` |
+
+## Evidence
+
+Measured at commit `81400c8` on my laptop (Linux, x86-64), each with the command that reproduces it.
+
+- **Tests:** 306 in the default run, about 1.2 s after the build: 214 unit tests, 49 CLI tests that run the binary, 11 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 19 doc tests: `cargo test`.
+- **Coverage:** 98.4% of lines, 98.1% of regions: `cargo llvm-cov --summary-only`. CI fails below 97%.
+- **The corruption sweep:** 5,615 single edits on the 8 smallest layouts: 61 caught as SHORT, 762 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,657 VIA, 306 proven harmless by the union-find extractor, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 195,931 edits on 200 layouts, 0 missed.
+- **verify:** `tapeout verify` checks 10,000 random designs and 20,778 edits in 1.2 s: `tapeout verify`.
+- **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
+- **Routing can't fail:** every one of 435 generated designs routes and passes, in 108 die sizes from 11×6 to 78×20 tiles: `cargo test --test properties prop_always -- --nocapture`.
+- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics.
+- **Same output on every OS:** the showcase output is byte-identical on Linux, macOS and Windows (test: `snapshots_match`, run on all three in CI).
+
+## What already exists
+
+Production chips go through these steps in tools like [OpenROAD](https://theopenroadproject.org) and [LibreLane](https://github.com/librelane/librelane) (the flow behind [Tiny Tapeout](https://tinytapeout.com)), [Qflow](https://opencircuitdesign.com/qflow/), and the university suite [Alliance](https://largo.lip6.fr/equipe-cian/logiciels/alliance/). ATPG tools such as [Atalanta](https://github.com/hsluoyz/Atalanta) and [Fault](https://fault.readthedocs.io/en/stable/) make the factory tests (exact minimum test sets are known work too: Flores, Neto and Marques-Silva gave an exact method in 2001, [doi:10.1145/502175.502186](https://doi.org/10.1145/502175.502186)), and [Logisim](https://cburch.com/logisim/) draws circuit diagrams from formulas. tapeout is a miniature of the whole path, from formula to checked layout to minimal test, in one dependency-free binary that draws the result in your terminal. It teaches and checks the same steps at a size where every proof is exhaustive. It replaces none of them.
+
+## Build from source
+
+```sh
+cargo run --release -- '(a&b)|~c'
+```
+
+A cold build takes about 3 seconds; there is nothing to download. Built with Rust 1.98; CI also runs `cargo test` on 1.87, the oldest supported version.
+
+## Platform notes
+
+| Shell | Quote the formula with | Example |
+|---|---|---|
+| bash, zsh | single quotes (`!` breaks inside double quotes in bash) | `./tapeout '(a&b)\|~c'` |
+| PowerShell | single quotes | `.\tapeout.exe '(a&b)\|~c'` |
+| cmd | double quotes (`^` is cmd's escape character) | `.\tapeout.exe "(a&b)\|~c"` |
+
+Every shell splits an unquoted `;`, and zsh refuses an unquoted `*` with "no matches found". If quotes reach tapeout itself (cmd keeps single quotes), the error says so.
+
+Colour turns off for a pipe or a file, with `NO_COLOR` set, with `TERM=dumb`, and with `--no-color`. A binary downloaded with a browser on macOS may need `xattr -d com.apple.quarantine tapeout`. There is no Linux-on-ARM binary; build it from source (the `curl` line fails cleanly there, because of `-f`).
+
+## Design decisions
+
+- **Zero dependencies.** Everything, including the random number generator, is std-only; a test fails if the manifest grows a dependency (test: `no_dependencies_in_manifest`).
+- **A grid that stores only geometry.** Each tile records which of its sides the metal reaches, on each layer, and whether a via joins them. No net names: the extractor rediscovers every connection, so a router bug can't vouch for itself (test: `grid_has_no_net_ids`).
+- **A dynamic program for technology mapping**, tracking each node's cost in both polarities, since NAND and NOR (four transistors each) are cheaper than AND and OR (six).
+- **A private-track channel router.** Every wire gets its own vertical track and its own row above the cells, so routing can't fail and needs no search. The price is area: dies are larger than a search router would draw.
+- **"ATPG" here means exhaustive fault simulation plus an exact minimum test set:** every single stuck-at fault simulated on every row, bit-parallel, then the smallest cover found by checking every set of rows. That's only possible because of the 4-input limit, and it's what makes "minimal" a proof (test: `minimum_cross_check`).
+- **The checkers are checked by something independent:** a union-find extractor written separately from the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, and textbook results: a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1 (tests: `nand2_textbook`, `atpg_textbook_and_or`).
+
+## Known limits
+
+- No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice.
+- No tautology detection: `a & 0` folds to a constant and is refused, but `a & ~a` is built, with a note that its output is always 0.
+- Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (one fault per net, plus one per fan-out branch) on this netlist, not for the formula in general.
+- Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns; the designs on this page all fit 80 × 40 (test: `showcase_fits_80x40`).
+- Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency.
+- A closed stdout (`>&-`) behaves like `> /dev/null`: Rust's runtime reopens a closed standard stream on `/dev/null` before `main` runs, so there's no error to report (test: `closed_stdout_behaves_like_dev_null`).
+
+**What a pass does not mean.** Cells are black boxes: a `ND2` is assumed to be a NAND, and nothing below the gate level is drawn or checked. The checks read the routed grid; the terminal picture is tied to that grid by `render_matches_grid`. The factory test is minimal for this netlist's stuck-at faults, not for every possible circuit that computes the same formula.
+
+## How I used AI tools
+
+I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 5.5).
+
+- **Before kickoff**, as the rules allow, I wrote the design and the test plan with its help: the pipeline, the limits, every error message and the test tables. No code was written before 18 December, 18:00 UTC.
+- **In the two hours after kickoff**, Claude Code agents wrote the stages in parallel from that plan, each in its own git branch, and I reviewed and merged them. That's why the history shows the pipeline working about 90 minutes after kickoff. Every commit is timestamped inside the window.
+- **After that**, the code and tests were written in a single session, and independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each with a test (for example `invisible_chars_escaped_in_error_echo`).
+- The [book](docs/book/src/SUMMARY.md) in `docs/book/` was drafted by an agent from the code and checked against it; its code samples are included from `src/`, so they can't drift. The launch video's voice is AI-generated (Kokoro) and the video was composed with HyperFrames.
+
+I can walk through every stage; the book is that walk-through.
+
+## Licence
+
+MIT. 3,652 lines of Rust outside tests (`tokei`, not counting comments and blank lines).

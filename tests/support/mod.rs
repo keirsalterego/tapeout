@@ -29,6 +29,9 @@
 // "allow unwrap in tests" setting doesn't reach them; a failed unwrap here
 // is a failed test, which is exactly what I want.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+// Several test files include this module and each uses a different part of
+// it, so in any one of them some item is unused.
+#![allow(dead_code)]
 
 use std::ffi::OsStr;
 use std::process::{Command, Output};
