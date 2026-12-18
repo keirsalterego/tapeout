@@ -151,6 +151,34 @@ pub struct Netlist {
     pub net_count: usize,
 }
 
+impl Netlist {
+    // ANCHOR: net_name
+    /// The name a person reads for a net in every message: DRC, LVS and the
+    /// factory test all print nets this way (spec §4.7).
+    ///
+    /// - an input net is called by the input's name (`a`);
+    /// - a net that drives an output is called by the output's name (`out`,
+    ///   `co`);
+    /// - every other net is `n` plus its number (`n3`), the internal wires
+    ///   between gates, which have no name in the formula.
+    ///
+    /// An input can never also drive an output: synthesis rejects a formula
+    /// whose output is just an input wire. So the order of the first two
+    /// checks only matters for broken netlists, and there the input name wins.
+    ///
+    /// This is a linear scan over at most 4 inputs and 8 outputs, so a lookup
+    /// table would cost more than it saves.
+    #[must_use]
+    pub fn net_name(&self, net: NetId) -> String {
+        self.inputs
+            .iter()
+            .chain(&self.outputs)
+            .find(|(_, id)| *id == net)
+            .map_or_else(|| format!("n{}", net.0), |(name, _)| name.clone())
+    }
+    // ANCHOR_END: net_name
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +197,36 @@ mod tests {
                 assert_eq!(GateKind::Xor2.eval(&[a, b]), a != b);
             }
         }
+    }
+
+    /// Net names follow the spec's three cases: input names, output names,
+    /// and `n<id>` for the internal wires. The netlist is the hero's,
+    /// `(a&b)|~c` = ND2(ND2(a, b), c), built by hand.
+    #[test]
+    fn net_names_follow_the_three_cases() {
+        let hero = Netlist {
+            inputs: vec![
+                ("a".into(), NetId(0)),
+                ("b".into(), NetId(1)),
+                ("c".into(), NetId(2)),
+            ],
+            outputs: vec![("out".into(), NetId(4))],
+            gates: vec![
+                Gate {
+                    kind: GateKind::Nand2,
+                    inputs: vec![NetId(0), NetId(1)],
+                    output: NetId(3),
+                },
+                Gate {
+                    kind: GateKind::Nand2,
+                    inputs: vec![NetId(3), NetId(2)],
+                    output: NetId(4),
+                },
+            ],
+            net_count: 5,
+        };
+        let names: Vec<_> = (0..5).map(|i| hero.net_name(NetId(i))).collect();
+        assert_eq!(names, ["a", "b", "c", "n3", "out"]);
     }
 
     /// Labels and arities match the cell names used in the drawing, the key
