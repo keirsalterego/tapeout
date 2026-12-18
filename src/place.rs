@@ -279,30 +279,19 @@ pub fn place(n: &Netlist) -> Placement {
     let height = top + body.saturating_sub(1) + 1;
     // ANCHOR_END: die_size
     let cells = cells(n, &stacks, &cell_x, top);
-    let mut io: Vec<Pin> = n
-        .inputs
-        .iter()
-        .enumerate()
-        .map(|(i, (_, net))| Pin {
-            x: 0,
-            y: top + INPUT_PITCH * i,
-            net: *net,
-        })
-        .collect();
+    let mut io = Vec::with_capacity(n.inputs.len() + n.outputs.len());
+    for (i, &(_, net)) in n.inputs.iter().enumerate() {
+        let (x, y) = (0, top + INPUT_PITCH * i);
+        io.push(Pin { x, y, net });
+    }
     // Each die output sits level with its root's Y pin, so the root reaches it
     // with one straight wire. Every output has a root (synthesis rejects a
     // bare wire), so the `top` fallback is never used.
-    io.extend(n.outputs.iter().map(|(_, net)| {
-        let root = cells
-            .iter()
-            .filter_map(Cell::output)
-            .find(|q| q.net == *net);
-        Pin {
-            x: width - 1,
-            y: root.map_or(top, |q| q.y),
-            net: *net,
-        }
-    }));
+    for &(_, net) in &n.outputs {
+        let root = cells.iter().filter_map(Cell::output).find(|q| q.net == net);
+        let (x, y) = (width - 1, root.map_or(top, |q| q.y));
+        io.push(Pin { x, y, net });
+    }
     Placement {
         cells,
         io,
@@ -530,6 +519,7 @@ fn pin_rows(
 /// §4.3, and a test comparing the two will say which.
 #[cfg(test)]
 pub(crate) mod fixtures {
+    use crate::rng::Rng;
     use crate::synth::{Gate, GateKind, NetId, Netlist};
     use GateKind::{Inv, Nand2, Nor2, Xor2};
 
@@ -681,6 +671,56 @@ pub(crate) mod fixtures {
             adder6(),
             adder8(),
         ]
+    }
+
+    /// A random netlist of the shape synthesis produces: 1 to 4 inputs, 1 to
+    /// 8 gates of any kinds, 1 or 2 outputs. Each output is a random tree of
+    /// gates, so every gate output feeds exactly one gate (no sharing) and
+    /// only the inputs fan out. It is written in [`netlist`]'s notation, so
+    /// it is numbered the way synthesis numbers nets. Synthesis never leaves
+    /// an input unread (folding drops it), so a draw that does is redrawn.
+    pub(crate) fn random(rng: &mut Rng) -> Netlist {
+        loop {
+            let k = 1 + rng.below(4) as usize;
+            let total = 1 + rng.below(8) as usize;
+            let two = total > 1 && rng.below(2) == 1;
+            let first = if two {
+                1 + rng.below(total as u64 - 1) as usize
+            } else {
+                total
+            };
+            let mut gates = Vec::new();
+            let y = tree(rng, k, first, &mut gates);
+            let outputs = if two {
+                format!("y {y}, z {}", tree(rng, k, total - first, &mut gates))
+            } else {
+                format!("out {y}")
+            };
+            let n = netlist(&"a b c d"[..2 * k - 1], &gates.join(", "), &outputs);
+            if (0..k).all(|i| n.gates.iter().any(|g| g.inputs.contains(&NetId(i)))) {
+                return n;
+            }
+        }
+    }
+
+    /// Writes a random tree of exactly `size` gates over `k` inputs into
+    /// `gates`, children first, and returns the tree's net: a random input
+    /// when `size` is 0, else its root gate's output, numbered after the
+    /// inputs in emission order.
+    fn tree(rng: &mut Rng, k: usize, size: usize, gates: &mut Vec<String>) -> usize {
+        if size == 0 {
+            return rng.below(k as u64) as usize;
+        }
+        let label = ["INV", "ND2", "NR2", "XR2"][rng.below(4) as usize];
+        let gate = if label == "INV" {
+            format!("INV {}", tree(rng, k, size - 1, gates))
+        } else {
+            let left = rng.below(size as u64) as usize;
+            let a = tree(rng, k, left, gates);
+            format!("{label} {a} {}", tree(rng, k, size - 1 - left, gates))
+        };
+        gates.push(gate);
+        k + gates.len() - 1
     }
 }
 
