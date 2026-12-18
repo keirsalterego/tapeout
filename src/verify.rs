@@ -98,8 +98,10 @@ pub struct Verification {
     pub edits: SweepTally,
     /// How many layouts were swept.
     pub swept: u64,
-    /// Draws rejected as bad input before any check ran.
-    pub skipped: u64,
+    /// Draws rejected as bad input before any check ran, by reason: a
+    /// constant output, an output that's just an input, and too large to
+    /// build. The report prints the total and the three parts.
+    pub skipped: [u64; 3],
     /// The first failure, if there was one.
     pub failure: Option<Failure>,
     /// Wall-clock seconds the run took.
@@ -146,7 +148,7 @@ pub fn verify(count: u64, seed: u64) -> Verification {
         passed: [0; 5],
         edits: SweepTally::default(),
         swept: 0,
-        skipped: 0,
+        skipped: [0; 3],
         failure: None,
         seconds: 0.0,
     };
@@ -171,7 +173,7 @@ pub fn verify(count: u64, seed: u64) -> Verification {
                     check,
                 });
             }
-            None => v.skipped += 1,
+            None => {}
         }
         draw += 1;
     }
@@ -202,7 +204,15 @@ fn check_design(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Resul
     };
     let netlist = match synth(&design) {
         Ok(netlist) => netlist,
-        Err(e) if fair_rejection(&e) && refusal_holds(&design, &e) => return None,
+        Err(e) if fair_rejection(&e) && refusal_holds(&design, &e) => {
+            let reason = match e {
+                Error::Constant { .. } => 0,
+                Error::JustWire { .. } => 1,
+                _ => 2,
+            };
+            v.skipped[reason] += 1;
+            return None;
+        }
         Err(_) => return Some(Err(0)),
     };
     if !matches_formula(&design, &netlist) {
@@ -375,7 +385,12 @@ pub fn report(v: &Verification) -> String {
         "  {:<35}{checked}/{} on {} layouts\n",
         CHECKS[5], v.edits.total, v.swept
     ));
-    out.push_str(&format!("  {:<35}{}\n", "skipped as bad input", v.skipped));
+    let [constant, wire, large] = v.skipped;
+    out.push_str(&format!(
+        "  {:<35}{} ({constant} constant, {wire} just a wire, {large} too large)\n",
+        "skipped as bad input",
+        constant + wire + large
+    ));
     out.push_str(&format!(
         "verify: PASS  {} designs · {} edits checked · seed {seed} · {:.1} s\n",
         v.count, v.edits.total, v.seconds
@@ -442,20 +457,26 @@ mod tests {
         assert_eq!(lines[1], "  synthesis matches the formula      12/12");
         assert!(lines[6].starts_with("  layout edits caught or harmless    "));
         assert!(lines[6].ends_with(" on 12 layouts"));
+        assert_eq!(
+            lines[7],
+            "  skipped as bad input               1 (1 constant, 0 just a wire, 0 too large)"
+        );
         assert!(lines[8].starts_with("verify: PASS  12 designs · "));
     }
 
-    /// Only nothing-to-build and too-much-to-build count as skipped. Any
-    /// other refusal (here a parse error, a name clash and a fifth input)
-    /// fails check 0: the generator never writes such a formula, so getting
-    /// one refused means the front end is wrong, and a parser regression
-    /// can't hide in the skipped count.
+    /// Only nothing-to-build and too-much-to-build count as skipped, each
+    /// under its own reason. Any other refusal (here a parse error, a name
+    /// clash and a fifth input) fails check 0: the generator never writes
+    /// such a formula, so getting one refused means the front end is wrong,
+    /// and a parser regression can't hide in the skipped count.
     #[test]
     fn only_fair_rejections_are_skipped() {
         let mut v = verify(1, 1);
+        let before = v.skipped;
         for fair in ["a & 0", "a"] {
             assert_eq!(check_design(fair, &mut v, false), None, "{fair}");
         }
+        assert_eq!(v.skipped, [before[0] + 1, before[1] + 1, before[2]]);
         for unfair in ["a &", "b = b & c", "e & a & b & c & d"] {
             assert_eq!(
                 check_design(unfair, &mut v, false),

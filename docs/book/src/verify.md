@@ -21,7 +21,7 @@ verify  10000 random designs from seed 0x5EED
   ATPG sound and minimal             10000/10000
   fault injection agrees with ATPG   10000/10000
   layout edits caught or harmless    20220/20220 on 20 layouts
-  skipped as bad input               1686
+  skipped as bad input               1686 (851 constant, 553 just a wire, 282 too large)
 verify: PASS  10000 designs · 20220 edits checked · seed 0x5EED · 1.7 s
 ```
 
@@ -38,7 +38,7 @@ verify  12 random designs from seed 0x1
   ATPG sound and minimal             12/12
   fault injection agrees with ATPG   12/12
   layout edits caught or harmless    12759/12759 on 12 layouts
-  skipped as bad input               1
+  skipped as bad input               1 (1 constant, 0 just a wire, 0 too large)
 verify: PASS  12 designs · 12759 edits checked · seed 0x1 · 0.4 s
 ```
 
@@ -83,7 +83,7 @@ The generator writes text, not syntax trees, so every design goes through the pa
 
 Sizes grow across the run, from 1 operator to 8: draw sizes are `1 + accepted · 8 / count`, so the first eighth of the run is one-operator designs and the last eighth is eight. Small first, so if anything is wrong with the simplest cases, the run stops on a design small enough to read.
 
-Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; eight operators with XORs can need more than 8 gates. Those are skipped and counted, 1,686 of the 11,686 draws in the default run. But only those. `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
+Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; eight operators with XORs can need more than 8 gates. Those are skipped and counted by reason, 1,686 of the 11,686 draws in the default run: 851 constants, 553 bare wires and 282 too large. But only those, and only when the refusal is true. `refusal_holds` checks each one on the formula's own truth table: a constant must hold on every row, a wire must equal its input on every row. A synthesis bug that folded real logic away would fail check 1, not hide in the count. (Too large can't be checked without building the design, so the draw budget below is what catches a flood of those.) `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
 
 That rule came out of a review. The silent-failure review agent found that `verify` used to skip *every* error as bad input. A parser that started refusing valid formulas would then have shown up only as a slightly larger skipped count, under a PASS. Commit `4103066` narrowed it, and `only_fair_rejections_are_skipped` checks that a parse error, a name clash and a fifth input each fail check 1 rather than being skipped.
 
