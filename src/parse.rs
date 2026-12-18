@@ -626,7 +626,8 @@ struct Token<'s> {
     /// What it is.
     tok: Tok<'s>,
     /// The byte offset of its first character in the input. Converted to a
-    /// character column only when an error needs one (see [`Parser::col`]).
+    /// character column only when an error or an output's recorded position
+    /// needs one (see [`Parser::col`]).
     at: usize,
 }
 
@@ -929,8 +930,9 @@ impl<'s> Parser<'s> {
     /// - the end of the input, or the `;` that ends an output, with a `(`
     ///   still open: §5.3 item 5, naming the `(`.
     /// - `)` with nothing open: item 6.
-    /// - `=`: item 8, unless a second `=` touches it, which makes it `==`
-    ///   and item 44.
+    /// - `=`: item 8, unless another `=` follows right after it, which
+    ///   makes it `==` and item 44. (Nothing to check before it: here the
+    ///   character before is always the end of an operand.)
     /// - `!` followed by `=`: the programmer's `!=`, item 45, with the caret
     ///   on the `!`.
     /// - a name, constant, `(`, `~` or a lone `!`: two operands in a row,
