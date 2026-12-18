@@ -209,6 +209,7 @@ const DEFAULT_OUTPUT: &str = "out";
 /// impl prints a tree back as the shortest formula with that shape.
 ///
 /// [`Display`]: fmt::Display
+// ANCHOR: expr
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
     /// An input, by name. Every name that comes out of [`parse`] matches
@@ -226,6 +227,7 @@ pub enum Expr {
     /// XOR: true when exactly one operand is true. Written `^`.
     Xor(Box<Expr>, Box<Expr>),
 }
+// ANCHOR_END: expr
 
 /// A parsed design: the outputs of the chip, each with its name and formula.
 ///
@@ -233,12 +235,14 @@ pub enum Expr {
 /// only one output for now. That way the stages after this one loop over the
 /// outputs from day one instead of reaching for "the" output, and when
 /// several outputs arrive nothing downstream has to change.
+// ANCHOR: design
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Design {
     /// The outputs in the order the formula gave them, each as
     /// `(name, formula)`. An unnamed output is called `out`.
     pub outputs: Vec<(String, Expr)>,
 }
+// ANCHOR_END: design
 
 impl Design {
     /// Every input name the design reads, sorted and without repeats.
@@ -1053,6 +1057,7 @@ fn unexpected(c: char, col: usize, hint: &str) -> Error {
 /// all day type `a && b` without thinking; the hint names the operator this
 /// language uses instead (or, for the comparisons, the formula that
 /// computes them).
+// ANCHOR: programmer_op
 fn programmer_op(op: char, col: usize) -> Error {
     let hint = match op {
         '&' => "'&&' is not an operator here: use a single & for AND",
@@ -1063,6 +1068,7 @@ fn programmer_op(op: char, col: usize) -> Error {
     };
     unexpected(op, col, hint)
 }
+// ANCHOR_END: programmer_op
 
 /// The error for a character the language doesn't use at all.
 ///
@@ -1079,6 +1085,7 @@ fn programmer_op(op: char, col: usize) -> Error {
 ///   document brings in. The non-breaking space gets named in words, since
 ///   quoting it would show a blank.
 /// - Anything else: the list of characters a formula can use.
+// ANCHOR: bad_char
 fn bad_char(c: char, col: usize) -> Error {
     let hint = match c {
         'A'..='Z' | '2'..='9' | '_' => "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)",
@@ -1099,6 +1106,7 @@ fn bad_char(c: char, col: usize) -> Error {
     };
     unexpected(c, col, hint)
 }
+// ANCHOR_END: bad_char
 
 #[cfg(test)]
 mod tests {

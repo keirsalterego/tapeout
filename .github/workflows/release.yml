@@ -27,9 +27,8 @@ jobs:
         include:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset: tapeout-Linux-x86_64 }
           - { os: macos-latest, target: aarch64-apple-darwin, asset: tapeout-Darwin-arm64 }
-          # I cross-build the Intel Mac binary on the arm64 runner: it is
-          # cheaper than a second macOS job, and the smoke job still runs it
-          # on a real Intel Mac.
+          # The Intel Mac binary is cross-built on an Apple-silicon runner;
+          # the smoke job then runs it on an actual Intel Mac.
           - { os: macos-latest, target: x86_64-apple-darwin, asset: tapeout-Darwin-x86_64 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: tapeout-Windows-x86_64.exe }
     runs-on: ${{ matrix.os }}
@@ -82,7 +81,7 @@ jobs:
             *) kind=(--latest) ;;
           esac
           gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --title "tapeout $TAG" \
-            --notes "Static binaries for Linux x86_64, macOS (Apple silicon and Intel) and Windows x86_64. See the README for the one-line install and what to try first." \
+            --notes "Binaries for Linux x86_64 (static, musl), macOS (Apple silicon and Intel) and Windows x86_64 (static C runtime). See the README for the one-line install and what to try first." \
             "${kind[@]}"
 
   smoke:
