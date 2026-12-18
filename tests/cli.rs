@@ -48,6 +48,7 @@ formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1
   ~ binds tightest, then &, then ^, then |:  a | b & c  means  a | (b & c)
   y = <formula> names the output (default: out)
+  s = a^b; co = a&b  two outputs: separate with ;, name each one
   at most 4 inputs, 8 gates, 256 bytes; names are a-z then a-z 0-9 _ (max 8)
   quote it: '...' in bash, zsh and PowerShell; \"...\" in cmd
 
@@ -60,6 +61,7 @@ exit codes: 0 all checks pass (or --break was caught) · 1 bad input ·
 
 examples:
   tapeout '(a&b)|~c'
+  tapeout 's=a^b^c; co=a&b|c&(a^b)'  full adder
   tapeout 'y = s&a | ~s&b'           2-to-1 multiplexer
 ";
 
@@ -343,6 +345,72 @@ fn half_adder_3_gates() {
     let d = tapeout::parse::parse(src).unwrap();
     assert_eq!(tapeout::synth::synth(&d).unwrap().gates.len(), 3);
     assert_eq!(tapeout(["--no-color", src]).code, 0);
+}
+
+/// §7 Task 12: both forms of the full adder (6 gates: 3 XR2 and 3 ND2; and
+/// the 8-gate majority-carry form) route, pass DRC, and pass LVS with the
+/// two-output wording, on every input row of both outputs.
+#[test]
+fn full_adder_routes_and_passes() {
+    for src in [
+        "s = a^b^c; co = a&b | c&(a^b)",
+        "s = a^b^c; co = a&b | a&c | b&c",
+    ] {
+        let r = tapeout(["--no-color", src]);
+        assert_eq!(r.code, 0, "{src}: {}", r.stderr);
+        assert!(
+            r.stdout
+                .contains("\nDRC   pass  wiring rules: 0 violations\n"),
+            "{src}"
+        );
+        assert!(
+            r.stdout.contains(
+                "\nLVS   pass  the drawn chip computes all 2 formulas (pins + 8/8 rows each)\n"
+            ),
+            "{src}"
+        );
+    }
+}
+
+/// §7 Task 12: with two outputs, a constant or bare-wire output is named in
+/// its error (§5.3 items 21 and 22, named forms), so the user knows which
+/// of the outputs to fix.
+#[test]
+fn per_output_constant_named() {
+    let r = tapeout(["s = a^b; co = 0"]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.stderr
+            .starts_with("error: output co is always 0: nothing to fabricate\n"),
+        "{}",
+        r.stderr
+    );
+    let r = tapeout(["s = a^b; co = a"]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.stderr
+            .starts_with("error: output co is just input a: nothing to fabricate\n"),
+        "{}",
+        r.stderr
+    );
+}
+
+/// §7 Task 12: the 8-gate budget counts both outputs together. A 3-input
+/// XOR and majority over 4 inputs is exactly 8 gates and fits; a 4-input
+/// XOR with the same majority is 9 and is refused.
+#[test]
+fn two_outputs_4_inputs_8_gates() {
+    let fits = "x = a^b^d; y = a&b | a&c | b&c";
+    let d = tapeout::parse::parse(fits).unwrap();
+    assert_eq!(tapeout::synth::synth(&d).unwrap().gates.len(), 8);
+    assert_eq!(tapeout(["--no-color", fits]).code, 0);
+    let r = tapeout(["x = a^b^c^d; y = a&b | a&c | b&c"]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.stderr.starts_with("error: too large: 9 gates (max 8)\n"),
+        "{}",
+        r.stderr
+    );
 }
 
 /// Flags may come after the formula (spec §5.1): `'a&b' --no-color` runs
