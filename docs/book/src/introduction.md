@@ -4,7 +4,7 @@ tapeout is a command-line program I'm building for Code Olympics Winter 2026, a 
 
 My short version: formula in, chip out, proof attached.
 
-This book is the story of how I build it, and a guide to the ideas underneath. I write it while I build, in my own voice, one chapter per stage. When I wrote this introduction, at the start of the build, the program could print its version and nothing else. Everything above is the target; the chapters in Part II appear as each stage starts working.
+This book is the story of how I built it, and a guide to the ideas underneath, written while I built, one chapter per stage. When this introduction was first written, at the start of the build, the program could print its version and nothing else. Everything above now works, and the chapters of Part II show each stage doing its part.
 
 ## The pipeline
 
@@ -32,15 +32,17 @@ The name comes from the last step of chip design, tape-out, when a finished desi
 
 One formula runs through the whole book: `(a&b)|~c`, read "a and b, or not c". Its three inputs give 2^3 = 8 possible input patterns, few enough to check by hand. In the crash course we'll write its truth table, rebuild it from two NAND gates, list the ten ways one of its wires can be stuck, and find the four input patterns that catch all ten.
 
-When the pipeline is finished, these are the last three lines tapeout prints for this formula. This block is the target format from my spec, not program output; the program doesn't print it yet.
+These are the last three lines tapeout prints for this formula, from a build of commit `57f7a65`:
 
 ```text
 DRC   pass  wiring rules: 0 violations
 LVS   pass  the drawn chip computes your formula (pins + 8/8 rows)
-ATPG  pass  factory test: 4 inputs catch all 10 catchable stuck wires, 3 can't
+ATPG  pass  factory test: 4 tests catch all 10 catchable stuck wires; no 3 can
 ```
 
-In plain words: no piece of metal breaks a wiring rule; the circuit read back from the metal has the right pins and gives the right answer on all 8 input patterns; and 4 input patterns catch all 10 stuck wires that can be caught, while no set of 3 does. (In that last line "inputs" means whole input patterns, not input pins.) The crash course works out the 10 and the 4 by hand, so you can check the line yourself.
+In plain words: no piece of metal breaks a wiring rule; the circuit read back from the metal has the right pins and gives the right answer on all 8 input patterns; and 4 tests, each one whole input pattern, catch all 10 stuck wires that can be caught, while no set of 3 does. The crash course works out the 10 and the 4 by hand, so you can check the line yourself.
+
+My spec, written before kickoff, had a different last line: `4 inputs catch all 10 catchable stuck wires, 3 can't`. The hostile tester read "3 can't" as three wires that can't be caught, so commit `1752c8c` changed it to the line above, which also says "tests" to match the `tests` line printed above it.
 
 ## Who this book is for
 
@@ -55,8 +57,8 @@ The book has four parts.
 - **Part III, Checking the checkers**, is about testing the checks themselves. If DRC and LVS say pass, how do I know they would have said fail?
 - **Part IV, Shipping**, covers the README, the demo, how I used AI tools, and what I'd do next.
 
-Entries in the sidebar that you can't open are chapters I haven't written yet. I write a stage's chapter only after its code has merged, and I check the chapter line by line against that code before I commit it. Code in the book is included straight from the repository's source files, so the book can't drift from what ships. Terminal output is pasted from running the program, and the chapter says which commit it came from.
+A stage's chapter was written only after its code had merged, and checked line by line against that code before it was committed. Code in the book is included straight from the repository's source files, so the book can't drift from what ships. Terminal output is pasted from running the program, and the chapter says which commit it came from.
 
 ## How this book was written
 
-The style is borrowed from Philipp Oppermann's [Writing an OS in Rust](https://os.phil-opp.com): long chapters that teach the idea from scratch, then show the code, then say what was tried and what was rejected. I drafted the book with AI tools from my notes and the code, the same way I wrote the code; the chapter "How I used AI tools" will say exactly how. I hold every statement about tapeout in these pages to one rule: you can check it against the code, the tests or the git history.
+The style is borrowed from Philipp Oppermann's [Writing an OS in Rust](https://os.phil-opp.com): long chapters that teach the idea from scratch, then show the code, then say what was tried and what was rejected. The book was drafted by an agent from the code and checked against it; the chapter "How I used AI tools" says how. I hold every statement about tapeout in these pages to one rule: you can check it against the code, the tests or the git history.

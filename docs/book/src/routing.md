@@ -93,7 +93,7 @@ It sorts the pins, gives each top-routed net its row, assigns the tracks, draws 
 
 ## The running example, tile by tile
 
-Here is the grid the router draws for `(a&b)|~c`. This is **not** tapeout's terminal drawing (the renderer doesn't exist yet). It's a dump of the routed grid, which I printed through the crate's public API at commit `fa5693e`, using the symbols from the router's module docs; it matches the grid printed in those docs tile for tile. `─` is M1, `│` is M2, `┼` is M1 crossing M2 with no connection, `●` is a via, `▒` is a cell body with its label in the middle row, rows run down the left, and the last digit of each column runs across the top.
+Here is the grid the router draws for `(a&b)|~c`. This is **not** tapeout's terminal drawing (the renderer hadn't merged at that commit; the rendering chapter shows the real one). It's a dump of the routed grid, which I printed through the crate's public API at commit `fa5693e`, using the symbols from the router's module docs; it matches the grid printed in those docs tile for tile. `─` is M1, `│` is M2, `┼` is M1 crossing M2 with no connection, `●` is a via, `▒` is a cell body with its label in the middle row, rows run down the left, and the last digit of each column runs across the top.
 
 ```text
     01234567890123456789012
@@ -130,7 +130,7 @@ The commit that added the router, `d1b61a0`, also records a check on the tests t
 
 Private tracks cost area. The running example's two cells take 15 tiles each, 30 tiles in all, on a die of 23 × 11 = 253 tiles. A router that searched for paths and shared tracks would draw a smaller die.
 
-I rejected the two obvious alternatives anyway, because each one saves area by taking on a way to fail. A maze router (Lee, 1961: for each net, a wave spreads out from one pin, tile by tile, until it reaches the other) draws shorter wires and smaller dies, but a net routed early can wall off a later one; then it needs rip-up and reroute, and "unroutable" becomes an error a user can hit. The left-edge channel router (Hashimoto and Stevens, 1971) packs nets onto shared tracks, but the constraints between pins on opposite sides of a channel can form cycles that need extra jogs, and its correctness depends on getting all of that right. At 8 gates, I'd rather pay in area than own a failure path. The README will list larger dies as a known limit.
+I rejected the two obvious alternatives anyway, because each one saves area by taking on a way to fail. A maze router (Lee, 1961: for each net, a wave spreads out from one pin, tile by tile, until it reaches the other) draws shorter wires and smaller dies, but a net routed early can wall off a later one; then it needs rip-up and reroute, and "unroutable" becomes an error a user can hit. The left-edge channel router (Hashimoto and Stevens, 1971) packs nets onto shared tracks, but the constraints between pins on opposite sides of a channel can form cycles that need extra jogs, and its correctness depends on getting all of that right. At 8 gates, I'd rather pay in area than own a failure path. The README lists larger dies as a known limit.
 
 ## Layout, and the hook for `--break swap`
 
