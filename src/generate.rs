@@ -507,6 +507,32 @@ mod tests {
         assert_ne!(case_seed(DEFAULT_SEED, 17), case_seed(DEFAULT_SEED, 18));
     }
 
+    /// The first eight designs from the default seed, one of each size. A
+    /// seed names a run forever: the README's numbers, every failure's
+    /// rerun command and the book's outputs all assume the same seed draws
+    /// the same formulas on every machine and every later version. So any
+    /// change to the generator, the seed mixing or the RNG under them has to
+    /// show up here, and be a decision, not an accident.
+    #[test]
+    fn default_seed_draws_these_designs() {
+        let drawn: Vec<String> = (0..8u64)
+            .map(|i| gen_design(&mut Rng::new(case_seed(DEFAULT_SEED, i)), 1 + i as u32))
+            .collect();
+        assert_eq!(
+            drawn,
+            [
+                "c&b",
+                "p = ~(c); q = (d ^ c)",
+                "p = (a|b); q = ~(c & (a&a))",
+                "y = ~(~(~((b^a))))",
+                "p = b ^ a; q = (a&a | !(c))",
+                "a & (b & c) ^ ((c|a)&(c ^ a))",
+                "c ^ (b & b)|b ^ 1 & (a ^ c | a)",
+                "p = ~((b^a)); q = d | c|(~(c)|d)",
+            ]
+        );
+    }
+
     /// Neighbouring bases draw unrelated seeds, not the same ones in a
     /// different order: none of base 1's first 1000 case seeds is one of
     /// base 0's.

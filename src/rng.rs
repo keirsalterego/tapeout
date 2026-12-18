@@ -203,6 +203,26 @@ mod tests {
         }
     }
 
+    /// xorshift64* from `splitmix64(0x5EED)`: the first four outputs, which I
+    /// computed separately with a few lines of Python (the shifts 12, 25,
+    /// 27 and Vigna's multiplier, masked to 64 bits) and pasted here. A
+    /// slip in a shift's direction or an `^=` would still give a sequence
+    /// that looks random; only known answers catch it.
+    #[test]
+    fn xorshift_star_matches_reference_values() {
+        let mut r = Rng::new(0x5EED);
+        let first: Vec<u64> = (0..4).map(|_| r.next_u64()).collect();
+        assert_eq!(
+            first,
+            [
+                15_587_609_228_569_518_434,
+                17_585_877_832_929_882_379,
+                4_912_346_190_767_320_485,
+                14_947_969_985_818_994_725,
+            ]
+        );
+    }
+
     /// The same seed gives the same sequence, which is the property every
     /// "rerun with TAPEOUT_SEED=..." instruction in this project relies on.
     #[test]
