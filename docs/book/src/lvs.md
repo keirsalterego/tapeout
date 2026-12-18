@@ -1,0 +1,109 @@
+# LVS: does the layout compute the formula?
+
+DRC has confirmed that the router drew what it was asked to draw. That isn't the same as drawing the right thing. A NAND whose two inputs were wired to the wrong signals, with every wire clean and every via covered, passes DRC without a murmur. This chapter builds the second check a chip team runs before anything goes to the factory: **LVS**, layout versus schematic. It rebuilds a netlist from the drawn metal alone, then compares it with the netlist synthesis built and with the formula the user typed.
+
+The code is in `src/lvs.rs`, with its negative tests in `src/lvs/negative.rs`, as of commit `8d2d2b2`.
+
+## The schematic and the layout
+
+On a chip team, the **schematic** is the netlist the designers agreed on: these gates, wired this way. The **layout** is the drawing the factory will build. LVS re-reads the drawing, rebuilds a netlist from the shapes, and compares the two. If they match, the masks build the circuit that was meant; if they don't, the report says which pin landed on the wrong wire.
+
+tapeout's schematic is the netlist synthesis built, and behind it the formula itself. So LVS compares the drawing with both.
+
+## Rebuilding the netlist from the metal
+
+The easy check would be to ask the router what it connected, and that check could never fail. So LVS reads exactly two things from the layout: the **cells**, each of which says which gate it is and where its pins sit (a production extractor does the same when it recognises cell instances by their shapes), and the **extraction**, which says which component every pin landed on. From those, it builds a fresh netlist: one gate per cell, reading and driving the components its pins sit on.
+
+What LVS never reads are the net labels on the placement's pins. That's the line between the two checkers. DRC judges the metal against those labels: "did the router draw what it was asked to draw?". LVS ignores them: "is what got drawn the formula?".
+
+Extraction numbers components top to bottom and left to right, which has nothing to do with the numbers synthesis gave its nets. So LVS renumbers them in synthesis's order: the die inputs' components, in die-pin order, then each cell's output component in cell order, then anything left over, which only a broken layout has. Here's the heart of that renumbering:
+
+```rust,noplayground
+{{#include ../../../src/lvs.rs:renumber}}
+```
+
+On a correct layout the result isn't just equivalent to the synthesised netlist; it's **equal** to it, field for field: the same net ids, so the same display names. `extracted_netlist_equals_the_netlist_laid_out` checks that equality, and the module's tests check it on every example, every fixture and 300 random netlists. That equality is what lets the factory test, in the next chapter, run on the netlist read back from the metal without anything else noticing the switch.
+
+## Two checks
+
+Here's the entry point:
+
+```rust,noplayground
+{{#include ../../../src/lvs.rs:lvs}}
+```
+
+It runs two checks, because each one misses something the other catches.
+
+### Structural
+
+The structural check walks the pins and checks that the drawing connects them the way the netlist does:
+
+```rust,noplayground
+{{#include ../../../src/lvs.rs:structural}}
+```
+
+It keeps a list of which netlist net claimed which component. A pin whose net hasn't claimed anything yet claims its component; a pin whose net already has a component must sit on that one; and no component may be claimed by two nets.
+
+The order of the walk is a decision worth explaining. The walk starts with the die pins, inputs and then outputs, and only then reaches the cell pins, in cell order. That pins the nets the user named to their own metal before any cell is looked at, so a mistake is always reported at the cell pin that's wrong, in the user's names. Had the walk started with the cells, cell 0's pin A would have claimed `b`'s metal for `a`, and the report would have landed somewhere downstream, naming the wrong pin.
+
+### Functional
+
+The functional check simulates the rebuilt netlist on every row of the formula's truth table and compares each output with the formula itself:
+
+```rust,noplayground
+{{#include ../../../src/lvs.rs:functional}}
+```
+
+The rows run over every input the *formula* names, not over the chip's pins, and the doc comment explains why that matters. Folding can legitimately remove an input, so a chip can have fewer pins than the formula has names. If the rows ran over the chip's pins, an input dropped by mistake would read as 0 everywhere, and `~a & (b^c)` built as a lone `XR2(b, c)` would pass. Running over the formula's inputs also compares the rows where the dropped input is 1. `missing_live_input_caught` plants exactly that mistake.
+
+With at most 4 inputs, that's at most 16 rows, so the functional check is a proof that the drawing computes the formula, not a sample.
+
+### Why both
+
+- Swap the two inputs of a NAND, and the function doesn't change, because a NAND doesn't care which input is which. The functional check passes. But the drawing isn't the netlist that was asked for, and the same swap on a gate that does care would change the answer. Only the structural check sees it.
+- The structural check compares the drawing with the netlist, and the netlist itself could be wrong for the formula. Only the functional check compares with the formula.
+
+When the structural check fails but the functional one passes, the message says so, because that changes what the failure means: the chip still computes the formula, it just isn't wired the way the netlist says. When the whole difference is one swapped pair of inputs on a symmetric gate, the message names the gate:
+
+```rust,noplayground
+{{#include ../../../src/lvs.rs:symmetric}}
+```
+
+"The whole difference" is tested literally: swap the inputs of the earliest gate that differs back and compare the netlists entire. `swap_names_the_symmetric_gate` checks the suffix for NAND, NOR and XOR, and `two_swaps_still_compute_the_formula` checks that two swaps get only the plain "functional check passes".
+
+## Seeing it catch something
+
+`--break swap`, from Part III, exchanges the labels on the A and B pins of the running example's left-hand NAND before routing. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a release build of commit `8d2d2b2` (the drawing above these lines is left out):
+
+```text
+$ tapeout --no-color '(a&b)|~c' --break swap
+planted: nets a and b swapped on cell 0 (ND2) pins A and B
+DRC   pass     wiring rules: 0 violations
+LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)
+ATPG  not run  the layout failed LVS
+caught: the planted swap was found by LVS (structural)
+```
+
+DRC passes, because the metal matches the labels the router was given. LVS catches it, at the exact pin, and explains why the chip still works. The test `swapped_pins_caught` pins that message word for word.
+
+## Why DRC runs before LVS
+
+`signoff` in `lib.rs` runs DRC, and LVS only after DRC passes:
+
+```rust,noplayground
+{{#include ../../../src/lib.rs:signoff}}
+```
+
+A short makes two nets one piece of metal. LVS would report it as `expected net b, found net a`, or as a wrong output on some row, which is true and useless; DRC says which nets touch, and on which tile. `signoff_runs_drc_before_lvs` checks that a shorted layout gets DRC's answer, never LVS's.
+
+The order has a stronger consequence. Once DRC passes, pins with the same label share a component and pins with different labels never do. So the components are exactly the labels, and the netlist LVS rebuilds is exactly the netlist the labels describe. Through `signoff`, then, no edit to the metal alone can make LVS fail. An LVS failure always means one of two things: the labels themselves were wrong (the swap), or the netlist doesn't compute the formula (a synthesis bug). `drc_clean_edits_never_fail_lvs` checks that claim by trying every single-link and single-via edit on two layouts.
+
+## How it's tested
+
+The negative tests each plant one fault and check the exact line. Besides the ones above: `functional_mismatch_caught` checks the running example's layout against a different formula, `(a|b)|~c`, and expects `functional: output out differs at a=1 b=0 c=1: layout 0, formula 1`; `lvs_alone_catches_an_open` hands LVS a layout with a cut wire directly, skipping DRC; and `shorted_outputs_name_the_output_pin` checks that the walk order reports a short between two outputs at the die pin, in the output's own name. `lvs_two_outputs` checks the half adder with both outputs compared on every row.
+
+At commit `8d2d2b2` the LVS module has 12 tests, and all of them pass.
+
+## What's next
+
+LVS proves the drawing computes the formula. It says nothing about any one chip that comes out of the factory. The next chapter is the factory test.
