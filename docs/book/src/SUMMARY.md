@@ -25,7 +25,7 @@
 
 - [Property tests and fuzzing]()
 - [The corruption sweep](sweep.md)
-- [Planting a fault on purpose: --break]()
+- [Planting a fault on purpose: --break](break.md)
 - [Self-checks without Rust: verify]()
 - [What a pass does not mean]()
 
