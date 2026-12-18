@@ -50,6 +50,7 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 use tapeout::error::{Error, is_invisible};
 use tapeout::generate::parse_seed;
+use tapeout::parse::parse;
 use tapeout::plant::{KINDS, kinds_list, plant};
 use tapeout::render::{render, render_break};
 use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
@@ -255,7 +256,11 @@ fn cli() -> i32 {
     let Some(kind) = brk else {
         return match tapeout::run(formula) {
             Ok(r) => emit(&render(&r, color)),
-            Err(e) => report(&e, Some(formula), &mut io::stderr()),
+            Err(e) => report(
+                &flag_in_formula(e, formula),
+                Some(formula),
+                &mut io::stderr(),
+            ),
         };
     };
     match plant(formula, kind) {
@@ -263,7 +268,11 @@ fn cli() -> i32 {
             let printed = emit(&render_break(&p, color));
             break_exit(&p, kind, formula, printed, &mut io::stderr())
         }
-        Err(e) => report(&e, Some(formula), &mut io::stderr()),
+        Err(e) => report(
+            &flag_in_formula(e, formula),
+            Some(formula),
+            &mut io::stderr(),
+        ),
     }
 }
 
@@ -402,6 +411,31 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
 }
 // ANCHOR_END: parse_args
 
+/// Every flag the main command knows, for spotting one in the formula.
+const FLAGS: [&str; 6] = ["--break", "--no-color", "--help", "-h", "--version", "-V"];
+
+/// A flag typed after `--`, or inside the formula's quotes, is formula text
+/// by the rules, and the parser stops at its first `-` with the hint for a
+/// `-` that meant NOT. When the word there is one of my flags, the useful
+/// hint is where flags go, so I swap it in; the error itself, its column
+/// and the caret stay as the parser made them.
+fn flag_in_formula(e: Error, formula: &str) -> Error {
+    let Error::Parse { col, msg, hint } = e else {
+        return e;
+    };
+    let rest: String = formula.chars().skip(col.saturating_sub(1)).collect();
+    let word = rest.split(' ').next().unwrap_or("");
+    let hint = if FLAGS.contains(&word) || word.starts_with("--break=") {
+        Some(format!(
+            "'{}' is a flag: put it before -- and outside the formula's quotes",
+            echoed(word)
+        ))
+    } else {
+        hint
+    };
+    Error::Parse { col, msg, hint }
+}
+
 /// Reads the arguments after `verify`: `[N] [--seed S] [--no-color]`, in
 /// any order.
 ///
@@ -418,7 +452,9 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     while let Some(arg) = rest.next() {
         let seed_text = match arg {
             "--no-color" => continue,
-            "--seed" => Some(rest.next().unwrap_or("")),
+            "--seed" => Some(rest.next().ok_or_else(|| {
+                usage("--seed needs a number (decimal or 0x hex)".to_owned(), HINT)
+            })?),
             _ => arg.strip_prefix("--seed="),
         };
         if let Some(text) = seed_text {
@@ -463,10 +499,14 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     for (i, arg) in args.iter().enumerate() {
         let Some(arg) = arg.to_str() else {
             let msg = format!("argument {} is not valid UTF-8", i + 1);
-            return Err(usage(
-                msg,
-                "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
-            ));
+            // After `verify`, the arguments are a count and a seed, so the
+            // formula alphabet would be the wrong advice.
+            let hint = if args.first().is_some_and(|a| a == "verify") {
+                "a count and a seed are plain digits, e.g. tapeout verify 500 --seed 0x5EED"
+            } else {
+                "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;"
+            };
+            return Err(usage(msg, hint));
         };
         text.push(arg);
     }
@@ -517,10 +557,13 @@ fn usage(msg: String, hint: &str) -> Error {
 /// The argument is echoed back, so it goes through [`printable`] like any
 /// other text the user typed: `--\x1b[2J` must not clear the screen.
 fn unknown_option(arg: &str) -> Error {
-    let hint = if arg.starts_with("--") {
-        "tapeout --help lists every option"
-    } else {
+    // `-a` and `-(a&b)` are formulas with a `-` for NOT; `-hV` can't be one
+    // (no capitals in formulas), so it's a mistyped flag after all.
+    let formula = arg == "-" || (!arg.starts_with("--") && parse(&arg[1..]).is_ok());
+    let hint = if formula {
         "for NOT write ~a, e.g. tapeout '~a & b'"
+    } else {
+        "tapeout --help lists every option"
     };
     usage(format!("unknown option '{}'\n{USAGE}", echoed(arg)), hint)
 }
@@ -875,6 +918,29 @@ mod tests {
         assert!(line.ends_with(')'), "{line}");
     }
 
+    /// A flag after `--` or inside the quotes stays formula text, but the
+    /// hint for its `-` says where flags go; a `-` that isn't a flag keeps
+    /// the parser's NOT hint, and the message and column never change.
+    #[test]
+    fn flag_in_formula_gets_the_flag_hint() {
+        let flag_hint =
+            |w: &str| format!("'{w}' is a flag: put it before -- and outside the formula's quotes");
+        for (formula, col, word) in [
+            ("(a&b)|~c --break short", 10, "--break"),
+            ("a&b --help", 5, "--help"),
+            ("a&b -V", 5, "-V"),
+            ("a --break=open", 3, "--break=open"),
+        ] {
+            let e = flag_in_formula(tapeout::run(formula).unwrap_err(), formula);
+            let Error::Parse { col: c, hint, .. } = e else {
+                panic!("{formula}: {e:?}")
+            };
+            assert_eq!((c, hint), (col, Some(flag_hint(word))), "{formula}");
+        }
+        let not = tapeout::run("a & -b").unwrap_err();
+        assert_eq!(flag_in_formula(not.clone(), "a & -b"), not);
+    }
+
     /// The precedence rules, the ones `tests/cli.rs` doesn't spawn
     /// a process for: help beats version and every bad argument, but only
     /// before `--`; only the first `--` is special; flags with no formula
@@ -991,6 +1057,12 @@ mod tests {
         vec![
             (os(&["--frobnicate"]), "tapeout --help lists every option"),
             (os(&["-a"]), "for NOT write ~a, e.g. tapeout '~a & b'"),
+            (os(&["-(a&b)"]), "for NOT write ~a, e.g. tapeout '~a & b'"),
+            (os(&["-hV"]), "tapeout --help lists every option"),
+            (
+                vec!["verify".into(), not_utf8()],
+                "a count and a seed are plain digits, e.g. tapeout verify 500 --seed 0x5EED",
+            ),
             (os(&["--no-color=1", "a&b"]), "use --no-color"),
             (
                 vec![not_utf8()],

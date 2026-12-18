@@ -906,6 +906,11 @@ impl<'s> Parser<'s> {
         let t = self.peek(0);
         let col = self.col(t.at);
         let then_eq = self.byte(t.at + 1) == Some(b'=');
+        let digit_before =
+            t.at.checked_sub(1)
+                .and_then(|i| self.byte(i))
+                .filter(u8::is_ascii_digit)
+                .map(char::from);
         Err(match (t.tok, open) {
             (Tok::RParen, Some(_)) | (Tok::Semi | Tok::End, None) => return Ok(()),
             (Tok::Semi | Tok::End, Some(open)) => syntax(
@@ -926,6 +931,17 @@ impl<'s> Parser<'s> {
             (Tok::Not('!'), _) if then_eq => programmer_op('!', col),
             (Tok::Bad(c), _) => bad_char(c, col),
             (Tok::LongName(len), _) => Error::IdentTooLong { col, len },
+            // `1a`: a name typed with a digit first lexes as the constant
+            // `1` and then the name `a`, so it lands here; say what's wrong
+            // with the name rather than ask for an operator.
+            (Tok::Ident(name), _) if digit_before.is_some() => {
+                let d = digit_before.unwrap_or('1');
+                syntax(
+                    col,
+                    format!("expected an operator at column {col}"),
+                    format!("names start with a letter: write '{name}{d}', not '{d}{name}'"),
+                )
+            }
             _ => syntax(
                 col,
                 format!("expected an operator at column {col}"),
@@ -938,17 +954,17 @@ impl<'s> Parser<'s> {
     /// Builds the error for a token that sits where an operand belongs.
     ///
     /// Usually that's "expected operand", and the hint depends on the token
-    /// *before* the gap, because that token is what's missing its partner
-    ///:
+    /// *before* the gap, because that token is what's missing its partner:
     ///
-    /// - nothing (start of input), `(`, or the `;` that starts another
-    ///   output: "type a formula". A `;` starts a fresh formula just as
-    ///   the start of the input does, so it's treated the same.
     /// - `&`, `|` or `^`: "needs a signal on each side", quoting
     ///   whichever operator it was.
     /// - `~` or `!`: "needs a signal after it", quoting whichever one was
     ///   typed.
     /// - `=`: "put a formula after '='".
+    /// - otherwise, if the gap *is* a `;` (`;a`, `a;;`), that `;` ends an
+    ///   output with nothing in it: "remove this ';'".
+    /// - `(`: "put a formula inside the ( )".
+    /// - nothing (the start of the input): "type a formula".
     ///
     /// Some cases come before that rule. An error token from the lexer gets
     /// its own message. A `&`, `|` or `=` touching the same character just
@@ -992,8 +1008,10 @@ impl<'s> Parser<'s> {
             Some(Tok::Op(op)) => format!("'{op}' needs a signal on each side, e.g. 'a {op} b'"),
             Some(Tok::Not(op)) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
             Some(Tok::Eq) => "put a formula after '=', e.g. 'y = a & b'".to_owned(),
-            // The start of the input, a `(` or a `;`: nothing has been typed
-            // for this operand yet.
+            _ if t.tok == Tok::Semi => "remove this ';': there's no formula before it".to_owned(),
+            Some(Tok::LParen) => "put a formula inside the ( ), e.g. '(a & b)'".to_owned(),
+            // The start of the input, or the start of an output after `;`:
+            // nothing has been typed for this operand yet.
             _ => "type a formula, e.g. tapeout '(a&b)|~c'".to_owned(),
         };
         syntax(col, format!("expected operand at column {col}"), hint)
@@ -1558,8 +1576,14 @@ mod tests {
     #[test]
     fn expected_operand_hint_follows_the_token_before_the_gap() {
         let cases = [
-            ("(", 2, "type a formula, e.g. tapeout '(a&b)|~c'"),
-            ("()", 2, "type a formula, e.g. tapeout '(a&b)|~c'"),
+            ("(", 2, "put a formula inside the ( ), e.g. '(a & b)'"),
+            ("()", 2, "put a formula inside the ( ), e.g. '(a & b)'"),
+            (";y=a&b", 1, "remove this ';': there's no formula before it"),
+            (
+                "y=a&b;;",
+                7,
+                "remove this ';': there's no formula before it",
+            ),
             ("a |", 4, "'|' needs a signal on each side, e.g. 'a | b'"),
             ("a ^ )", 5, "'^' needs a signal on each side, e.g. 'a ^ b'"),
             ("~", 2, "'~' needs a signal after it, e.g. '~a'"),
@@ -1683,6 +1707,31 @@ mod tests {
         assert_eq!(err("a & b == c").0, 7);
         assert_eq!(err("a ! = b").1, "expected an operator at column 3");
         assert_eq!(err("a ~b").1, "expected an operator at column 3");
+    }
+
+    /// A name typed digit-first, `1a` or `0b2`, lexes as a constant then a
+    /// name; the hint says names start with a letter, quoting the digit and
+    /// the name that were typed. A digit after a space is two operands with
+    /// no operator, and keeps the operator hint.
+    #[test]
+    fn digit_first_name_gets_the_name_hint() {
+        let cases = [
+            (
+                "1a & b",
+                2,
+                "names start with a letter: write 'a1', not '1a'",
+            ),
+            (
+                "a & 0b2",
+                6,
+                "names start with a letter: write 'b20', not '0b2'",
+            ),
+            ("1 a", 3, "join signals with & | or ^, e.g. 'a & b'"),
+        ];
+        for (src, c, hint) in cases {
+            let msg = format!("expected an operator at column {c}");
+            assert_eq!(err(src), (c, msg, hint.to_owned()), "{src}");
+        }
     }
 
     /// Syntax errors come out left to right: the earliest problem in the

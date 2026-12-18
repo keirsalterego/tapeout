@@ -164,7 +164,8 @@ From `expected_operand_hint_follows_the_token_before_the_gap`:
 
 | Input | Message | Hint |
 |---|---|---|
-| `(` | `expected operand at column 2` | `type a formula, e.g. tapeout '(a&b)\|~c'` |
+| `(` | `expected operand at column 2` | `put a formula inside the ( ), e.g. '(a & b)'` |
+| `;y=a&b` | `expected operand at column 1` | `remove this ';': there's no formula before it` |
 | `a \|` | `expected operand at column 4` | `'\|' needs a signal on each side, e.g. 'a \| b'` |
 | `~` | `expected operand at column 2` | `'~' needs a signal after it, e.g. '~a'` |
 | `!` | `expected operand at column 2` | `'!' needs a signal after it, e.g. '!a'` |
