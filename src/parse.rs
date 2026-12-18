@@ -78,9 +78,9 @@
 //! supported in this build", the caret on the `;` before it. That's a clear
 //! error at the door instead of a wrong result further in. The guard runs
 //! after the whole input has parsed, so a syntax error anywhere still comes
-//! first. Lifting it means flipping one argument in [`parse`]; the tests already
-//! check the multi-output rules through an unguarded entry point that's
-//! compiled only for tests.
+//! first. Lifting it means flipping one argument in [`parse`]; the tests
+//! already check the multi-output rules through an unguarded entry point
+//! that's compiled only for tests.
 //!
 //! # Limits, and the order I check them in
 //!
@@ -1524,5 +1524,226 @@ mod tests {
                 hint: Some("run one output at a time, e.g. 'co = a & b'".to_owned()),
             })
         );
+    }
+
+    /// §5.3's rule for `expected operand`: the hint is about the token
+    /// before the gap, quoting the operator that was actually typed.
+    #[test]
+    fn expected_operand_hint_follows_the_token_before_the_gap() {
+        let cases = [
+            ("(", 2, "type a formula, e.g. tapeout '(a&b)|~c'"),
+            ("()", 2, "type a formula, e.g. tapeout '(a&b)|~c'"),
+            ("a |", 4, "'|' needs a signal on each side, e.g. 'a | b'"),
+            ("a ^ )", 5, "'^' needs a signal on each side, e.g. 'a ^ b'"),
+            ("~", 2, "'~' needs a signal after it, e.g. '~a'"),
+            ("!", 2, "'!' needs a signal after it, e.g. '!a'"),
+            ("y = ;", 5, "put a formula after '=', e.g. 'y = a & b'"),
+        ];
+        for (src, c, hint) in cases {
+            let msg = format!("expected operand at column {c}");
+            assert_eq!(err(src), (c, msg, hint.to_owned()), "{src}");
+        }
+    }
+
+    /// The depth limit is inclusive (32 levels parse) and every closed level
+    /// is given back, so two 32-deep groups side by side are fine. A leak
+    /// in the counter would refuse the second group.
+    #[test]
+    fn depth_32_accepted_33_rejected() {
+        let parens = |n: usize, x: &str| format!("{}{x}{}", "(".repeat(n), ")".repeat(n));
+        let nots = |n: usize, x: &str| format!("{}{x}", "~".repeat(n));
+        assert!(parse(&parens(32, "a")).is_ok());
+        assert!(parse(&nots(32, "a")).is_ok());
+        assert!(parse(&format!("{}&{}", parens(32, "a"), parens(32, "b"))).is_ok());
+        assert!(parse(&format!("{}&{}", nots(32, "a"), nots(32, "b"))).is_ok());
+        // `~(` sixteen times is 32 levels of the two kinds mixed.
+        let mixed = format!("{}a{}", "~(".repeat(16), ")".repeat(16));
+        assert!(parse(&mixed).is_ok());
+        assert_eq!(parse(&format!("~{mixed}")), Err(Error::TooDeep));
+        assert_eq!(parse(&nots(33, "a")), Err(Error::TooDeep));
+    }
+
+    /// §5.3 item 5 names the innermost `(` still open, and a `;` inside
+    /// parentheses ends the output too early, so it's the same error.
+    #[test]
+    fn unclosed_paren_names_the_innermost_open_one() {
+        assert_eq!(
+            err("((a)").1,
+            "expected ')' at column 5 to close '(' at column 1"
+        );
+        assert_eq!(
+            err("a & (b").1,
+            "expected ')' at column 7 to close '(' at column 5"
+        );
+        assert_eq!(
+            err_ungated("(a; b)").1,
+            "expected ')' at column 3 to close '(' at column 1"
+        );
+        assert_eq!(err("(a))").1, "unexpected ')' at column 4");
+    }
+
+    /// Hostile characters are quoted as code points in the message, and the
+    /// column counts characters: the emoji is 4 bytes but 1 column.
+    #[test]
+    fn characters_quoted_safely_in_messages() {
+        let cases = [
+            ("a & \u{1b}[2J", "unexpected U+001B at column 5"),
+            ("a\u{202e}b", "unexpected U+202E at column 2"),
+            ("\0", "unexpected U+0000 at column 1"),
+            ("a\u{b}& b", "unexpected U+000B at column 2"),
+            ("a\u{3000}& b", "unexpected U+3000 at column 2"),
+            ("a & 😀", "unexpected '😀' at column 5"),
+        ];
+        for (src, msg) in cases {
+            let (_, got, hint) = err(src);
+            assert_eq!(got, msg, "{src:?}");
+            assert_eq!(hint, "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces");
+        }
+    }
+
+    /// A name starts with a lowercase letter. A digit from 2 to 9 or an `_`
+    /// in that place gets the naming hint (they are fine later in a name),
+    /// and an uppercase letter inside a name is pointed at directly.
+    #[test]
+    fn names_start_with_a_lowercase_letter() {
+        let hint = "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)";
+        for (src, c, msg) in [
+            ("2a", 1, "unexpected '2' at column 1"),
+            ("_a", 1, "unexpected '_' at column 1"),
+            ("aB", 2, "unexpected 'B' at column 2"),
+            ("12", 2, "unexpected '2' at column 2"),
+        ] {
+            assert_eq!(err(src), (c, msg.to_owned(), hint.to_owned()), "{src}");
+        }
+        // `1` and `0` are constants, so `10` is two operands in a row.
+        assert_eq!(err("10").1, "expected an operator at column 2");
+    }
+
+    /// `==` after an operand is the comparison too (§5.3 item 44), with the
+    /// caret on its first `=`, while `!` and `=` apart are not `!=`.
+    #[test]
+    fn comparisons_anywhere_get_the_programmer_hint() {
+        let eq_hint = "'==' is not an operator here: for equal write ~(a ^ b)";
+        assert_eq!(
+            err("y = a == b"),
+            (
+                7,
+                "unexpected '=' at column 7".to_owned(),
+                eq_hint.to_owned()
+            )
+        );
+        assert_eq!(err("a & b == c").0, 7);
+        assert_eq!(err("a ! = b").1, "expected an operator at column 3");
+        assert_eq!(err("a ~b").1, "expected an operator at column 3");
+    }
+
+    /// Syntax errors come out left to right: the earliest problem in the
+    /// text wins, whichever kind it is.
+    #[test]
+    fn leftmost_error_wins() {
+        assert_eq!(err("a b é").1, "expected an operator at column 3");
+        assert_eq!(
+            parse("abcdefghi é"),
+            Err(Error::IdentTooLong { col: 1, len: 9 })
+        );
+        assert_eq!(parse(&format!("{}é", "(".repeat(33))), Err(Error::TooDeep));
+        assert_eq!(err(&format!("é{}", "(".repeat(33))).0, 1);
+    }
+
+    /// The check order of §4.2, one pair at a time: each input breaks two
+    /// rules, and the earlier rule must be the one reported.
+    #[test]
+    fn checks_run_in_spec_order() {
+        // Length before syntax.
+        assert_eq!(parse(&"é".repeat(200)), Err(Error::TooLong { len: 400 }));
+        // Syntax before the guard, even when the bad part is the second output.
+        assert_eq!(err("s = a^b; co = a&").0, 17);
+        assert_eq!(err("s = a^b;; co = a&b").0, 9);
+        // The guard before naming.
+        assert_eq!(err("s = a^b; a&b").0, 8);
+        // Unnamed before duplicate, whatever their columns.
+        assert_eq!(err_ungated("s = a; s = b; c").0, 15);
+        // Naming before the input count.
+        assert_eq!(err_ungated("s = a; s = b&c&d&e&f").0, 8);
+        // The input count before a clash.
+        assert!(matches!(
+            parse("a = a&b&c&d&e"),
+            Err(Error::TooManyInputs { .. })
+        ));
+    }
+
+    /// A trailing `;` separates nothing, so it never trips the guard, and a
+    /// lone unnamed output before it keeps the default name.
+    #[test]
+    fn trailing_semicolon_passes_the_guard() {
+        assert!(parse("y = a&b;").is_ok());
+        assert_eq!(parse("a & b ;\n").unwrap().outputs[0].0, "out");
+    }
+
+    /// An output the user named `out` is not the default output, so its
+    /// clash with an input `out` gets the rename hint, not the name-it one.
+    #[test]
+    fn explicit_out_is_not_the_default_output() {
+        assert_eq!(
+            parse("out = out & a"),
+            Err(Error::NameClash {
+                name: "out".to_owned(),
+                default_output: false
+            })
+        );
+    }
+
+    /// The printer's promise at the limits: whatever `parse` accepted prints
+    /// to text no longer and no deeper than the source, so it parses again
+    /// to the same tree. A spaced-out printer would fail the 255-byte case.
+    #[test]
+    fn printer_output_reparses_at_the_limits() {
+        let deep = format!("{}a & b{}", "!(".repeat(16), ")".repeat(16));
+        let cases = [
+            format!("{}b", "a|".repeat(127)),
+            format!("{}a", "a | ".repeat(63)),
+            deep,
+            "((a)) | (((b)) & ((c)))".to_owned(),
+            "~0 | 1 ^ (a)".to_owned(),
+        ];
+        for src in &cases {
+            let e = expr(src);
+            let printed = e.to_string();
+            assert!(printed.len() <= src.len(), "{printed} is longer than {src}");
+            assert_eq!(expr(&printed), e, "{src}");
+        }
+        assert_eq!(expr("((a)) | (((b)) & ((c)))").to_string(), "a|b&c");
+        assert_eq!(expr("!(a & b)").to_string(), "~(a&b)");
+    }
+
+    /// `eval` is public, so it must not panic on a long `vars` list: a name
+    /// past bit 31 has no bit in a `u32` row and reads as 0.
+    #[test]
+    fn eval_ignores_positions_beyond_bit_31() {
+        let names: Vec<String> = (0..40).map(|i| format!("v{i}")).collect();
+        assert!(eval(&v("v31"), &names, 1 << 31));
+        assert!(!eval(&v("v35"), &names, u32::MAX));
+    }
+
+    /// A name over 8 characters is `IdentTooLong` wherever it stands, also
+    /// right after an operand, where the parser expects an operator.
+    #[test]
+    fn long_name_after_an_operand_is_still_too_long() {
+        assert_eq!(
+            parse("a abcdefghi"),
+            Err(Error::IdentTooLong { col: 3, len: 9 })
+        );
+    }
+
+    /// The two arms of `eval` that the spec's tables leave out: XOR and the
+    /// constants.
+    #[test]
+    fn eval_xor_and_constants() {
+        let e = expr("a ^ b");
+        let names = vars(&e);
+        let rows: Vec<bool> = (0..4).map(|r| eval(&e, &names, r)).collect();
+        assert_eq!(rows, [false, true, true, false]);
+        assert!(eval(&expr("1 & a"), &["a".to_owned()], 1));
+        assert!(!eval(&expr("0 | ~1"), &[], 0));
     }
 }

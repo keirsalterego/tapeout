@@ -280,6 +280,9 @@ impl std::error::Error for Error {}
 /// Cost: one `String` of at most 8 bytes, built only when an error is
 /// reported.
 pub(crate) fn quote_char(c: char) -> String {
+    // shortcut: a hand-picked list, not the whole Unicode `Cf` table (std
+    // has none); if someone finds an invisible character it misses, I add
+    // its range here and to the test.
     let hidden = c.is_control()
         || (c.is_whitespace() && c != ' ')
         || matches!(
