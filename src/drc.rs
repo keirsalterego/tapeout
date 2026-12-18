@@ -84,8 +84,10 @@
 //! first violation is the one nearest the top-left corner of the die, and
 //! the same layout always gives the same list.
 
-use crate::extract::{Extraction, link, pins};
-use crate::place::{CELL_H, CELL_W, Pin, Placement};
+use std::collections::VecDeque;
+
+use crate::extract::{Extraction, layer_of, link, node, pins, touching};
+use crate::place::{CELL_H, CELL_W, Pin};
 use crate::route::{E, Grid, Layer, Layout, N, S, W};
 use crate::synth::{NetId, Netlist};
 
@@ -158,7 +160,7 @@ pub fn drc(l: &Layout, n: &Netlist, e: &Extraction) -> Vec<Violation> {
         .map(|(i, p)| (p, e.pin_component.get(i).copied().flatten()))
         .collect();
     let mut found = pieces(l, n, e, &table);
-    found.extend(opens(&l.placement, n, &table));
+    found.extend(opens(l, n, e, &table));
     found.extend(obstructions(l));
     found.extend(edges(&l.grid));
     found.sort_by_key(|v| (v.y, v.x, v.rule));
@@ -168,9 +170,10 @@ pub fn drc(l: &Layout, n: &Netlist, e: &Extraction) -> Vec<Violation> {
 
 // ANCHOR: rule_short
 /// SHORT and the first half of DANGLING, both judged per component: a
-/// component whose pins carry two or more nets is a short, reported at its
-/// first tile in scan order and naming its two lowest net ids; a component
-/// with no pin at all is a stub, reported at the same tile.
+/// component whose pins carry two or more nets is a short, reported where
+/// two of its nets meet (see [`meeting`]) and naming its two lowest net ids;
+/// a component with no pin at all is a stub, reported at its first tile in
+/// scan order.
 fn pieces(
     l: &Layout,
     n: &Netlist,
@@ -204,15 +207,25 @@ fn pieces(
     }
     let w = l.grid.width();
     let mut found = Vec::new();
-    for (mut list, node) in nets.into_iter().zip(first) {
+    for (c, (mut list, node)) in nets.into_iter().zip(first).enumerate() {
         // A component always has a node, and then the grid is at least one
         // tile wide; skipping the impossible case beats dividing by zero.
         let Some(node) = node.filter(|_| w > 0) else {
             continue;
         };
-        let (x, y) = ((node / 2) % w, node / 2 / w);
         list.sort();
         list.dedup();
+        // A short is reported where its nets meet, not at the component's
+        // first tile: the first tile can be anywhere on a long wire, and a
+        // report that says "x=2 y=0" while the damage is at the far end of
+        // the die sends the reader to the wrong place. The fallback can't
+        // happen (a component with two nets has two pins, so the fill meets),
+        // but it still names a tile of the right component.
+        let at = match list.as_slice() {
+            [_, _, ..] => meeting(&l.grid, table, c).unwrap_or(node),
+            _ => node,
+        };
+        let (x, y) = ((at / 2) % w, at / 2 / w);
         let (rule, detail) = match list.as_slice() {
             [] => (Rule::Dangling, STUB.to_string()),
             [a, b, ..] => {
@@ -230,6 +243,89 @@ fn pieces(
 }
 // ANCHOR_END: rule_short
 
+// ANCHOR: meeting
+/// Where the nets of shorted component `c` meet: the node, of the two on
+/// either side of the first link where two different nets' metal touches,
+/// that comes first in scan order (the north or west one).
+///
+/// It's a flood fill from every pin on the component at once, each front
+/// carrying its pin's net, one step per round (a queue, so breadth first).
+/// Where a front steps onto a node another net's front already holds, the
+/// two nets have met: that link is the short. For a bridge between two
+/// wires the fronts meet in the middle of the bridge, which is where
+/// `--break short` puts its `X`. A real DRC tool's "short locator" does the
+/// same job; without it, a short on a long wire is reported at whatever
+/// tile of the wire happens to come first.
+///
+/// `None` only if no two nets' fronts ever touch, which a component with
+/// two nets' pins on it can't do. Time and memory are O(w · h).
+fn meeting(g: &Grid, table: &[(&Pin, Option<usize>)], c: usize) -> Option<usize> {
+    let w = g.width();
+    let mut net_at: Vec<Option<NetId>> = vec![None; g.tiles().len() * 2];
+    let mut queue = VecDeque::new();
+    for (p, comp) in table {
+        // A pin on this component is on the die (extraction checked), so
+        // its node number names its own tile.
+        if *comp == Some(c)
+            && let Some(slot @ None) = net_at.get_mut(node(w, p.x, p.y, Layer::M1))
+        {
+            *slot = Some(p.net);
+            queue.push_back(node(w, p.x, p.y, Layer::M1));
+        }
+    }
+    while let Some(n) = queue.pop_front() {
+        let here = net_at.get(n).copied().flatten();
+        for next in touching(g, n).into_iter().flatten() {
+            match net_at.get_mut(next) {
+                Some(slot @ None) => {
+                    *slot = here;
+                    queue.push_back(next);
+                }
+                Some(Some(other)) if here != Some(*other) => return Some(n.min(next)),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+// ANCHOR_END: meeting
+
+// ANCHOR: gap
+/// Where piece `piece` of a broken net comes closest to the source's piece
+/// `home`: the first node of `piece`, in scan order, whose neighbour along
+/// its layer's direction, or whose other layer on the same tile, is on
+/// `home` without being linked to it. The tile returned is the north or
+/// west one of the pair, which for a cut wire is the tile `--break open`
+/// marks.
+///
+/// That's where a wire was cut, or a via left out. `None` when the pieces
+/// are nowhere next to each other (a whole stretch of wire is missing), and
+/// then the caller reports at the broken pin instead. Time O(w · h).
+fn gap(g: &Grid, e: &Extraction, home: usize, piece: usize) -> Option<(usize, usize)> {
+    let w = g.width();
+    let on = |n: usize, c: usize| e.component.get(n) == Some(&Some(c));
+    for n in (0..e.component.len()).filter(|&n| on(n, piece)) {
+        let (x, y, layer) = ((n / 2) % w, n / 2 / w, layer_of(n));
+        let dirs = match layer {
+            Layer::M1 => [E, W],
+            Layer::M2 => [N, S],
+        };
+        for dir in dirs {
+            if let Some((nx, ny)) = g.neighbour(x, y, dir)
+                && on(node(w, nx, ny, layer), home)
+            {
+                return Some(if (ny, nx) < (y, x) { (nx, ny) } else { (x, y) });
+            }
+        }
+        // Two layers of one tile in different pieces: a missing via.
+        if on(n ^ 1, home) {
+            return Some((x, y));
+        }
+    }
+    None
+}
+// ANCHOR_END: gap
+
 // ANCHOR: rule_open
 /// OPEN, judged per net: every pin of a net must sit on its source pin's
 /// component, and the source itself must have one.
@@ -237,10 +333,18 @@ fn pieces(
 /// The source is the pin that drives the net: a cell's output `Y` if one
 /// carries the label, else a die pin (a die input; a die output always
 /// shares its net with the cell that drives it), else, for a label only
-/// inputs carry, its first pin. Reported at the source when it has no metal,
-/// else at the first pin, in pin order, that isn't on the source's
-/// component: one violation per broken net.
-fn opens(p: &Placement, n: &Netlist, table: &[(&Pin, Option<usize>)]) -> Vec<Violation> {
+/// inputs carry, its first pin. Reported at the source when it has no metal;
+/// else, for the first pin in pin order that isn't on the source's
+/// component, at the gap between its piece and the source's ([`gap`]), or
+/// at the pin itself when it has no metal or the pieces aren't adjacent.
+/// One violation per broken net.
+fn opens(
+    l: &Layout,
+    n: &Netlist,
+    e: &Extraction,
+    table: &[(&Pin, Option<usize>)],
+) -> Vec<Violation> {
+    let p = &l.placement;
     let drives = |q: &Pin| p.io.contains(q) || p.cells.iter().any(|c| c.output() == Some(q));
     let mut nets: Vec<NetId> = table.iter().map(|(q, _)| q.net).collect();
     nets.sort();
@@ -254,16 +358,18 @@ fn opens(p: &Placement, n: &Netlist, table: &[(&Pin, Option<usize>)]) -> Vec<Vio
             continue;
         };
         let broken = match home {
-            None => Some(source),
-            Some(_) => of_net().find(|(_, c)| *c != home).map(|(q, _)| *q),
+            None => Some((source.x, source.y)),
+            Some(h) => of_net()
+                .find(|(_, c)| *c != home)
+                .map(|&(q, c)| c.and_then(|c| gap(&l.grid, e, h, c)).unwrap_or((q.x, q.y))),
         };
-        if let Some(q) = broken {
+        if let Some((x, y)) = broken {
             let name = n.net_name(net);
             let detail = format!("net {name} is broken into separate pieces");
             found.push(Violation {
                 rule: Rule::Open,
-                x: q.x,
-                y: q.y,
+                x,
+                y,
                 detail,
             });
         }
@@ -529,7 +635,8 @@ mod tests {
     }
 
     /// Every side bit that isn't half of a real link is reported, never
-    /// skipped: half a link, a pair of wrong-way bits that point at each
+    /// skipped: half a link (a DANGLING bit, and the OPEN it causes, reported
+    /// at the gap it leaves), a pair of wrong-way bits that point at each
     /// other (which must not short `b` to `c`), a bit that names no side, and
     /// a wrong-way bit off the die, which is BOUNDS.
     #[test]
@@ -537,7 +644,7 @@ mod tests {
         let cases = [
             (
                 vec![(3, 0, E)],
-                vec![(Rule::Dangling, 4, 0), (Rule::Open, 7, 5)],
+                vec![(Rule::Open, 3, 0), (Rule::Dangling, 4, 0)],
             ),
             (
                 vec![(4, 1, S), (4, 2, N)],

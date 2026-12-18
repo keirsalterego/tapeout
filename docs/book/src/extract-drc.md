@@ -83,7 +83,17 @@ These two are judged per component:
 {{#include ../../../src/drc.rs:rule_short}}
 ```
 
-A component whose pins carry two or more nets is a SHORT, named by its two lowest net ids (`short_names_the_two_lowest_nets` puts three nets on one piece of metal and checks that). A component with no pin at all is a stub, DANGLING. My spec says where to report a short, the component's tile nearest the top-left, but not where to report a pinless component. I report it at the same place, its earliest tile in scan order, so every per-component violation points at one predictable tile.
+A component whose pins carry two or more nets is a SHORT, named by its two lowest net ids (`short_names_the_two_lowest_nets` puts three nets on one piece of metal and checks that). A component with no pin at all is a stub, DANGLING, reported at its earliest tile in scan order.
+
+Where to report a short took me two tries. The first version reported it at the component's earliest tile in scan order too: predictable, and useless. A short merges two whole wires, so the merged piece's first tile can be anywhere along either of them. On the running example, `--break short` drew its `X` on the bridge at the left edge, and DRC said `SHORT at x=2 y=0`, the top of net `a`'s wire. Two judges reading the output saw two different places and trusted neither.
+
+So DRC now finds where the nets meet, the way a real DRC tool's short locator does:
+
+```rust,noplayground
+{{#include ../../../src/drc.rs:meeting}}
+```
+
+Every pin on the shorted piece starts a front carrying its net, and the fronts grow one link per round. Two fronts of the same net merge quietly; the first time a front steps onto a node held by another net, that link is the short. For a bridge between two wires, the fronts come down both wires at the same speed and meet in the middle of the bridge, which is where `--break short` puts its `X`. `prop_every_planted_fault_caught` checks that on every generated design: the DRC line names the tile the `X` is on.
 
 ### OPEN
 
@@ -93,7 +103,13 @@ OPEN is judged per net:
 {{#include ../../../src/drc.rs:rule_open}}
 ```
 
-Every pin of a net must sit on the same component as the net's **source**, the pin that drives it. The spec says to report the earliest pin that isn't on its source pin's component, but it doesn't define the source for every case, so the doc comment pins it down: a cell's output `Y` if one carries the label, else a die input, else, for a label only cell inputs carry, its earliest pin. If the source itself has no metal, the OPEN is reported at the source; otherwise at the earliest pin, in pin order, that isn't on the source's component. Either way it's one violation per broken net, and `bare_pin_is_open` checks both a bare source and a bare sink.
+Every pin of a net must sit on the same component as the net's **source**, the pin that drives it. The spec says to report the earliest pin that isn't on its source pin's component, but it doesn't define the source for every case, so the doc comment pins it down: a cell's output `Y` if one carries the label, else a die input, else, for a label only cell inputs carry, its earliest pin. If the source itself has no metal, the OPEN is reported at the source. Otherwise DRC takes the earliest pin, in pin order, that isn't on the source's component, and looks for the gap between that pin's piece and the source's:
+
+```rust,noplayground
+{{#include ../../../src/drc.rs:gap}}
+```
+
+A cut wire leaves two pieces of the same net on neighbouring tiles with no link between them, and a missing via leaves the same net on both layers of one tile in two pieces. Either way the gap is where the damage is, so that's where the OPEN goes. When the pieces aren't next to each other (a whole stretch of wire is missing), there's no single place to point at, and the OPEN falls back to the broken pin. It's one violation per broken net, and `bare_pin_is_open` checks both a bare source and a bare sink; `cut_wire_is_open` and `remove_via_is_open` check the gap.
 
 ### OBSTRUCTION
 

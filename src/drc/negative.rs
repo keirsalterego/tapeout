@@ -36,8 +36,9 @@ fn hand_drawn_layouts_match_the_router() {
 // ANCHOR_END: hand_drawn_layouts_match_the_router
 
 /// The `--break open` cut lands on net `a`'s top-row wire, as `--break open` says,
-/// with the marker on its west tile. The source is the die input, so the
-/// break shows at the cell pin it no longer reaches.
+/// with the marker on its west tile, and DRC reports the OPEN on that same
+/// tile: the gap between the piece the die input still reaches and the piece
+/// that runs on to the cell pin.
 #[test]
 fn cut_wire_is_open() {
     for (mut l, n) in heroes() {
@@ -59,14 +60,16 @@ fn cut_wire_is_open() {
             e.component[(a.y * w + a.x) * 2]
         );
         apply(&mut l, &cut);
-        assert_eq!(check(&l, &n), [(Rule::Open, 7, 5)]);
+        assert_eq!(check(&l, &n), [(Rule::Open, x, y)]);
         assert_eq!(details(&l, &n), ["net a is broken into separate pieces"]);
     }
 }
 
-/// The `--break short` bridge is exactly one SHORT, at the merged piece's
-/// first tile, with the line `--break short` shows; its marker is in column 0, strictly
-/// between the first two input pins.
+/// The `--break short` bridge is exactly one SHORT, reported where nets `a`
+/// and `b` meet, which is the marker `--break short` draws: column 0, strictly
+/// between the first two input pins. Before the short locator it was
+/// reported at the merged piece's first tile, (2, 0), nowhere near the
+/// bridge.
 #[test]
 fn bridge_is_short() {
     for (mut l, n) in heroes() {
@@ -76,20 +79,21 @@ fn bridge_is_short() {
         for e in &edits {
             apply(&mut l, e);
         }
-        assert_eq!(check(&l, &n), [(Rule::Short, 2, 0)]);
+        assert_eq!(check(&l, &n), [(Rule::Short, mx, my)]);
         assert_eq!(details(&l, &n), ["one piece of metal touches nets a and b"]);
     }
 }
 
 /// Removing the first via, where net `a` climbs onto its top row, leaves
-/// two pieces that each still reach a pin: an OPEN, not a stub.
+/// two pieces that each still reach a pin: an OPEN, not a stub, reported on
+/// the tile where the via was.
 #[test]
 fn remove_via_is_open() {
     for (mut l, n) in heroes() {
         let first = l.grid.tiles().iter().position(|t| t.via).unwrap();
         let (x, y) = (first % l.grid.width(), first / l.grid.width());
         apply(&mut l, &Edit::Via { x, y, add: false });
-        assert_eq!(check(&l, &n), [(Rule::Open, 7, 5)]);
+        assert_eq!(check(&l, &n), [(Rule::Open, x, y)]);
     }
 }
 

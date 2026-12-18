@@ -120,7 +120,7 @@ pub fn pins(p: &Placement) -> impl Iterator<Item = &Pin> {
 ///
 /// The caller makes sure `(x, y)` is on the die: with `x >= w`, the formula
 /// would quietly name a tile on the next row.
-fn node(w: usize, x: usize, y: usize, layer: Layer) -> usize {
+pub(crate) fn node(w: usize, x: usize, y: usize, layer: Layer) -> usize {
     let layer = match layer {
         Layer::M1 => 0,
         Layer::M2 => 1,
@@ -129,7 +129,7 @@ fn node(w: usize, x: usize, y: usize, layer: Layer) -> usize {
 }
 
 /// The layer a node number is on: even nodes are M1, odd ones M2.
-fn layer_of(node: usize) -> Layer {
+pub(crate) fn layer_of(node: usize) -> Layer {
     if node.is_multiple_of(2) {
         Layer::M1
     } else {
@@ -164,7 +164,7 @@ pub(crate) fn link(g: &Grid, x: usize, y: usize, layer: Layer, dir: u8) -> Optio
 ///
 /// The caller only passes nodes of a non-empty grid, so the width is at
 /// least 1 and the divisions are safe.
-fn touching(g: &Grid, n: usize) -> [Option<usize>; 3] {
+pub(crate) fn touching(g: &Grid, n: usize) -> [Option<usize>; 3] {
     let w = g.width();
     let (x, y, layer) = ((n / 2) % w, n / 2 / w, layer_of(n));
     let (ahead, behind) = match layer {

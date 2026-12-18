@@ -366,8 +366,10 @@ fn prop_always_routes_and_passes() {
 }
 
 /// Every kind of `--break` on every accepted case is either caught by a
-/// check or cleanly refused because the chip has no site for it. A fault
-/// that slips through, or any other error, fails with the repro line.
+/// check or cleanly refused because the chip has no site for it, and a
+/// planted short or open is reported on the very tile its `X` marks. A
+/// fault that slips through, a report that points elsewhere, or any other
+/// error fails with the repro line.
 ///
 /// The examples get the same test in `src/plant.rs`; this is the claim
 /// "every planted fault is caught" checked on random designs, two-output
@@ -378,7 +380,18 @@ fn prop_every_planted_fault_caught() {
     for (case, _) in accepted() {
         for kind in KINDS {
             match plant(&case.formula, kind) {
-                Ok(p) if p.caught => caught += 1,
+                Ok(p) if p.caught => {
+                    // A wire fault is reported where it was planted: the DRC
+                    // line names the tile the `X` is drawn on.
+                    let (x, y) = p.mark;
+                    let at = format!(" at x={x} y={y}: ");
+                    let drc = p.lines.iter().find(|l| l.starts_with("DRC   FAIL"));
+                    if matches!(kind, "short" | "open") && !drc.is_some_and(|l| l.contains(&at)) {
+                        let what = format!("{kind}: X at x={x} y={y}, but {drc:?}");
+                        panic!("{}", repro(case, "prop_every_planted_fault_caught", &what));
+                    }
+                    caught += 1;
+                }
                 Err(Error::BreakNotApplicable { .. }) => {}
                 Ok(_) => panic!(
                     "{}",
