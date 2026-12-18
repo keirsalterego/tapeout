@@ -10,7 +10,7 @@
 use crate::corrupt::{Edit, apply};
 use crate::place::{Cell, Pin, Placement};
 use crate::route::{Grid, Layer, Layout};
-use crate::synth::{Gate, GateKind, NetId, Netlist};
+use crate::synth::{GateKind, NetId, Netlist};
 
 /// An empty `w` × `h` layout with no cells and no pins: the canvas for the
 /// small hand-made cases (and, at 0 × 0, the empty layout itself).
@@ -95,35 +95,9 @@ fn cell(gate: usize, kind: GateKind, x: usize, y: usize, nets: [usize; 3]) -> Ce
     }
 }
 
-/// A netlist with the named inputs and the given two-input gates, numbered
-/// as synthesis numbers them (inputs first, then one net per gate), whose
-/// last gate drives the single output `out`. DRC only reads names from it.
-fn netlist(inputs: &[&str], gates: &[(GateKind, [usize; 2])]) -> Netlist {
-    let first = inputs.len();
-    let gates: Vec<Gate> = gates
-        .iter()
-        .enumerate()
-        .map(|(i, &(kind, ins))| Gate {
-            kind,
-            inputs: ins.map(NetId).to_vec(),
-            output: NetId(first + i),
-        })
-        .collect();
-    let net_count = first + gates.len();
-    Netlist {
-        inputs: inputs
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.to_string(), NetId(i)))
-            .collect(),
-        outputs: vec![("out".into(), NetId(net_count - 1))],
-        gates,
-        net_count,
-    }
-}
-
 /// The hero, `(a&b)|~c`, laid out by hand: ND2(a, b) drives `n3`, and
-/// ND2(n3, c) drives `out`, on a 23 × 11 die.
+/// ND2(n3, c) drives `out`, on a 23 × 11 die. The netlist is the placement
+/// tests' hand-derived one; the layout is mine.
 ///
 /// I derived every tile from the spec, not from the router. Four nets need
 /// a top row (all but the root's output), so `top = 5`: rows 0–3 carry
@@ -150,10 +124,7 @@ fn netlist(inputs: &[&str], gates: &[(GateKind, [usize; 2])]) -> Netlist {
 /// 10 ·······················
 /// ```
 pub(crate) fn hero() -> (Layout, Netlist) {
-    let n = netlist(
-        &["a", "b", "c"],
-        &[(GateKind::Nand2, [0, 1]), (GateKind::Nand2, [3, 2])],
-    );
+    let n = crate::place::fixtures::hero();
     let placement = Placement {
         cells: vec![
             cell(0, GateKind::Nand2, 7, 5, [0, 1, 3]),
@@ -195,7 +166,7 @@ pub(crate) fn hero() -> (Layout, Netlist) {
 ///  6 ·············
 /// ```
 pub(crate) fn nor() -> (Layout, Netlist) {
-    let n = netlist(&["a", "b"], &[(GateKind::Nor2, [0, 1])]);
+    let n = crate::place::fixtures::nor();
     let placement = Placement {
         cells: vec![cell(0, GateKind::Nor2, 6, 3, [0, 1, 2])],
         io: vec![pin(0, 3, 0), pin(0, 5, 1), pin(12, 4, 2)],

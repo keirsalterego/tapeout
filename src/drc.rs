@@ -340,17 +340,26 @@ fn edges(g: &Grid) -> Vec<Violation> {
 }
 // ANCHOR_END: rule_edges
 
+// The negative tests from the spec's table, over the hand-drawn and the
+// routed hero.
+#[cfg(test)]
+mod negative;
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::corrupt::fixtures::{blank, hero, nor, pin, wire};
-    use crate::corrupt::{Edit, apply, open_edit, short_edits};
+    use crate::corrupt::{Edit, apply};
     use crate::extract::extract;
+    use crate::generate::DEFAULT_SEED;
+    use crate::layout;
+    use crate::place::fixtures;
+    use crate::rng::Rng;
     use crate::route::Tile;
 
     /// DRC on a layout as `(rule, x, y)` triples, which is what most tests
     /// compare.
-    fn check(l: &Layout, n: &Netlist) -> Vec<(Rule, usize, usize)> {
+    pub(super) fn check(l: &Layout, n: &Netlist) -> Vec<(Rule, usize, usize)> {
         drc(l, n, &extract(l))
             .iter()
             .map(|v| (v.rule, v.x, v.y))
@@ -358,7 +367,7 @@ mod tests {
     }
 
     /// The `detail` texts DRC reports, in order.
-    fn details(l: &Layout, n: &Netlist) -> Vec<String> {
+    pub(super) fn details(l: &Layout, n: &Netlist) -> Vec<String> {
         drc(l, n, &extract(l))
             .into_iter()
             .map(|v| v.detail)
@@ -368,7 +377,7 @@ mod tests {
     /// The first tile, in scan order, from which a two-tile M1 link would
     /// sit with nothing around it: both tiles and every tile next to them
     /// empty, and outside every cell.
-    fn far_from_metal(l: &Layout) -> Option<(usize, usize)> {
+    pub(super) fn far_from_metal(l: &Layout) -> Option<(usize, usize)> {
         let g = &l.grid;
         let empty = |x, y| g.at(x, y).is_none_or(Tile::is_empty);
         let cells = &l.placement.cells;
@@ -384,9 +393,23 @@ mod tests {
             })
     }
 
-    /// Panics unless every column's M2 metal is at most one piece, and every
-    /// top-margin row's M1 metal too: no two nets share a routing track.
-    fn assert_tracks_private(l: &Layout) {
+    /// Every layout the clean tests check: the two hand-drawn ones, then the
+    /// router's layout of every fixture netlist (the six examples and the
+    /// adders) and of the 500 random netlists the router's own tests use.
+    fn every_layout() -> Vec<(Layout, Netlist)> {
+        let mut rng = Rng::new(DEFAULT_SEED);
+        let random = (0..500).map(|_| fixtures::random(&mut rng));
+        let routed = fixtures::all().into_iter().chain(random);
+        let drawn = [hero(), nor()];
+        drawn
+            .into_iter()
+            .chain(routed.map(|n| (layout(&n), n)))
+            .collect()
+    }
+
+    /// The first routing track two nets share, if any: an M2 column, or an
+    /// M1 row in the top margin, whose metal is more than one piece.
+    fn shared_track(l: &Layout) -> Option<String> {
         let e = extract(l);
         let (w, h) = (l.grid.width(), l.grid.height());
         let pieces = |nodes: &mut dyn Iterator<Item = usize>| {
@@ -395,149 +418,30 @@ mod tests {
             ids.dedup();
             ids.len()
         };
-        for x in 0..w {
-            let column = pieces(&mut (0..h).map(|y| (y * w + x) * 2 + 1));
-            assert!(column <= 1, "M2 column {x} holds {column} pieces");
-        }
-        for y in 0..l.placement.top {
-            let row = pieces(&mut (0..w).map(|x| (y * w + x) * 2));
-            assert!(row <= 1, "top row {y} holds {row} pieces");
-        }
+        let column = (0..w).find(|&x| pieces(&mut (0..h).map(|y| (y * w + x) * 2 + 1)) > 1);
+        let row = (0..l.placement.top).find(|&y| pieces(&mut (0..w).map(|x| (y * w + x) * 2)) > 1);
+        column
+            .map(|x| format!("M2 column {x}"))
+            .or(row.map(|y| format!("top row {y}")))
     }
 
-    /// Both hand-drawn layouts meet every rule: the checker accepts what the
-    /// router is specified to draw, including M2 crossing a pin's access tile.
+    /// Every layout the router is specified to draw meets every rule: the
+    /// hand-drawn ones (M2 crossing a pin's access tile included), every
+    /// fixture, and 500 random netlists of every shape synthesis produces.
     #[test]
     fn clean_layouts_pass() {
-        for (l, n) in [hero(), nor()] {
-            assert_eq!(drc(&l, &n, &extract(&l)), []);
+        for (i, (l, n)) in every_layout().iter().enumerate() {
+            assert_eq!(drc(l, n, &extract(l)), [], "layout {i}: {n:?}");
         }
     }
 
-    /// Every M2 track and every top-margin row of the hand-drawn layouts is
-    /// one piece of metal, so no two nets share a track.
+    /// In every one of those layouts each M2 track and each top-margin row
+    /// is one piece of metal, so no two nets share a track.
     #[test]
     fn tracks_are_private() {
-        for (l, _) in [hero(), nor()] {
-            assert_tracks_private(&l);
+        for (i, (l, n)) in every_layout().iter().enumerate() {
+            assert_eq!(shared_track(l), None, "layout {i}: {n:?}");
         }
-    }
-
-    /// The `--break open` cut on the hero splits net `a`'s top-row wire. The
-    /// source is the die input, so the break shows at the cell pin it no
-    /// longer reaches.
-    #[test]
-    fn cut_wire_is_open() {
-        let (mut l, n) = hero();
-        let (cut, _) = open_edit(&l).unwrap();
-        apply(&mut l, &cut);
-        assert_eq!(check(&l, &n), [(Rule::Open, 7, 5)]);
-        assert_eq!(details(&l, &n), ["net a is broken into separate pieces"]);
-    }
-
-    /// The `--break short` bridge on the hero is exactly one SHORT, at the
-    /// merged piece's first tile, with the text §5.6 shows for it.
-    #[test]
-    fn bridge_is_short() {
-        let (mut l, n) = hero();
-        let (edits, _) = short_edits(&l).unwrap();
-        for e in &edits {
-            apply(&mut l, e);
-        }
-        assert_eq!(check(&l, &n), [(Rule::Short, 2, 0)]);
-        assert_eq!(details(&l, &n), ["one piece of metal touches nets a and b"]);
-    }
-
-    /// Removing the hero's first via, where net `a` climbs onto its top row,
-    /// leaves two pieces that each still reach a pin: an OPEN, not a stub.
-    #[test]
-    fn remove_via_is_open() {
-        let (mut l, n) = hero();
-        let first = l.grid.tiles().iter().position(|t| t.via).unwrap();
-        let (x, y) = (first % l.grid.width(), first / l.grid.width());
-        apply(&mut l, &Edit::Via { x, y, add: false });
-        assert_eq!(check(&l, &n), [(Rule::Open, 7, 5)]);
-    }
-
-    /// A link drawn on empty tiles far from any wire is a piece of metal with
-    /// no pin: DANGLING at its first tile.
-    #[test]
-    fn stray_metal_is_dangling() {
-        let (mut l, n) = hero();
-        let (x, y) = far_from_metal(&l).unwrap();
-        apply(
-            &mut l,
-            &Edit::Link {
-                x,
-                y,
-                layer: Layer::M1,
-                add: true,
-            },
-        );
-        assert_eq!(check(&l, &n), [(Rule::Dangling, x, y)]);
-        assert_eq!(details(&l, &n), [STUB]);
-    }
-
-    /// A wire across a cell body is OBSTRUCTION on each body tile it covers,
-    /// and, reaching no pin, a stub; on the shared tile the rules sort in
-    /// enum order.
-    #[test]
-    fn wire_through_cell() {
-        let (mut l, n) = hero();
-        apply(
-            &mut l,
-            &Edit::Link {
-                x: 8,
-                y: 6,
-                layer: Layer::M1,
-                add: true,
-            },
-        );
-        let found = [
-            (Rule::Obstruction, 8, 6),
-            (Rule::Dangling, 8, 6),
-            (Rule::Obstruction, 9, 6),
-        ];
-        assert_eq!(check(&l, &n), found);
-        assert_eq!(
-            details(&l, &n)[0],
-            "metal runs through the body of cell 0 (ND2)"
-        );
-    }
-
-    /// An off-die W bit on the first die input's pin tile is BOUNDS and
-    /// nothing else: not DANGLING too, and the pin stays connected.
-    #[test]
-    fn off_die_bit_is_bounds() {
-        let (mut l, n) = hero();
-        let io = l.placement.io[0];
-        apply(
-            &mut l,
-            &Edit::OffDie {
-                x: io.x,
-                y: io.y,
-                layer: Layer::M1,
-            },
-        );
-        assert_eq!(check(&l, &n), [(Rule::Bounds, 0, 5)]);
-        assert_eq!(details(&l, &n), ["a wire runs off the edge of the die"]);
-    }
-
-    /// A via on the first M1-only tile is VIA and nothing else: it joins
-    /// nothing, so the connectivity is unchanged.
-    #[test]
-    fn via_without_m2_is_via() {
-        let (mut l, n) = hero();
-        let i = l
-            .grid
-            .tiles()
-            .iter()
-            .position(|t| t.m1 != 0 && t.m2 == 0 && !t.via)
-            .unwrap();
-        let (x, y) = (i % l.grid.width(), i / l.grid.width());
-        apply(&mut l, &Edit::Via { x, y, add: true });
-        assert_eq!(check(&l, &n), [(Rule::Via, 3, 0)]);
-        assert_eq!(details(&l, &n), ["a via is missing metal on one layer"]);
     }
 
     /// A via on a tile with no metal at all is VIA too, and nothing else: a
