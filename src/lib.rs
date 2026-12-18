@@ -10,3 +10,9 @@
 //! Everything here is exhaustive on purpose: at most 4 inputs means at most 16
 //! truth-table rows, so every proof is "I tried every case", not "I sampled".
 #![warn(missing_docs)]
+
+// Seedable randomness for the self-checks. Each module documents itself with
+// `//!` inside its own file; I keep outer `///` docs off these declarations,
+// because rustdoc would then resolve the module's intra-doc links from here,
+// where names like `Rng` are not in scope.
+pub mod rng;
