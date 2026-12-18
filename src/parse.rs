@@ -28,8 +28,8 @@
 //! parse → synth → place → route → extract → drc → lvs → atpg → render
 //! ```
 //!
-//! This is the front of it. [`parse`] hands synthesis a [`Design`]: the output
-//! and its [`Expr`] tree. Synthesis walks each tree from the leaves up and
+//! This is the front of it. [`parse`] hands synthesis a [`Design`]: each
+//! output's name and its [`Expr`] tree. Synthesis walks each tree from the leaves up and
 //! chooses a gate for every node; everything after that works on gates and
 //! wires and never sees the text again. This module has one more job, for
 //! the end of the pipeline: [`eval`] computes the formula on one row of its
@@ -43,7 +43,7 @@
 //! between tokens:
 //!
 //! ```text
-//! input      := assignment
+//! input      := assignment (';' assignment)* ';'?
 //! assignment := (ident '=')? expr          -- lookahead: ident, then '='
 //! expr       := xor ('|' xor)*             -- loosest
 //! xor        := and ('^' and)*
@@ -63,9 +63,24 @@
 //! [`Expr::Not`].
 //!
 //! An `ident '='` at the start names the output (`y = a & b`). Without a
-//! name the output is called `out`. The `;` that separates several outputs
-//! isn't part of the language yet; for now it's an unexpected character like
-//! any other.
+//! name the output is called `out`. A `;` separates outputs, so a chip can
+//! have several: `s = a^b; co = a&b` is a half adder, with a sum and a carry.
+//! A `;` after the last output is allowed and changes nothing. With two or
+//! more outputs, each must be named, no name may be used twice, and no
+//! output may be read by another as an input: every output is its own
+//! formula over the chip's shared inputs.
+//!
+//! # The one-output guard
+//!
+//! The grammar and its naming rules are finished here, but the stages after
+//! parsing still have to show they handle several outputs. Until they do,
+//! [`parse`] refuses a second output with "multiple outputs are not
+//! supported in this build", the caret on the `;` before it. That's a clear
+//! error at the door instead of a wrong result further in. The guard runs
+//! after the whole input has parsed, so a syntax error anywhere still comes
+//! first. Lifting it means flipping one argument in [`parse`]; the tests already
+//! check the multi-output rules through an unguarded entry point that's
+//! compiled only for tests.
 //!
 //! # Limits, and the order I check them in
 //!
@@ -81,15 +96,18 @@
 //!    ([`Error::IdentTooLong`]). Everything else is [`Error::Parse`] with a
 //!    column. The syntax errors are reported left to right: whichever
 //!    problem comes first in the text wins.
-//! 3. **Inputs**: at most [`MAX_INPUTS`] distinct names, else
-//!    [`Error::TooManyInputs`]. Four inputs is 16 truth-table rows, small
-//!    enough that every later check tries all of them.
-//! 4. **Names**: an output name may not also be an input name, else
+//! 3. **The guard**: a second output is refused (see above).
+//! 4. **Naming**: with two or more outputs, every output is named and no
+//!    name repeats, else [`Error::Parse`] pointing at the culprit.
+//! 5. **Inputs**: at most [`MAX_INPUTS`] distinct names across all outputs,
+//!    else [`Error::TooManyInputs`]. Four inputs is 16 truth-table rows,
+//!    small enough that every later check tries all of them.
+//! 6. **Clashes**: an output name may not also be an input name, else
 //!    [`Error::NameClash`].
 //!
-//! Each step assumes the ones before it passed. The input count needs a
-//! whole tree to count over, and a clash is only worth reporting once the
-//! design is known to be small enough to build.
+//! Each step assumes the ones before it passed. The input count needs every
+//! output's tree to count over, and a clash is only worth reporting once
+//! the design is known to be small enough to build.
 //!
 //! # How the parser works
 //!
@@ -130,7 +148,9 @@
 //!
 //! For every [`Design`] that [`parse`] returns:
 //!
-//! - There is exactly one output, called `out` unless the formula named it.
+//! - There is exactly one output (the guard), called `out` unless the
+//!   formula named it. Without the guard: one or more outputs in source
+//!   order, every one named when there are two or more, no name repeated.
 //! - Every name matches `[a-z][a-z0-9_]*` and has at most 8 characters, so
 //!   names are printable ASCII and safe to draw next to the chip.
 //! - At most 4 distinct inputs appear across the design.
@@ -249,8 +269,13 @@ impl Design {
 /// Parses a formula into a [`Design`], checking every limit on the way.
 ///
 /// The checks run in the order the module docs give: length, then syntax
-/// (with depth and name length), then the input count, then name clashes.
-/// The first one that fails decides the error.
+/// (with depth and name length), then the one-output guard, then the input
+/// count, then name clashes. The first one that fails decides the error.
+///
+/// The grammar reads any number of outputs separated by `;`, but this
+/// function still accepts only one. A second output is refused with a clear
+/// error instead of reaching stages that aren't ready for it (see the module
+/// docs on the guard).
 ///
 /// # Errors
 ///
@@ -259,7 +284,9 @@ impl Design {
 ///   [`MAX_DEPTH`].
 /// - [`Error::IdentTooLong`] for a name longer than [`MAX_NAME`].
 /// - [`Error::Parse`] for anything else the grammar doesn't allow, with the
-///   column, message and hint the user sees.
+///   column, message and hint the user sees, and for a second output
+///   ("multiple outputs are not supported in this build", with the caret on
+///   the `;` before it).
 /// - [`Error::TooManyInputs`] if more than [`MAX_INPUTS`] names are used.
 /// - [`Error::NameClash`] if the output's name is also an input.
 ///
@@ -275,33 +302,143 @@ impl Design {
 /// assert!(parse("a &").is_err());
 /// # Ok::<(), tapeout::error::Error>(())
 /// ```
-// ANCHOR: parse
 pub fn parse(src: &str) -> Result<Design, Error> {
+    parse_with(src, true)
+}
+
+/// [`parse`] without the one-output guard: the whole grammar, any number of
+/// outputs.
+///
+/// The multi-output rules (names required, no duplicates, no output read as
+/// an input) are tested now, before the rest of the pipeline can take two
+/// outputs, and those tests call this. It's compiled only for tests: no
+/// code path in the program may skip the guard. When the guard is lifted,
+/// `parse` itself becomes this function.
+#[cfg(test)]
+pub(crate) fn parse_outputs(src: &str) -> Result<Design, Error> {
+    parse_with(src, false)
+}
+
+/// The body of [`parse`]: every check, in order, with the guard switched on
+/// or off.
+// ANCHOR: parse
+fn parse_with(src: &str, guard: bool) -> Result<Design, Error> {
     if src.len() > MAX_LEN {
         return Err(Error::TooLong { len: src.len() });
     }
-    let (name, expr) = Parser::new(src).assignment()?;
-
-    let inputs = vars(&expr);
-    if inputs.len() > MAX_INPUTS {
-        return Err(Error::TooManyInputs { names: inputs });
+    let mut parser = Parser::new(src);
+    let outputs = parser.input()?;
+    // The guard runs after the whole input has parsed, so a syntax error
+    // anywhere, even inside the second output, is still the one reported.
+    if guard {
+        if let Some(&col) = parser.separators.first() {
+            return Err(syntax(
+                col,
+                "multiple outputs are not supported in this build".to_owned(),
+                "run one output at a time, e.g. 'co = a & b'",
+            ));
+        }
     }
-    // An unnamed output takes the default name, and it can clash just like a
-    // chosen one; the error says which kind of clash it was, because the fix
-    // differs (name the output, or rename it).
-    let default_output = name.is_none();
-    let name = name.unwrap_or_else(|| DEFAULT_OUTPUT.to_owned());
-    if inputs.contains(&name) {
-        return Err(Error::NameClash {
-            name,
-            default_output,
-        });
-    }
-    Ok(Design {
-        outputs: vec![(name, expr)],
-    })
+    check_names(&outputs)?;
+    finish(outputs)
 }
 // ANCHOR_END: parse
+
+/// One output as the parser read it, before the naming checks run.
+struct Assignment {
+    /// The output's name and the column it starts at, if the formula named
+    /// it. The column is for "output 's' is defined again at column 8".
+    name: Option<(String, usize)>,
+    /// The column of the formula's first token, for "unnamed output at
+    /// column 10".
+    expr_col: usize,
+    /// The formula.
+    expr: Expr,
+}
+
+/// The naming rules for a design with two or more outputs (§5.3 items 26
+/// and 27): every output has a name, and no name is used twice.
+///
+/// With one output neither rule applies: an unnamed single output is simply
+/// `out`. The checks run in the order the spec lists them, so a design that
+/// breaks both rules gets the unnamed-output error, whatever their columns.
+///
+/// # Errors
+///
+/// [`Error::Parse`] with the caret on the unnamed formula, or on the second
+/// use of the repeated name.
+// ANCHOR: check_names
+fn check_names(outputs: &[Assignment]) -> Result<(), Error> {
+    if outputs.len() < 2 {
+        return Ok(());
+    }
+    if let Some(unnamed) = outputs.iter().find(|a| a.name.is_none()) {
+        let col = unnamed.expr_col;
+        return Err(syntax(
+            col,
+            format!("unnamed output at column {col}: with two or more outputs, name each one"),
+            "write 'name = formula' for each, e.g. 's = a^b; co = a&b'",
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    for (name, col) in outputs.iter().filter_map(|a| a.name.as_ref()) {
+        if !seen.insert(name.as_str()) {
+            return Err(syntax(
+                *col,
+                format!("output '{name}' is defined again at column {col}"),
+                "give each output its own name",
+            ));
+        }
+    }
+    Ok(())
+}
+// ANCHOR_END: check_names
+
+/// The last two checks, which need every output's formula at once, and then
+/// the finished [`Design`].
+///
+/// The input count is over the union of all outputs: the chip has one set
+/// of input pins that every output shares. A name clash is an output whose
+/// name is any input of the design, not just of its own formula, because
+/// one chip can't have an input pin and an output pin with the same label.
+///
+/// # Errors
+///
+/// [`Error::TooManyInputs`] with every input name, sorted; or
+/// [`Error::NameClash`] for the first output, in source order, whose name
+/// is also an input.
+// ANCHOR: finish
+fn finish(outputs: Vec<Assignment>) -> Result<Design, Error> {
+    let mut inputs = BTreeSet::new();
+    for a in &outputs {
+        collect_vars(&a.expr, &mut inputs);
+    }
+    if inputs.len() > MAX_INPUTS {
+        let names = inputs.into_iter().map(str::to_owned).collect();
+        return Err(Error::TooManyInputs { names });
+    }
+    // An unnamed output takes the default name, and it can clash just like a
+    // chosen one. The error says which kind of clash it was, because the fix
+    // differs: name the output, or rename it.
+    for a in &outputs {
+        let name = a.name.as_ref().map_or(DEFAULT_OUTPUT, |(n, _)| n.as_str());
+        if inputs.contains(name) {
+            return Err(Error::NameClash {
+                name: name.to_owned(),
+                default_output: a.name.is_none(),
+            });
+        }
+    }
+    let outputs = outputs
+        .into_iter()
+        .map(|a| {
+            let name = a.name.map_or_else(|| DEFAULT_OUTPUT.to_owned(), |(n, _)| n);
+            (name, a.expr)
+        })
+        .collect();
+    Ok(Design { outputs })
+}
+// ANCHOR_END: finish
 
 /// The input names one formula reads, sorted and without repeats.
 ///
@@ -471,6 +608,8 @@ enum Tok<'s> {
     RParen,
     /// `=`, which names an output when it follows a leading name.
     Eq,
+    /// `;`, which separates one output from the next.
+    Semi,
     /// The end of the input. Its position is the input's length in bytes,
     /// so its column is one past the last character.
     End,
@@ -531,6 +670,7 @@ fn lex(src: &str) -> Vec<Token<'_>> {
             '(' => Tok::LParen,
             ')' => Tok::RParen,
             '=' => Tok::Eq,
+            ';' => Tok::Semi,
             _ => Tok::Bad(c),
         };
         toks.push(Token { tok, at });
@@ -563,6 +703,10 @@ struct Parser<'s> {
     /// How many `(` and `~`/`!` enclose the current position. Never above
     /// [`MAX_DEPTH`]: [`Parser::enter`] refuses the level that would pass it.
     depth: usize,
+    /// The column of every `;` that sits between two outputs, in order. A
+    /// trailing `;` separates nothing and isn't listed. The one-output guard
+    /// points its caret at the first of these.
+    separators: Vec<usize>,
 }
 
 impl<'s> Parser<'s> {
@@ -573,6 +717,7 @@ impl<'s> Parser<'s> {
             toks: lex(src),
             next: 0,
             depth: 0,
+            separators: Vec::new(),
         }
     }
 
@@ -594,7 +739,9 @@ impl<'s> Parser<'s> {
     /// character it can't use, and it can't use any non-ASCII one), so this
     /// is `at + 1` in practice. I count characters anyway, because the spec
     /// promises character columns, and this keeps that promise even if a
-    /// non-ASCII token is ever allowed. It runs only when building an error.
+    /// non-ASCII token is ever allowed. It counts at most [`MAX_LEN`]
+    /// characters, and runs only for an error or a position an output
+    /// records.
     // ANCHOR: columns
     fn col(&self, at: usize) -> usize {
         self.src
@@ -626,25 +773,55 @@ impl<'s> Parser<'s> {
     }
     // ANCHOR_END: depth_guard
 
-    /// `assignment := (ident '=')? expr`, which must then end the input.
+    /// `input := assignment (';' assignment)* ';'?`: one or more outputs.
+    ///
+    /// Each `assignment` stops on a `;` or the end of the input. A `;` with
+    /// only the end after it is the optional trailing one: it separates
+    /// nothing, so I don't record it, and `y = a&b;` stays one output. Every
+    /// other `;` must be followed by another output, and its column goes
+    /// into `separators` for the guard.
+    // ANCHOR: parse_input
+    fn input(&mut self) -> Result<Vec<Assignment>, Error> {
+        let mut outputs = vec![self.assignment()?];
+        while self.peek(0).tok == Tok::Semi {
+            let semi = self.col(self.peek(0).at);
+            self.next += 1;
+            if self.peek(0).tok == Tok::End {
+                break;
+            }
+            self.separators.push(semi);
+            outputs.push(self.assignment()?);
+        }
+        Ok(outputs)
+    }
+    // ANCHOR_END: parse_input
+
+    /// `assignment := (ident '=')? expr`, which must then be followed by a
+    /// `;` or the end of the input.
     ///
     /// The name is optional, so I look two tokens ahead: only a name followed
     /// by `=` is a name for the output. `y & b` starts with a name too, but
     /// it's the start of the formula.
-    ///
-    /// Returns the name, if one was given, and the formula.
-    fn assignment(&mut self) -> Result<(Option<String>, Expr), Error> {
-        let name = match (self.peek(0).tok, self.peek(1).tok) {
+    // ANCHOR: parse_assignment
+    fn assignment(&mut self) -> Result<Assignment, Error> {
+        let start = self.peek(0);
+        let name = match (start.tok, self.peek(1).tok) {
             (Tok::Ident(name), Tok::Eq) => {
                 self.next += 2;
-                Some(name.to_owned())
+                Some((name.to_owned(), self.col(start.at)))
             }
             _ => None,
         };
+        let expr_col = self.col(self.peek(0).at);
         let expr = self.expr()?;
         self.end_operand(None)?;
-        Ok((name, expr))
+        Ok(Assignment {
+            name,
+            expr_col,
+            expr,
+        })
     }
+    // ANCHOR_END: parse_assignment
 
     /// `expr := xor ('|' xor)*`: the loosest level, OR.
     ///
@@ -745,11 +922,12 @@ impl<'s> Parser<'s> {
     ///
     /// `expr` stops at the first token that isn't `&`, `|` or `^`. What's
     /// allowed there depends on where we are: inside parentheses (`open` is
-    /// the byte offset of the `(`) only `)` is, and at the top level only
-    /// the end of the input is. Everything else is a mistake, and which
-    /// mistake it is decides the message:
+    /// the byte offset of the `(`) only `)` is, and at the top level only a
+    /// `;` or the end of the input is. Everything else is a mistake, and
+    /// which mistake it is decides the message:
     ///
-    /// - end of input with a `(` open: §5.3 item 5, naming the `(`.
+    /// - the end of the input, or the `;` that ends an output, with a `(`
+    ///   still open: §5.3 item 5, naming the `(`.
     /// - `)` with nothing open: item 6.
     /// - `=`: item 8, unless a second `=` touches it, which makes it `==`
     ///   and item 44.
@@ -769,8 +947,8 @@ impl<'s> Parser<'s> {
         let col = self.col(t.at);
         let then_eq = self.byte(t.at + 1) == Some(b'=');
         Err(match (t.tok, open) {
-            (Tok::RParen, Some(_)) | (Tok::End, None) => return Ok(()),
-            (Tok::End, Some(open)) => syntax(
+            (Tok::RParen, Some(_)) | (Tok::Semi | Tok::End, None) => return Ok(()),
+            (Tok::Semi | Tok::End, Some(open)) => syntax(
                 col,
                 format!(
                     "expected ')' at column {col} to close '(' at column {}",
@@ -803,7 +981,10 @@ impl<'s> Parser<'s> {
     /// *before* the gap, because that token is what's missing its partner
     /// (§5.3):
     ///
-    /// - nothing (start of input) or `(`: item 1, "type a formula".
+    /// - nothing (start of input), `(`, or the `;` that starts another
+    ///   output: item 1, "type a formula". The spec names only the first
+    ///   two; a `;` starts a fresh formula just as the start of the input
+    ///   does, so I treat it the same.
     /// - `&`, `|` or `^`: item 2, "needs a signal on each side", quoting
     ///   whichever operator it was.
     /// - `~` or `!`: item 3, "needs a signal after it". The spec's example
@@ -833,8 +1014,8 @@ impl<'s> Parser<'s> {
             Some(Tok::Op(op)) => format!("'{op}' needs a signal on each side, e.g. 'a {op} b'"),
             Some(Tok::Not(op)) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
             Some(Tok::Eq) => "put a formula after '=', e.g. 'y = a & b'".to_owned(),
-            // The start of the input or a `(`: nothing has been typed for
-            // this operand yet.
+            // The start of the input, a `(` or a `;`: nothing has been typed
+            // for this operand yet.
             _ => "type a formula, e.g. tapeout '(a&b)|~c'".to_owned(),
         };
         syntax(col, format!("expected operand at column {col}"), hint)
@@ -948,10 +1129,21 @@ mod tests {
         d.outputs.remove(0).1
     }
 
-    /// The column, message and hint of a `Parse` error; anything else fails
-    /// the test with what came back instead.
+    /// The column, message and hint of the `Parse` error `parse` gives.
     fn err(src: &str) -> (usize, String, String) {
-        match parse(src) {
+        parse_err(src, parse(src))
+    }
+
+    /// The same for the ungated `parse_outputs`, which the multi-output
+    /// tests use because `parse` still refuses a second output.
+    fn err_ungated(src: &str) -> (usize, String, String) {
+        parse_err(src, parse_outputs(src))
+    }
+
+    /// Unpacks a `Parse` error with a hint; anything else fails the test
+    /// with what came back instead.
+    fn parse_err(src: &str, result: Result<Design, Error>) -> (usize, String, String) {
+        match result {
             Err(Error::Parse {
                 col,
                 msg,
@@ -1239,5 +1431,98 @@ mod tests {
         let names = ["a".to_owned()];
         assert!(!eval(&e, &names, 0));
         assert!(eval(&e, &names, 1));
+    }
+
+    /// The output names of a design, for comparing against a list.
+    fn names(d: &Design) -> Vec<&str> {
+        d.outputs.iter().map(|(n, _)| n.as_str()).collect()
+    }
+
+    /// §7 Task 12, §5.3 item 26: with two or more outputs every one needs a
+    /// name, or the chip would have two pins called `out`. The caret goes
+    /// on the first token of the unnamed formula.
+    #[test]
+    fn outputs_must_be_named() {
+        assert_eq!(
+            err_ungated("s = a^b; a&b"),
+            (
+                10,
+                "unnamed output at column 10: with two or more outputs, name each one".to_owned(),
+                "write 'name = formula' for each, e.g. 's = a^b; co = a&b'".to_owned()
+            )
+        );
+    }
+
+    /// §7 Task 12, §5.3 item 27: a name used twice points at its second
+    /// definition.
+    #[test]
+    fn duplicate_output_rejected() {
+        assert_eq!(
+            err_ungated("s = a; s = b"),
+            (
+                8,
+                "output 's' is defined again at column 8".to_owned(),
+                "give each output its own name".to_owned()
+            )
+        );
+    }
+
+    /// §7 Task 12: one output can't read another. `s` is an output, so `co`
+    /// can't use it as an input; outputs are separate formulas over shared
+    /// inputs, not a chain.
+    #[test]
+    fn output_used_as_input_rejected() {
+        assert_eq!(
+            parse_outputs("s = a^b; co = s&c"),
+            Err(Error::NameClash {
+                name: "s".to_owned(),
+                default_output: false
+            })
+        );
+    }
+
+    /// §7 Task 12: a `;` after the last output is allowed, as in most
+    /// languages that use it as a separator.
+    #[test]
+    fn trailing_semicolon_ok() {
+        assert_eq!(names(&parse_outputs("y = a&b;").unwrap()), ["y"]);
+        assert_eq!(
+            names(&parse_outputs("s = a^b; co = a&b;").unwrap()),
+            ["s", "co"]
+        );
+    }
+
+    /// §7 Task 12: an empty output between two `;`, or before the first, is
+    /// a missing formula, reported where the formula should start.
+    #[test]
+    fn empty_segment_rejected() {
+        assert_eq!(err_ungated("s = a^b;; co = a&b").0, 9);
+        assert_eq!(err_ungated(";a").0, 1);
+    }
+
+    /// §7 Task 12: a CRLF line break between outputs is whitespace, and the
+    /// column after it counts the CR and the LF as one character each.
+    #[test]
+    fn crlf_between_assignments() {
+        assert_eq!(
+            names(&parse_outputs("s = a^b;\r\nco = a&b").unwrap()),
+            ["s", "co"]
+        );
+        assert_eq!(err_ungated("s = a^b;\r\nco = a&").0, 18);
+    }
+
+    /// §7 Task 12: until the back end handles several outputs, `parse`
+    /// refuses a second one with a clear error and the caret on the `;`
+    /// between them (§5.3 item 25), instead of failing somewhere later.
+    #[test]
+    fn semicolon_rejected_until_merged() {
+        assert_eq!(
+            parse("s = a^b; co = a&b"),
+            Err(Error::Parse {
+                col: 8,
+                msg: "multiple outputs are not supported in this build".to_owned(),
+                hint: Some("run one output at a time, e.g. 'co = a & b'".to_owned()),
+            })
+        );
     }
 }

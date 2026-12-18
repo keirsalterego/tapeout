@@ -76,9 +76,10 @@ pub enum Error {
     ///
     /// This one variant covers every "the text isn't a formula" case: a
     /// missing operand, an unbalanced parenthesis, a stray character, an
-    /// operator from another language (`&&`, `!=`). They differ only in
-    /// their wording, so I keep the wording in the variant rather than
-    /// inventing a variant for each text.
+    /// operator from another language (`&&`, `!=`), the naming rules for
+    /// designs with several outputs, and the guard that refuses a second
+    /// output for now. They differ only in their wording, so I keep the
+    /// wording in the variant rather than inventing a variant for each text.
     Parse {
         /// The 1-based character column the caret points at.
         ///
@@ -91,7 +92,8 @@ pub enum Error {
         /// I store the finished sentence instead of a message without the
         /// column, because the column doesn't always sit at the end:
         /// "expected ')' at column 7 to close '(' at column 1" has two of
-        /// them.
+        /// them, and the multiple-output guard's message has none at all
+        /// (only its caret shows where the second output starts).
         msg: String,
         /// The hint line after `hint: `.
         ///
