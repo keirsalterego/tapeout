@@ -1,6 +1,6 @@
 # The README's GIF. Regenerate it from the repo root with:
 #   cargo build --release && vhs docs/demo.tape
-# Three beats, about 20 seconds: a full adder, a planted short caught by DRC,
+# Three beats, about 25 seconds: a full adder, a planted short caught by DRC,
 # and the self-checks.
 
 Output docs/demo.gif
@@ -46,4 +46,6 @@ Enter
 Type "tapeout verify 20"
 Sleep 400ms
 Enter
-Sleep 4s
+# The verdict is the last thing on screen; hold it long enough to read
+# before the GIF loops.
+Sleep 8s

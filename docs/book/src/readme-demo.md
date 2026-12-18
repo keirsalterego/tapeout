@@ -57,7 +57,7 @@ cargo build --release && vhs docs/demo.tape
 
 vhs is a tool run from outside the project. Like the coverage and mutation tools, it never becomes a dependency.
 
-The script has three beats, about 20 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
+The script has three beats, about 25 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
 
 1. **"a full adder: 1+1+1 = 11 in binary. s = sum, co = carry"**, then `tapeout 's = a^b^c; co = a&b | c&(a^b)'`. I chose the full adder over the running example because it's a design a viewer can check in their head: two outputs, the sum and the carry, and 1+1+1 is 3, binary 11.
 2. **"now short two wires on purpose"**, then the same formula with `--break short`. The X appears at the left edge, between the `a` and `b` pins, and the verdict lines end:
