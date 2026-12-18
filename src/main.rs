@@ -551,6 +551,7 @@ fn commit() -> &'static str {
 /// A judge (or me, reading a bug report) sees three things at a glance:
 /// the crate version, the exact commit (see [`commit`]) and the platform.
 /// The release smoke job checks this line on every downloaded binary.
+// ANCHOR: version_line
 fn version_line() -> String {
     format!(
         "tapeout {} ({}, {}-{})",
@@ -560,6 +561,7 @@ fn version_line() -> String {
         std::env::consts::ARCH
     )
 }
+// ANCHOR_END: version_line
 
 #[cfg(test)]
 mod tests {

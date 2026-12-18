@@ -26,12 +26,14 @@ fn heroes() -> [(Layout, Netlist); 2] {
 /// The router draws exactly the hero and `~(a|b)` I derived by hand from
 /// the placement and routing rules: same placement, same metal on every
 /// tile. Two derivations of one spec that agree are worth more than either.
+// ANCHOR: hand_drawn_layouts_match_the_router
 #[test]
 fn hand_drawn_layouts_match_the_router() {
     for (mine, n) in [hero(), nor()] {
         assert_eq!(mine, layout(&n));
     }
 }
+// ANCHOR_END: hand_drawn_layouts_match_the_router
 
 /// The `--break open` cut lands on net `a`'s top-row wire, as §5.6 says,
 /// with the marker on its west tile. The source is the die input, so the

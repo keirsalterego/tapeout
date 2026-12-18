@@ -429,9 +429,10 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 /// the die inputs are in name order, and the roots are in output order.
 ///
 /// Why one backward sweep and not the four alternating sweeps the classic
-/// method (and my spec) describes: my first version ran all four, and its
-/// tests showed the first three could never change the result. They can't,
-/// for a simple reason. A backward sweep keys column c only by rows in
+/// method (and my spec) describes: my first version ran all four, and while
+/// writing it up I worked out that the first three could never change the
+/// result. They can't, for a simple reason. A backward sweep keys column c
+/// only by rows in
 /// columns east of it, which this same sweep has already fixed, all the way
 /// back to the roots' column, which never moves; and ties go to the gate
 /// index, not to the previous order. So the last backward sweep reaches the
@@ -833,12 +834,12 @@ mod tests {
         assert_eq!(io, [(0, 5, 0), (0, 7, 1), (0, 9, 2), (22, 6, 4)]);
     }
 
-    /// The barycenter sweeps reorder a column. In the 6-gate adder, column 1
-    /// holds `XR2 → n3`, `ND2 → n5` and `XR2 → n6`, all reading a and b, so
-    /// the forward sweeps tie and fall back to gate order. Their sinks differ:
-    /// n3 feeds the `s` root's A (row 8), n6 feeds the column-2 NAND's B
-    /// (row 10), n5 feeds the `co` root's A (row 12). So the final backward
-    /// sweep stacks gates 0, 3, 2, where gate order alone would give 0, 2, 3.
+    /// The barycenter sweep reorders a column. In the 6-gate adder, column 1
+    /// holds `XR2 → n3`, `ND2 → n5` and `XR2 → n6`, all reading a and b, and
+    /// their sinks differ: n3 feeds the `s` root's A (row 8), n6 feeds the
+    /// column-2 NAND's B (row 10), n5 feeds the `co` root's A (row 12). So the
+    /// backward sweep stacks gates 0, 3, 2, where gate order alone would give
+    /// 0, 2, 3.
     #[test]
     fn barycenter_orders_by_sink_rows() {
         let p = place(&adder6());

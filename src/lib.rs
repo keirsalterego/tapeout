@@ -132,3 +132,7 @@ pub fn layout(n: &Netlist) -> Layout {
     layout_with(n, |_| {})
 }
 // ANCHOR_END: layout
+
+// The corruption sweep: every small edit near the metal, caught or proven
+// harmless.
+pub mod sweep;

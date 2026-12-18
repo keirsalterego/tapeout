@@ -761,11 +761,13 @@ mod tests {
     /// §7 Task 4: a [`Tile`] is side bits and a via, nothing else. The
     /// pattern has no `..`, so adding any field, a net id above all, stops
     /// this test from compiling.
+    // ANCHOR: grid_has_no_net_ids
     #[test]
     fn grid_has_no_net_ids() {
         let Tile { m1, m2, via } = Tile::default();
         assert_eq!((m1, m2, via), (0, 0, false));
     }
+    // ANCHOR_END: grid_has_no_net_ids
 
     /// §7 Task 4: routing the same placement twice draws the same grid.
     #[test]
