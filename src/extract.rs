@@ -72,8 +72,7 @@
 //!
 //! # Where it sits, and what it promises
 //!
-//! The pipeline is `parse → synth → place → route → extract → drc → lvs →
-//! atpg → render`. Extraction reads only the [`Layout`] (the grid and the
+//! Extraction comes after routing in the pipeline, and reads only the [`Layout`] (the grid and the
 //! pin positions) and hands an [`Extraction`] to DRC, which judges the
 //! connections against the wiring rules, and to LVS, which rebuilds a
 //! netlist from the components the pins landed on. The invariants they rely

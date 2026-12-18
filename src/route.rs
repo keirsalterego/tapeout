@@ -42,9 +42,8 @@
 //!
 //! # Where routing sits
 //!
-//! Routing is the fourth stage of the pipeline
-//! (`parse → synth → place → route → extract → drc → lvs → atpg → render`).
-//! It takes the [`Placement`], where every pin carries the net it belongs to,
+//! Routing is the fourth stage of the pipeline, after placement and before
+//! extraction. It takes the [`Placement`], where every pin carries the net it belongs to,
 //! and draws metal so that pins with the same label are joined and pins with
 //! different labels are not. It hands a [`Layout`], the placement plus the
 //! drawn grid, to extraction, which flood-fills the metal to find out what is

@@ -135,8 +135,7 @@
 //!
 //! # Where it sits
 //!
-//! The pipeline is `parse → synth → place → route → extract → drc → lvs →
-//! atpg → render`. LVS takes the design, the synthesized netlist, the layout
+//! LVS comes after DRC and before ATPG in the pipeline. It takes the design, the synthesized netlist, the layout
 //! and its extraction, and hands the extracted netlist to ATPG, so the
 //! factory test is computed on what was drawn, not on what was meant. The
 //! two are equal whenever LVS passes, and that is why the hand-off is safe.

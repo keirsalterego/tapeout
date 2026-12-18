@@ -51,11 +51,7 @@
 //!
 //! # Where this sits
 //!
-//! ```text
-//! parse → synth → place → route → extract → drc → lvs → atpg → render
-//! ```
-//!
-//! [`synth`] takes the parser's [`Design`] and hands on a [`Netlist`].
+//! Synthesis is the second stage of the pipeline. [`synth`] takes the parser's [`Design`] and hands on a [`Netlist`].
 //! Placement gives each gate a spot on the die, routing draws its nets, and
 //! the layout checks compare the drawing against this netlist, so it has to
 //! be exactly right. [`simulate`] runs a netlist on one row of its truth

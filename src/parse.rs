@@ -22,12 +22,7 @@
 //!
 //! # Where this sits
 //!
-//! tapeout is a pipeline, one module per stage:
-//!
-//! ```text
-//! parse → synth → place → route → extract → drc → lvs → atpg → render
-//! ```
-//!
+//! tapeout is a pipeline, one module per stage (the crate docs draw it).
 //! This is the front of it. [`parse`] hands synthesis a [`Design`]: each
 //! output's name and its [`Expr`] tree. Synthesis walks each tree from the leaves up and
 //! chooses a gate for every node; everything after that works on gates and

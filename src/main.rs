@@ -11,8 +11,8 @@
 //!
 //! # Where this sits
 //!
-//! The pipeline is `parse → synth → place → route → extract → drc → lvs →
-//! atpg → render`, and all of it lives in the library. This file wraps the
+//! The pipeline, from parsing to rendering, lives in the library (the
+//! crate docs draw it). This file wraps the
 //! whole thing: the formula it builds from the arguments goes into the front
 //! of the pipeline, and whatever comes out the back (a drawing, or an error)
 //! leaves through here.

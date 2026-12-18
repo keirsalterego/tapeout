@@ -13,9 +13,8 @@
 //! inputs are pins on its left border, and its outputs on its right border,
 //! so signals flow from west to east, the way the schematic reads.
 //!
-//! Placement is the third stage of the pipeline
-//! (`parse → synth → place → route → extract → drc → lvs → atpg → render`).
-//! It takes the [`Netlist`] synthesis built and hands the router a
+//! Placement is the third stage of the pipeline, after synthesis and before
+//! routing. It takes the [`Netlist`] synthesis built and hands the router a
 //! [`Placement`]: every cell's corner, every pin with its net label, the die
 //! size, and where each routing gap starts. Placement on a commercial chip is
 //! an optimisation over millions of cells

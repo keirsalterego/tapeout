@@ -11,8 +11,7 @@
 //! is tapeout's layout viewer: it paints the routed die in the terminal, one
 //! character per grid tile, and writes the report lines under it.
 //!
-//! It is the last stage of the pipeline, `parse → synth → place → route →
-//! extract → drc → lvs → atpg → render`. It takes the netlist (for names),
+//! It is the last stage of the pipeline, after ATPG. It takes the netlist (for names),
 //! the layout (the geometry) and the notes, and hands back one `String` that
 //! the CLI writes to stdout unchanged. Nothing here decides whether the
 //! chip passes: by the time anything is drawn, the checks have already run,

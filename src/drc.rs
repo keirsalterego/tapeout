@@ -71,8 +71,7 @@
 //!
 //! # Where it sits, and what it promises
 //!
-//! The pipeline is `parse → synth → place → route → extract → drc → lvs →
-//! atpg → render`. [`drc`] takes the layout, the netlist (for names) and the
+//! DRC comes after extraction in the pipeline. [`drc`] takes the layout, the netlist (for names) and the
 //! [`Extraction`], and returns every violation it finds; an empty list means
 //! the layout meets every rule. DRC comes before LVS in that order on
 //! purpose: LVS on a shorted layout would report the short as "the output

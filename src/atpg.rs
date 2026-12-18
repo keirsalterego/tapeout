@@ -165,8 +165,8 @@
 //!
 //! # Where it sits
 //!
-//! The pipeline is `parse → synth → place → route → extract → drc → lvs →
-//! atpg → render`. [`atpg`] reads the netlist LVS rebuilt from the layout and
+//! ATPG is the last check in the pipeline, after LVS and before render.
+//! [`atpg`] reads the netlist LVS rebuilt from the layout and
 //! hands on an [`Atpg`]: render prints the tests line, the
 //! redundant faults and the verdict line from it, and `tapeout verify`
 //! checks it again.
