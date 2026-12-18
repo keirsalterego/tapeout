@@ -657,7 +657,7 @@ mod tests {
         );
     }
 
-    /// Fault names read like `a/0`, , `out/1`, `c0.A/1`), and the whole
+    /// Fault names read like `a/0`, `out/1` or `c0.A/1`, and the whole
     /// list, in order, pins the fault-list order the render and `--break
     /// stuck` rely on: stems in net order, then branches, `/0` before `/1`.
     #[test]

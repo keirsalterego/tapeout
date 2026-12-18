@@ -439,15 +439,15 @@ fn collect_vars<'e>(e: &'e Expr, names: &mut BTreeSet<&'e str>) {
 /// a=1 b=0 and row 2 is a=0 b=1. With at most 4 inputs there are at most
 /// 16 rows, so callers loop `0..1 << n` and see the whole function.
 ///
-/// A variable that isn't in `vars` reads as 0. That's on purpose. Synthesis
-/// folds constants, so `a & 0 | b & c` becomes a chip whose only inputs are
-/// `b` and `c`; to check that chip I evaluate the original formula with the
-/// chip's input list, and the folded-away `a` must not matter. (It doesn't:
-/// any value of `a` gives the same answer, so 0 is as good as any.) Callers
-/// comparing against a chip must therefore pass the chip's input names, not
-/// [`vars`] of the formula. A name at a position past bit 31 also reads as
-/// 0, because a `u32` row has no such bit; I use a checked shift so that
-/// case can't panic.
+/// A variable that isn't in `vars` reads as 0, and so does one at a position
+/// past bit 31, because a `u32` row has no such bit; I use a checked shift so
+/// that case can't panic.
+///
+/// Callers comparing a formula against a chip (LVS, `verify` and the
+/// property tests) pass the formula's own [`vars`] and map each row onto the
+/// chip's inputs with `project_row`. Walking the chip's input list instead
+/// would read an input synthesis wrongly dropped as 0 on every row, and the
+/// two sides would agree on a broken chip.
 ///
 /// # Examples
 ///

@@ -80,7 +80,9 @@ fn truth_tables_match_extracted() {
 // ANCHOR_END: truth_tables
 
 /// 300 accepted designs from the shared generator, for the metamorphic
-/// properties below: the same generator and seeds as the property suite.
+/// properties below. The seeds are the property suite's, but the sizes
+/// cycle 1 to 8 by case number instead of following its `case_size`, so
+/// this corpus overlaps that one without repeating it.
 fn designs() -> Vec<(String, Report)> {
     (0..600)
         .map(|i| {

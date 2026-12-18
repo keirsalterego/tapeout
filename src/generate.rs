@@ -74,8 +74,8 @@ pub const DEFAULT_SEED: u64 = 0x5EED;
 /// input limit: a design over `a..d` can always be accepted on inputs alone.
 const VARS: [&str; 4] = ["a", "b", "c", "d"];
 
-/// The binary operators, each with and without surrounding spaces, so the
-/// parser keeps seeing both styles. The precedence of these three is what
+/// The binary operators. `gen_node` writes each with or without surrounding
+/// spaces at random, so the parser keeps seeing both styles. The precedence of these three is what
 /// dropped parentheses exercise.
 const BINARY_OPS: [&str; 3] = ["&", "|", "^"];
 

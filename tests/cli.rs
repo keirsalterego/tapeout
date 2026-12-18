@@ -29,10 +29,7 @@ const HERO: &str = "(a&b)|~c";
 /// The key line printed directly under the drawing.
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
-/// The help text for what has merged so far: no `verify` lines,
-/// no `--break` option, usage part or examples, no two-output `;` line.
-///
-/// I write it out in full here, instead of importing the binary's copy, so
+/// The help text. I write it out in full here, instead of importing the binary's copy, so
 /// the test is an independent statement of the help: a typo in either copy
 /// fails it.
 const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer chip layout out
@@ -83,8 +80,8 @@ fn parse_error_exit_1_with_caret() {
     assert_eq!(r.stdout, "");
 }
 
-/// The caret counts characters, and the echo turns a tab into one `?`
-///, so the caret still lands under `é` at column 5: a tab
+/// The caret counts characters, and the echo turns a tab into one `?`,
+/// so the caret still lands under `é` at column 5: a tab
 /// echoed as itself would push the text right by up to 8 columns, and `é`
 /// counted as its 2 UTF-8 bytes would push the caret one too far.
 #[test]
@@ -210,7 +207,7 @@ fn version_wins() {
     assert!(r.stdout.starts_with("tapeout 0.1.0"), "{}", r.stdout);
 }
 
-/// `-h` prints exactly the help for what has merged so far, on stdout, and
+/// `-h` prints exactly the help, on stdout, and
 /// exits 0; `-V` prints the one-line build identity.
 #[test]
 fn help_and_version() {
@@ -547,8 +544,7 @@ fn break_marks_the_spot() {
     }
 }
 
-/// Formulas with no site for the fault get a clean error,
-/// 35, exit 1.
+/// Formulas with no site for the fault get a clean error and exit 1.
 #[test]
 fn break_no_site_exit_1() {
     for (src, kind, first) in [
@@ -701,8 +697,8 @@ fn verdict_only_on_exit_0() {
     }
 }
 
-/// Every non-ASCII character in the drawing is one of the allowed glyphs
-/// allows, so the picture looks the same in any terminal font that has the
+/// Every non-ASCII character in the drawing is one of the allowed glyphs,
+/// so the picture looks the same in any terminal font that has the
 /// box-drawing block.
 #[test]
 fn render_uses_allowed_glyphs() {
