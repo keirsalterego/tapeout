@@ -17,7 +17,7 @@
 - [Routing: drawing the wires](routing.md)
 - [Extraction and DRC: reading the metal back](extract-drc.md)
 - [LVS: does the layout compute the formula?](lvs.md)
-- [The factory test: stuck wires and the smallest test set]()
+- [The factory test: stuck wires and the smallest test set](factory-test.md)
 - [Drawing the chip in a terminal]()
 - [The command line: errors, exit codes and hostile input]()
 
