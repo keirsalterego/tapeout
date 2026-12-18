@@ -19,7 +19,7 @@
 - [LVS: does the layout compute the formula?](lvs.md)
 - [The factory test: stuck wires and the smallest test set](factory-test.md)
 - [Drawing the chip in a terminal](render.md)
-- [The command line: errors, exit codes and hostile input]()
+- [The command line: errors, exit codes and hostile input](cli.md)
 
 # Part III: Checking the checkers
 
