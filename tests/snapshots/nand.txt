@@ -1,0 +1,14 @@
+  ╔═════════════╗
+  ║  ●─●        ║
+  ║  │●┼●       ║
+  ║  ││││       ║
+a ║──●│●┼─▒▒▒▒  ║
+  ║   │ │▒ND2───║ out
+b ║───● ●─▒▒▒▒  ║
+  ║             ║
+  ╚═════════════╝
+key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
+tests (a b): 10 01 11
+DRC   pass  wiring rules: 0 violations
+LVS   pass  the drawn chip computes your formula (pins + 4/4 rows)
+ATPG  pass  factory test: 3 tests catch all 6 catchable stuck wires; no 2 can
