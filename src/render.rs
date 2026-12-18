@@ -1,12 +1,138 @@
 //! Rendering: the chip drawn in the terminal, and the report lines under it.
 //!
-//! This file grows in pieces. The report lines come first, because they are
-//! plain text with exact wording; the drawing of the die follows. `render`
-//! keeps its stub body until the pipeline's results reach [`Report`].
+//! # What we're drawing
+//!
+//! A chip's layout is a stack of drawings, one per layer, that the factory
+//! turns into masks: where the metal of each wiring layer goes, where the
+//! vias between layers go, where each cell sits. Chip designers look at it
+//! in a layout viewer ([KLayout] and [Magic] are the free ones), which
+//! paints each layer in its own colour so that a wire on the lower layer
+//! can be told from one on the upper layer where the two cross. This module
+//! is tapeout's layout viewer: it paints the routed die in the terminal, one
+//! character per grid tile, and writes the report lines under it.
+//!
+//! It is the last stage of the pipeline, `parse → synth → place → route →
+//! extract → drc → lvs → atpg → render`. It takes the netlist (for names),
+//! the layout (the geometry) and the notes, and hands back one `String` that
+//! the CLI writes to stdout unchanged. Nothing here decides whether the
+//! chip passes: by the time anything is drawn, the checks have already run,
+//! and the verdict lines only report what they found.
+//!
+//! # How a tile becomes a glyph
+//!
+//! The router's grid stores three things per tile: side bits on M1 (the
+//! lower metal layer, which runs east-west), side bits on M2 (the upper
+//! layer, which runs north-south) and a via flag. The drawing asks only
+//! whether each of the three is there:
+//!
+//! | M1  | M2  | via | glyph | colour |
+//! |-----|-----|-----|-------|--------|
+//! | no  | no  | no  | space | none   |
+//! | yes | no  | no  | `─`   | cyan   |
+//! | no  | yes | no  | `│`   | yellow |
+//! | yes | yes | no  | `┼`   | yellow |
+//! | any | any | yes | `●`   | bold   |
+//!
+//! Because each layer runs one way only, a wire never bends on a layer:
+//! every turn is a via, where the wire changes layer. So the picture needs
+//! no corner glyphs for wires, and `┼` always means "two wires cross here
+//! without touching", never a junction. Where they *do* join, there is a
+//! `●`.
+//!
+//! A cell is drawn as a shaded block with its standard-cell name across the
+//! middle row (`ND2` is a 2-input NAND, `NR2` a NOR, `XR2` an XOR, `INV` an
+//! inverter). Its pin tiles keep their metal glyph, so every wire is seen
+//! entering its cell. The input names stand to the left of the die and the
+//! output names to its right. Here is the hero, `(a&b)|~c`: two NAND cells,
+//! and every net except the output climbing to a row of its own above the
+//! cells, crossing the others there, and dropping to the pins it feeds (the
+//! test `hero_picture` pins this exact drawing):
+//!
+//! ```text
+//!     ●──●
+//!     │●─┼●
+//!     ││●┼┼────────●
+//!     │││││      ●●│
+//!     │││││      │││
+//! a ──●││●┼─▒▒▒▒ │●┼─▒▒▒▒
+//!      ││ │▒ND2──● │▒ND2─── out
+//! b ───●│ ●─▒▒▒▒   ●─▒▒▒▒
+//!       │
+//! c ────●
+//!
+//! ```
+//!
+//! # The picture is the checked geometry
+//!
+//! The rule that shapes this whole module: every character over the die is
+//! computed from its own tile and nothing else. The grid stores no net ids
+//! (the router's docs explain why), so the drawing couldn't colour wires by
+//! net even if I wanted it to, and I don't. One colour per net is the
+//! obvious alternative, and it's easier to follow by eye, but it would have
+//! to come from the router's *intentions*, not from the metal: a short the
+//! router drew by mistake would show up as two neatly coloured wires, when
+//! on the die it is one piece of metal. Colour by layer shows what is
+//! physically there, which is exactly what DRC and LVS read.
+//!
+//! Two rules follow from it. Labels sit outside the die, because a name
+//! written over tiles would cover their metal. And cell art goes only on
+//! cell-body tiles that hold no metal: if a broken layout runs metal through
+//! a body, the metal shows instead of the art. The test `render_matches_grid`
+//! holds the drawing to this. It reads every character back into M1, M2 and
+//! via with a table of its own and compares the result with the grid, tile
+//! by tile, on every fixture and on 300 random netlists. That is what lets
+//! the README call the picture the checked geometry and not an illustration
+//! of it.
+//!
+//! # Colour, and why every span closes on its line
+//!
+//! Terminals take colour as [ANSI escape codes]: `ESC [36m` switches the
+//! text to cyan, and it stays cyan until `ESC [0m` resets it. That state
+//! lives in the terminal, not in the text. If a colour were opened on one
+//! line and closed on a later one, a Ctrl-C in between, or `| head` cutting
+//! the output short, would hand the user back a cyan prompt. So every span
+//! here is opened and closed within one line, and a whole run of
+//! same-coloured tiles shares one span, which keeps the bytes down. Colour
+//! is off unless the CLI asks for it, which it does only when stdout is a
+//! terminal and nothing asks for plain text (`--no-color`, `NO_COLOR`,
+//! `TERM=dumb`; spec §5.8), so anything piped to a file is plain text.
+//!
+//! # The report under the die
+//!
+//! Top to bottom (spec §4.10): the die; the key line; the notes; the tests
+//! line; the redundant line, only if there is one; the verdict lines, always
+//! last. Each line's wording is fixed by the spec, and each lives in one
+//! function here with a test that compares it character for character.
+//! [`render_parts`] puts together the lines whose checks exist so far.
+//!
+//! The hero fits a classic 80 × 24 terminal, and every design the README
+//! shows fits 80 × 40. A deep random design can be wider than 80 columns
+//! (a die reaches 78 tiles, plus the labels); I don't shrink or fold the
+//! drawing to hide that, it's one of the README's known limits.
+//!
+//! # What the rest of the crate can rely on
+//!
+//! - A function that returns a block of lines ends every line in `\n`; a
+//!   function that returns one line (or one wrapped line) has no final
+//!   newline.
+//! - Row `y` of the die is line `y` of [`die`]'s output, and tile `x` is
+//!   the character at `left + x`, where `left` is the longest input name
+//!   plus one.
+//! - No line ends in a space, and nothing above the key line contains a
+//!   `:`.
+//! - Every non-ASCII character is one of `─│┌┐└┘├┤┬┴┼●■░▒▓█`.
+//! - With colour on, every line closes every span it opens.
+//! - The same inputs give the same string, byte for byte, on every OS.
+//!
+//! [KLayout]: https://www.klayout.de/
+//! [Magic]: http://opencircuitdesign.com/magic/
+//! [ANSI escape codes]: https://en.wikipedia.org/wiki/ANSI_escape_code
 
 use crate::Report;
 use crate::drc::Violation;
 use crate::parse::{Design, eval};
+use crate::place::Cell;
+use crate::route::{Layout, Tile};
 use crate::synth::{GateKind, Netlist};
 
 /// Draws a report as the text tapeout prints on success.
@@ -15,10 +141,224 @@ use crate::synth::{GateKind, Netlist};
 /// `NO_COLOR` (spec §5.8), so this function never looks at the environment.
 #[must_use]
 pub fn render(report: &Report, color: bool) -> String {
-    // shortcut: nothing to draw until layout merges into `Report`.
+    // shortcut: nothing to draw until layout merges into `Report`; then
+    // this becomes a call to `render_parts`.
     let _ = (report, color);
     String::new()
 }
+
+/// The colour of the lower metal layer, M1: cyan.
+const M1: &str = "\x1b[36m";
+/// The colour of the upper metal layer, M2: yellow. Crossings use it too.
+const M2: &str = "\x1b[33m";
+/// Vias are bold, in the terminal's own foreground colour.
+const VIA: &str = "\x1b[1m";
+/// Cells are dim, so the wires stand in front of them.
+const CELL: &str = "\x1b[2m";
+/// The `--break` marker: an `X` on a red background.
+const MARK: &str = "\x1b[41m";
+/// Ends every span: back to the terminal's defaults.
+const RESET: &str = "\x1b[0m";
+
+/// The fill of a cell body, everywhere the label isn't.
+const BODY: char = '▒';
+
+// ANCHOR: glyph
+/// The glyph and colour of one tile, from its metal alone.
+///
+/// The mapping is spec §4.10's: a via is `●`, both layers without a via
+/// cross as `┼`, M1 alone is `─`, M2 alone is `│`, and nothing is a space.
+/// It looks only at *whether* each layer holds metal, never at which sides
+/// it reaches, so a wire's end tile draws the same as its middle. I
+/// considered end caps and corners, but every bend in this router is a via
+/// (each layer runs one way), so there is no corner to draw, and an end
+/// cap would need a glyph outside the allowed set. One glyph per occupancy
+/// is also what lets a test read the picture back into the grid.
+///
+/// A crossing is yellow, the colour of M2, because M2 is the upper layer:
+/// seen from above, as the drawing is, the upper wire covers the lower one
+/// where they cross. The vertical line stays one colour, and the cyan line
+/// visibly passes under it.
+fn glyph(t: Tile) -> (char, &'static str) {
+    match (t.via, t.m1 != 0, t.m2 != 0) {
+        (true, _, _) => ('●', VIA),
+        (false, true, true) => ('┼', M2),
+        (false, true, false) => ('─', M1),
+        (false, false, true) => ('│', M2),
+        (false, false, false) => (' ', ""),
+    }
+}
+// ANCHOR_END: glyph
+
+// ANCHOR: tile
+/// What the drawing shows at tile `(x, y)`: the `X` marker if it's there,
+/// cell art on an empty cell-body tile, and otherwise the tile's metal.
+///
+/// Cell art goes only where a cell's body holds no metal. A pin tile is
+/// never art, so its `─` shows the wire entering the cell; and if a broken
+/// layout puts metal inside a body (DRC's OBSTRUCTION), the metal glyph
+/// replaces the art, so the picture never hides what a checker reports.
+fn tile(l: &Layout, x: usize, y: usize, mark: Option<(usize, usize)>) -> (char, &'static str) {
+    if mark == Some((x, y)) {
+        return ('X', MARK);
+    }
+    let t = l.grid.at(x, y).unwrap_or_default();
+    let pin = |c: &&Cell| c.pins.iter().any(|p| (p.x, p.y) == (x, y));
+    let body = l
+        .placement
+        .cells
+        .iter()
+        .find(|c| c.contains(x, y) && !pin(c));
+    match body {
+        Some(c) if t.is_empty() => (art(c, x - c.x, y - c.y), CELL),
+        _ => glyph(t),
+    }
+}
+// ANCHOR_END: tile
+
+// ANCHOR: art
+/// The cell art at offset `(dx, dy)` inside cell `c`: the cell's 3-letter
+/// name across the middle row, and [`BODY`] around it.
+///
+/// A two-input cell and an inverter, 5 × 3 tiles each, with their pin
+/// tiles showing the `─` of the wire that enters them:
+///
+/// ```text
+/// ─▒▒▒▒   ▒▒▒▒▒
+/// ▒ND2─   ─INV─
+/// ─▒▒▒▒   ▒▒▒▒▒
+/// ```
+///
+/// I fill the body with a shade, not a frame: a box needs `─` along its top,
+/// and `─` already means "M1 is here", so a framed cell would look as if a
+/// wire ran over it. A shade is never metal, it reads as a solid block
+/// beside thin wires, and the label sits in it like a part number on a
+/// package. `▒` rather than `░` because colour mode dims the cells, and a
+/// dimmed light shade all but disappears.
+fn art(c: &Cell, dx: usize, dy: usize) -> char {
+    let label = c.kind.label().as_bytes();
+    match (dy, dx.checked_sub(1).and_then(|i| label.get(i))) {
+        (1, Some(&b)) => char::from(b),
+        _ => BODY,
+    }
+}
+// ANCHOR_END: art
+
+// ANCHOR: die
+/// Draws the die: one line per grid row, one glyph per tile, with the input
+/// names on the left and the output names on the right. Every line ends in
+/// `\n`.
+///
+/// `mark` puts `--break`'s `X` on one tile. `color` wraps each run of
+/// same-coloured tiles in an ANSI span that is closed on the same line.
+///
+/// The labels sit outside the die, never on it: the left column is as wide
+/// as the longest input name plus one space, names right-aligned so each
+/// ends one space from its pin; each output name follows its pin after one
+/// space. Drawing a name over tiles would cover metal and break the rule
+/// that every tile of the die shows exactly its own geometry. Each label is
+/// the display name of the net its pin is labelled with in the placement,
+/// so it names what the router was asked to connect there.
+///
+/// Trailing spaces are trimmed, so an empty row (the die always has one at
+/// the bottom) prints as an empty line, and pasting the output into a
+/// README or a snapshot file leaves no invisible characters behind.
+///
+/// Each tile looks through the cells once, so the time is O(w · h · cells):
+/// a die is at most 78 tiles wide and a few dozen tall, with at most 8
+/// cells, so a drawing takes well under a millisecond.
+#[must_use]
+pub fn die(n: &Netlist, l: &Layout, mark: Option<(usize, usize)>, color: bool) -> String {
+    let (w, h) = (l.grid.width(), l.grid.height());
+    let mut left = vec![String::new(); h];
+    let mut right = vec![String::new(); h];
+    for p in &l.placement.io {
+        let side = if p.x == 0 { &mut left } else { &mut right };
+        if let Some(label) = side.get_mut(p.y) {
+            *label = n.net_name(p.net);
+        }
+    }
+    let left_w = left.iter().map(|s| s.chars().count()).max().unwrap_or(0);
+    let mut out = String::new();
+    for (y, (name_in, name_out)) in left.iter().zip(&right).enumerate() {
+        let mut line = format!("{name_in:>left_w$} ");
+        let tiles: Vec<_> = (0..w).map(|x| tile(l, x, y, mark)).collect();
+        // One span per run of equal colour, not per tile: a 40-tile wire is
+        // one escape pair instead of forty.
+        for run in tiles.chunk_by(|a, b| a.1 == b.1) {
+            let style = run.first().map_or("", |t| t.1);
+            span(&mut line, run.iter().map(|t| t.0), style, color);
+        }
+        if !name_out.is_empty() {
+            line.push(' ');
+            line.push_str(name_out);
+        }
+        out.push_str(line.trim_end_matches(' '));
+        out.push('\n');
+    }
+    out
+}
+// ANCHOR_END: die
+
+// ANCHOR: span
+/// Appends `text` to `out`, wrapped in `style` and a reset when colour is
+/// on and the style isn't empty.
+///
+/// Every span closes itself before the function returns, so no colour can
+/// leak past the text it was meant for: not into the next tile, not past
+/// the end of the line, and not into the user's prompt if they press Ctrl-C
+/// halfway through the output.
+fn span(out: &mut String, text: impl Iterator<Item = char>, style: &str, color: bool) {
+    let on = color && !style.is_empty();
+    if on {
+        out.push_str(style);
+    }
+    out.extend(text);
+    if on {
+        out.push_str(RESET);
+    }
+}
+// ANCHOR_END: span
+
+// ANCHOR: key
+/// The key line under the die (spec §4.10), 75 columns: what each glyph and
+/// each cell name means. In colour, the three glyphs take the colours they
+/// have in the drawing, so the key also explains the colours.
+#[must_use]
+pub fn key(color: bool) -> String {
+    let mut k = String::from("key  ");
+    for (c, style, words) in [
+        ('─', M1, " lower wire  "),
+        ('│', M2, " upper wire  "),
+        ('●', VIA, " via  "),
+    ] {
+        span(&mut k, [c].into_iter(), style, color);
+        k.push_str(words);
+    }
+    k.push_str("ND2 NAND  NR2 NOR  XR2 XOR  INV NOT");
+    k
+}
+// ANCHOR_END: key
+
+// ANCHOR: render_parts
+/// The exit-0 report as far as the checks that exist today reach: the die,
+/// the key, the notes, then the DRC and LVS verdict lines, in spec §4.10's
+/// order. Every line ends in `\n`, so the CLI prints the string as is.
+///
+/// Once the factory test lands, its tests line and redundant line go
+/// between the notes and the verdicts, and its ATPG verdict after the LVS
+/// line; [`tests_line`] and [`redundant_line`] already format the first two.
+#[must_use]
+pub fn render_parts(n: &Netlist, l: &Layout, notes: &[String], color: bool) -> String {
+    let mut out = die(n, l, None, color);
+    let verdicts = [verdict("DRC", DRC_PASS), verdict("LVS", &lvs_pass(n))];
+    for line in [key(color)].iter().chain(notes).chain(&verdicts) {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+// ANCHOR_END: render_parts
 
 // ANCHOR: notes
 /// The notes under the die: every input that can't change an output, and
@@ -37,8 +377,8 @@ pub fn render(report: &Report, color: bool) -> String {
 /// flip bit i of every row and see whether the output ever changes, that is
 /// `f(row) == f(row ^ bit)` on every row. An output is constant when every
 /// row gives the same value as row 0. With at most 4 inputs that is at most
-/// 16 rows per check, so I evaluate the tree directly instead of caching a
-/// table; the whole function does at most 4 · 2 · 16 · 2 evaluations.
+/// 16 rows per check, so I evaluate the tree directly each time instead of
+/// building and caching a truth table first.
 ///
 /// The order is fixed, so the output is the same on every run: first one
 /// line per (input, output) pair, inputs in sorted order and outputs in
@@ -317,6 +657,9 @@ fn wrap<S: AsRef<str>>(head: &str, words: impl IntoIterator<Item = S>) -> String
     out
 }
 // ANCHOR_END: test_lines
+
+#[cfg(test)]
+mod picture;
 
 #[cfg(test)]
 mod tests {

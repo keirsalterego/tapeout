@@ -1,0 +1,258 @@
+//! The die-picture tests: what [`die`] draws, read back and measured.
+//!
+//! The text lines under the die are tested next to their formatters in
+//! `render.rs`. These tests look at the picture itself: that every tile
+//! shows exactly its own metal (`render_matches_grid`, the claim the README
+//! makes), that it uses only the allowed glyphs and closes every colour
+//! span, that the key sits right under it, that the showcase designs fit
+//! their screens, and that a planted fault shows where it was planted.
+
+use super::*;
+use crate::corrupt::{Edit, apply};
+use crate::generate::DEFAULT_SEED;
+use crate::layout;
+use crate::place::{Pin, fixtures};
+use crate::rng::Rng;
+use crate::route::Layer;
+
+/// Every glyph spec §4.10 allows in the drawing, besides ASCII.
+const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█";
+
+/// The key line, exactly as spec §4.10 prints it (75 columns).
+const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
+
+/// The fixtures plus 300 random netlists of every shape synthesis makes:
+/// the same population the router's own tests run on.
+fn netlists() -> Vec<Netlist> {
+    let mut rng = Rng::new(DEFAULT_SEED);
+    let random = (0..300).map(|_| fixtures::random(&mut rng));
+    fixtures::all().into_iter().chain(random).collect()
+}
+
+/// What a drawn character says about its tile, read back with a table
+/// of its own, not with the renderer's code: `(m1, m2, via)`. A via
+/// reads as both layers too, since a via sits only where both layers
+/// carry its net. `None` for a character that isn't a metal glyph or a
+/// blank (cell art, or anything unexpected).
+fn decode(c: char) -> Option<(bool, bool, bool)> {
+    match c {
+        ' ' => Some((false, false, false)),
+        '─' => Some((true, false, false)),
+        '│' => Some((false, true, false)),
+        '┼' => Some((true, true, false)),
+        '●' => Some((true, true, true)),
+        _ => None,
+    }
+}
+
+/// Fails unless `text` has at most `rows` lines, each at most `cols`
+/// characters (every glyph here is one column wide).
+fn assert_fits(text: &str, rows: usize, cols: usize) {
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines.len() <= rows, "{} lines:\n{text}", lines.len());
+    for l in lines {
+        assert!(l.chars().count() <= cols, "too wide: {l}");
+    }
+}
+
+/// The README's claim that the picture *is* the checked geometry (spec
+/// §7 Task 10, r7 P7). For every tile of every layout, the character
+/// drawn there, decoded by [`decode`], equals that tile's M1, M2 and via
+/// occupancy, everywhere except the cell bodies; a body tile shows cell
+/// art only while it holds no metal. Pin tiles count as outside the
+/// body, so the wire is seen entering each cell. The label columns hold
+/// exactly each pin's net name, and nothing else.
+#[test]
+fn render_matches_grid() {
+    for (i, n) in netlists().iter().enumerate() {
+        let l = layout(n);
+        let text = die(n, &l, None, false);
+        let lines: Vec<Vec<char>> = text.lines().map(|s| s.chars().collect()).collect();
+        let (w, h) = (l.grid.width(), l.grid.height());
+        assert_eq!(lines.len(), h, "netlist {i}");
+        let left_w = 1 + n.inputs.iter().map(|(s, _)| s.len()).max().unwrap();
+        for (y, line) in lines.iter().enumerate() {
+            let at = |x: usize| line.get(x).copied().unwrap_or(' ');
+            for x in 0..w {
+                let (c, t) = (at(left_w + x), l.grid.at(x, y).unwrap());
+                let cells = &l.placement.cells;
+                let pins = cells.iter().flat_map(|cell| &cell.pins);
+                let pin = pins.chain(&l.placement.io).any(|p| (p.x, p.y) == (x, y));
+                let body = !pin && cells.iter().any(|cell| cell.contains(x, y));
+                let held = (t.m1 != 0, t.m2 != 0, t.via);
+                if body && t.is_empty() {
+                    assert!(c != ' ' && decode(c).is_none(), "{i}: art {c:?} at {x},{y}");
+                } else {
+                    assert_eq!(decode(c), Some(held), "netlist {i} tile {x},{y}");
+                }
+            }
+            let label = |p: &Pin| (p.y == y).then(|| n.net_name(p.net));
+            let io = &l.placement.io;
+            let name_in = io.iter().filter(|p| p.x == 0).find_map(label);
+            let name_out = io.iter().filter(|p| p.x == w - 1).find_map(label);
+            let left: String = (0..left_w).map(at).collect();
+            let right: String = line.iter().skip(left_w + w).collect();
+            let want_left = format!("{:>1$} ", name_in.unwrap_or_default(), left_w - 1);
+            assert_eq!(left, want_left, "netlist {i} row {y}");
+            assert_eq!(right, name_out.map(|s| format!(" {s}")).unwrap_or_default());
+        }
+    }
+}
+
+/// Spec row `render_uses_allowed_glyphs`: every non-ASCII character of
+/// the report is one of the §4.10 glyphs, so the picture looks the same
+/// in any font with the box-drawing block.
+#[test]
+fn render_uses_allowed_glyphs() {
+    for n in netlists() {
+        let text = render_parts(&n, &layout(&n), &[], false);
+        assert!(text.contains('─'), "no metal drawn:\n{text}");
+        for c in text.chars().filter(|c| !c.is_ascii()) {
+            assert!(GLYPHS.contains(c), "{c:?} is not an allowed glyph");
+        }
+    }
+}
+
+/// Spec row `key_line_under_die`: the line right after the die's last
+/// row is the exact key line, and nothing above it has a `:` (the notes,
+/// tests and verdicts all do, so none of them crept above the key).
+#[test]
+fn key_line_under_die() {
+    let n = fixtures::hero();
+    let l = layout(&n);
+    let text = render_parts(&n, &l, &[], false);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(key(false), KEY);
+    assert_eq!(KEY.chars().count(), 75);
+    assert_eq!(lines[l.grid.height()], KEY);
+    assert!(lines[..l.grid.height()].iter().all(|s| !s.contains(':')));
+}
+
+/// Spec row `color_spans_reset`: with colour on, every line that opens
+/// an SGR span closes it before its end, so a Ctrl-C between two lines
+/// never leaves the terminal coloured. It runs with an `X` marker too,
+/// and checks that each colour of §4.10 really appears.
+#[test]
+fn color_spans_reset() {
+    let mut all = String::new();
+    for n in netlists() {
+        let l = layout(&n);
+        all += &render_parts(&n, &l, &["note: x".into()], true);
+        all += &die(&n, &l, Some((0, l.placement.top)), true);
+    }
+    for line in all.lines() {
+        let mut open = false;
+        let mut rest = line;
+        while let Some(i) = rest.find('\x1b') {
+            let end = rest[i..].find('m').expect("an SGR sequence ends in m");
+            open = &rest[i..=i + end] != "\x1b[0m";
+            rest = &rest[i + end + 1..];
+        }
+        assert!(!open, "line ends inside a colour span: {line:?}");
+    }
+    for sgr in [
+        "\x1b[36m─",
+        "\x1b[33m│",
+        "\x1b[1m●",
+        "\x1b[2m",
+        "\x1b[41mX\x1b[0m",
+    ] {
+        assert!(all.contains(sgr), "{sgr:?} never drawn");
+    }
+}
+
+/// Spec row `hero_fits_one_screen`: the hero's whole exit-0 output fits
+/// 80 × 24. ATPG (Task 8) adds two lines the parts don't draw yet, the
+/// tests line and the ATPG verdict, so I add them here in their final
+/// form (the hero has no redundant faults).
+#[test]
+fn hero_fits_one_screen() {
+    let n = fixtures::hero();
+    let l = layout(&n);
+    let mut text = render_parts(&n, &l, &[], false);
+    assert_eq!(text.lines().count(), l.grid.height() + 3);
+    text += &tests_line(&n, &[0, 5, 6, 7]);
+    text += "\nATPG  pass  factory test: 4 inputs catch all 10 catchable stuck wires, 3 can't\n";
+    assert_fits(&text, 24, 80);
+}
+
+/// Spec row `showcase_fits_80x40`: the designs the README and the GIF
+/// show fit 80 × 40, with 3 lines to spare for what ATPG adds (the tests
+/// line, the redundant line and the ATPG verdict). `~(a&b)` is one NAND,
+/// and `a^b^c` is two XORs (spec §4.3: both operands positive, cost 2);
+/// neither has a fixture, so I write them here.
+#[test]
+fn showcase_fits_80x40() {
+    let nand = fixtures::netlist("a b", "ND2 0 1", "out 2");
+    let xor3 = fixtures::netlist("a b c", "XR2 0 1, XR2 3 2", "out 4");
+    for n in [
+        nand,
+        fixtures::mux(),
+        xor3,
+        fixtures::majority(),
+        fixtures::adder6(),
+    ] {
+        // Every input of these five changes the output, so none has notes.
+        let l = layout(&n);
+        let text = render_parts(&n, &l, &[], false);
+        assert_eq!(text.lines().count(), l.grid.height() + 3);
+        assert_fits(&text, 40 - 3, 80);
+    }
+}
+
+/// The `X` of `--break` replaces exactly one tile, and in colour it sits
+/// on a red background. Metal that crosses a cell body (an OBSTRUCTION)
+/// shows through the cell art, so the picture never hides a fault the
+/// checker reports.
+#[test]
+fn faults_show_on_the_die() {
+    let n = fixtures::hero();
+    let mut l = layout(&n);
+    let left_w = 2;
+    let c = &l.placement.cells[0];
+    let (bx, by) = (c.x + 1, c.y + 1);
+    let plain = die(&n, &l, None, false);
+    let marked = die(&n, &l, Some((bx, by)), false);
+    let row = |text: &str| text.lines().nth(by).unwrap().chars().collect::<Vec<_>>();
+    let (before, after) = (row(&plain), row(&marked));
+    assert_eq!(after[left_w + bx], 'X');
+    let changed = (0..after.len()).filter(|&i| after[i] != before[i]).count();
+    assert_eq!(changed, 1);
+    assert!(die(&n, &l, Some((bx, by)), true).contains("\x1b[41mX\x1b[0m"));
+    apply(
+        &mut l,
+        &Edit::Link {
+            x: bx,
+            y: by,
+            layer: Layer::M1,
+            add: true,
+        },
+    );
+    let through = row(&die(&n, &l, None, false));
+    assert_eq!(&through[left_w + bx..left_w + bx + 2], ['─', '─']);
+}
+
+// ANCHOR: hero_picture
+/// The hero's die, exactly: the picture the module docs, the README and
+/// the book show. This is a regression guard, not evidence (the
+/// evidence is `render_matches_grid`); if a change to placement or
+/// routing moves it, update this and the module docs together.
+#[test]
+fn hero_picture() {
+    let hero = concat!(
+        "    ●──●\n",
+        "    │●─┼●\n",
+        "    ││●┼┼────────●\n",
+        "    │││││      ●●│\n",
+        "    │││││      │││\n",
+        "a ──●││●┼─▒▒▒▒ │●┼─▒▒▒▒\n",
+        "     ││ │▒ND2──● │▒ND2─── out\n",
+        "b ───●│ ●─▒▒▒▒   ●─▒▒▒▒\n",
+        "      │\n",
+        "c ────●\n",
+        "\n",
+    );
+    let n = fixtures::hero();
+    assert_eq!(die(&n, &layout(&n), None, false), hero);
+}
+// ANCHOR_END: hero_picture
