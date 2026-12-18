@@ -178,6 +178,28 @@ fn double_dash_allows_leading_dash() {
     );
 }
 
+/// A flag after `--` is formula text too, but the hint says it's a flag and
+/// where it goes, on both paths: a plain run and a `--break` run.
+#[test]
+fn flag_after_double_dash_gets_the_flag_hint() {
+    let plain = tapeout(["--", "a&b", "--help"]);
+    assert_eq!(plain.code, 1);
+    assert_eq!(
+        plain.stderr,
+        "error: unexpected '-' at column 5\na&b --help\n    ^\n\
+         hint: '--help' is a flag: put it before -- and outside the formula's quotes\n"
+    );
+    let planted = tapeout(["--break", "short", "--", "a&b", "--no-color"]);
+    assert_eq!(planted.code, 1);
+    assert!(
+        planted.stderr.ends_with(
+            "hint: '--no-color' is a flag: put it before -- and outside the formula's quotes\n"
+        ),
+        "{}",
+        planted.stderr
+    );
+}
+
 /// `--no-color` may be given more than once (an alias plus a typed flag is
 /// common); the repeat is not an error.
 #[test]
