@@ -186,13 +186,13 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 
 ## Evidence
 
-Measured at commit `81400c8` on my laptop (Linux, x86-64), each with the command that reproduces it.
+Measured at commit `81400c8` on my laptop (Linux, x86-64), each with the command that reproduces it. Two lines were re-measured since, when later commits changed them: the sweep's per-rule split (DRC now reports a fault where it is) and the `verify` edit count (seeds are now mixed so neighbouring seeds draw unrelated designs).
 
 - **Tests:** 306 in the default run, about 1.2 s after the build: 214 unit tests, 49 CLI tests that run the binary, 11 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 19 doc tests: `cargo test`.
 - **Coverage:** 98.4% of lines, 98.1% of regions: `cargo llvm-cov --summary-only`. CI fails below 97%.
 - **The corruption sweep:** 5,615 single edits on the 8 smallest layouts: 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by the union-find extractor, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 195,931 edits on 200 layouts, 0 missed.
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of input pins with different nets swaps labels before routing. 6,090 swaps on 170 designs: 3,451 caught by LVS, 2,639 by DRC (SHORT or OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
-- **verify:** `tapeout verify` checks 10,000 random designs and 20,778 edits in 1.2 s: `tapeout verify`.
+- **verify:** `tapeout verify` checks 10,000 random designs and 20,220 edits in 1.2 s: `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
 - **Routing can't fail:** every one of 435 generated designs routes and passes, in 108 die sizes from 11×6 to 78×20 tiles: `cargo test --test properties prop_always -- --nocapture`.
 - **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, at commit `46b640b`, 53 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.

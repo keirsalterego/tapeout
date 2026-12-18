@@ -14,7 +14,8 @@
 //! # What one design goes through
 //!
 //! Designs come from the same generator the property tests use, seeded
-//! `splitmix64(seed ^ i)` for draw `i`, so a seed names exactly one run.
+//! [`case_seed`]`(seed, i)` for draw `i`, so a seed names exactly one run,
+//! and neighbouring seeds name unrelated runs.
 //! Sizes grow from 1 operator to 8 across the run, small first. A draw that
 //! tapeout rightly rejects as bad input (a constant, a bare wire, too many
 //! gates) is skipped and counted. Each accepted design must pass, in order:
@@ -42,9 +43,9 @@ use std::time::Instant;
 
 use crate::atpg::{Atpg, atpg, simulate_with_fault};
 use crate::error::Error;
-use crate::generate::{DEFAULT_SEED, fair_rejection, gen_design};
+use crate::generate::{DEFAULT_SEED, case_seed, fair_rejection, gen_design};
 use crate::parse::{Design, eval, parse};
-use crate::rng::{Rng, splitmix64};
+use crate::rng::Rng;
 use crate::sweep::{SweepTally, sweep};
 use crate::synth::{NetId, Netlist, project_row, simulate, synth};
 use crate::{layout, signoff};
@@ -160,7 +161,7 @@ pub fn verify(count: u64, seed: u64) -> Verification {
             break;
         }
         let size = 1 + u32::try_from(accepted * 8 / count).unwrap_or(7);
-        let formula = gen_design(&mut Rng::new(splitmix64(seed ^ draw)), size);
+        let formula = gen_design(&mut Rng::new(case_seed(seed, draw)), size);
         match check_design(&formula, &mut v, swept_here(accepted, count)) {
             Some(Ok(())) => accepted += 1,
             Some(Err(check)) => {

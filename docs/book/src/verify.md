@@ -20,12 +20,12 @@ verify  10000 random designs from seed 0x5EED
   LVS structural and functional      10000/10000
   ATPG sound and minimal             10000/10000
   fault injection agrees with ATPG   10000/10000
-  layout edits caught or harmless    20778/20778 on 20 layouts
-  skipped as bad input               1790
-verify: PASS  10000 designs · 20778 edits checked · seed 0x5EED · 3.9 s
+  layout edits caught or harmless    20220/20220 on 20 layouts
+  skipped as bad input               1686
+verify: PASS  10000 designs · 20220 edits checked · seed 0x5EED · 1.7 s
 ```
 
-That time is from a debug build on a laptop that was busy with another long job. The README's 1.2 s is a release build. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
+That time is from a release build on a laptop that was busy with another long job. The README's 1.2 s is the same build on an idle one. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
 
 The verdict is the last line, as it is for a chip: a reader who sees only the end of the output still sees PASS or FAIL. A count can be given, and a seed:
 
@@ -37,9 +37,9 @@ verify  12 random designs from seed 0x1
   LVS structural and functional      12/12
   ATPG sound and minimal             12/12
   fault injection agrees with ATPG   12/12
-  layout edits caught or harmless    10585/10585 on 12 layouts
+  layout edits caught or harmless    12759/12759 on 12 layouts
   skipped as bad input               1
-verify: PASS  12 designs · 10585 edits checked · seed 0x1 · 0.4 s
+verify: PASS  12 designs · 12759 edits checked · seed 0x1 · 0.4 s
 ```
 
 ## The six checks
@@ -83,7 +83,7 @@ The generator writes text, not syntax trees, so every design goes through the pa
 
 Sizes grow across the run, from 1 operator to 8: draw sizes are `1 + accepted · 8 / count`, so the first eighth of the run is one-operator designs and the last eighth is eight. Small first, so if anything is wrong with the simplest cases, the run stops on a design small enough to read.
 
-Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; eight operators with XORs can need more than 8 gates. Those are skipped and counted, 1,790 of the 11,790 draws in the default run. But only those. `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
+Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; eight operators with XORs can need more than 8 gates. Those are skipped and counted, 1,686 of the 11,686 draws in the default run. But only those. `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
 
 That rule came out of a review. The silent-failure review agent found that `verify` used to skip *every* error as bad input. A parser that started refusing valid formulas would then have shown up only as a slightly larger skipped count, under a PASS. Commit `4103066` narrowed it, and `only_fair_rejections_are_skipped` checks that a parse error, a name clash and a fifth input each fail check 1 rather than being skipped.
 
@@ -95,7 +95,7 @@ The corruption sweep is where almost all of the run's time goes: about a thousan
 
 ## One seed, one run
 
-Design number `i` is drawn from a generator seeded with `splitmix64(seed ^ i)`. splitmix64 is a fixed scrambling function: flipping one bit of its input flips about half the bits of its output, so neighbouring draws get unrelated designs, and the same seed and index give the same design on every machine, forever. The default seed is `0x5EED`, the same as the property tests'.
+Design number `i` is drawn from a generator seeded with `case_seed(seed, i)`, which is `splitmix64(splitmix64(seed) ^ i)`. splitmix64 is a fixed scrambling function: flipping one bit of its input flips about half the bits of its output, so neighbouring draws get unrelated designs, and the same seed and index give the same design on every machine, forever. The inner scramble is there for neighbouring *seeds*. The hostile review found that with a bare `seed ^ i`, seed 1 drew exactly seed 0's designs in pairwise-swapped order (`0 ^ 1` is `1 ^ 0`), so a judge running `--seed 1` after `--seed 0` would have rechecked the same 10,000 designs; `neighbouring_bases_share_no_cases` checks that the first thousand of each don't overlap at all. The default seed is `0x5EED`, the same as the property tests'.
 
 So two numbers, the count and the seed, name exactly one run. The count matters as well as the seed, because it sets the size schedule and which layouts get swept. `verify_same_seed_same_output` in `tests/cli.rs` runs the binary twice with the same arguments and checks the output is byte for byte identical once the time at the end is removed.
 

@@ -247,14 +247,18 @@ pub fn case_size(index: u64, cases: u64) -> u32 {
     1 + u32::try_from(step.min(7)).unwrap_or(7)
 }
 
-/// The generator seed for case `index` under `base`: `splitmix64(base ^ index)`.
+/// The generator seed for case `index` under `base`:
+/// `splitmix64(splitmix64(base) ^ index)`.
 ///
-/// XOR-ing the index into the base and then scrambling makes neighbouring
-/// cases independent: case 17 and case 18 share no structure, though they
-/// differ in one bit before scrambling.
+/// Scrambling after the XOR makes neighbouring cases independent: case 17
+/// and case 18 share no structure, though they differ in one bit before
+/// scrambling. Scrambling the base *before* the XOR keeps neighbouring
+/// bases apart too. With a bare `base ^ index`, bases 0 and 1 would draw
+/// the same set of seeds in pairwise-swapped order (`0 ^ 1 == 1 ^ 0`), so
+/// `verify --seed 1` after `--seed 0` would recheck almost the same designs.
 #[must_use]
 pub fn case_seed(base: u64, index: u64) -> u64 {
-    splitmix64(base ^ index)
+    splitmix64(splitmix64(base) ^ index)
 }
 // ANCHOR_END: cases
 
@@ -501,6 +505,15 @@ mod tests {
     #[test]
     fn case_seeds_differ() {
         assert_ne!(case_seed(DEFAULT_SEED, 17), case_seed(DEFAULT_SEED, 18));
+    }
+
+    /// Neighbouring bases draw unrelated seeds, not the same ones in a
+    /// different order: none of base 1's first 1000 case seeds is one of
+    /// base 0's.
+    #[test]
+    fn neighbouring_bases_share_no_cases() {
+        let zero: std::collections::HashSet<u64> = (0..1000).map(|i| case_seed(0, i)).collect();
+        assert!((0..1000).all(|i| !zero.contains(&case_seed(1, i))));
     }
 
     /// About a quarter of generated designs have two named outputs, and

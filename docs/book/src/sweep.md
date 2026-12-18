@@ -69,14 +69,14 @@ A referee needs checking too. `oracle_partition_matches_extract` compares the tw
 - **Some edits are harmless.** If none were, the referee comparison would never run.
 - **The LVS-only bucket is exactly 0**, for a reason I'll come to.
 
-The README quotes the tally it prints, measured at commit `81400c8` with `cargo test sweep_breakdown -- --nocapture`: 5,615 edits, of which 61 were caught as SHORT, 762 as OPEN, 770 as OBSTRUCTION, 198 as BOUNDS, 1,861 as DANGLING and 1,657 as VIA, 306 were proven harmless, and 0 were missed. CI's tier 2 runs the same sweep on 200 generated layouts of every size, `sweep_many_layouts`, and the README gives that as 195,931 edits, 0 missed. `sweep_covers_two_output_design` adds the full adder, two outputs sharing three inputs, at over a thousand edits.
+The README quotes the tally it prints, re-measured after commit `0e7fecb` with `cargo test sweep_breakdown -- --nocapture`: 5,615 edits, of which 61 were caught as SHORT, 766 as OPEN, 770 as OBSTRUCTION, 198 as BOUNDS, 1,861 as DANGLING and 1,653 as VIA, 306 were proven harmless, and 0 were missed. CI's tier 2 runs the same sweep on 200 generated layouts of every size, `sweep_many_layouts`, and the README gives that as 195,931 edits, 0 missed. `sweep_covers_two_output_design` adds the full adder, two outputs sharing three inputs, at over a thousand edits.
 
 DANGLING is the biggest bucket. DRC uses that rule for two things: a side bit that no neighbour answers, and a whole piece of metal that reaches no pin. A link drilled between two empty tiles beside a wire is the second kind, and the neighbourhood rule makes plenty of those. SHORT is the smallest, because a short needs one edit to touch two nets at once.
 
-You don't need Rust to run a sweep. `tapeout verify`, two chapters on, sweeps 20 of its random layouts, spread across the sizes. From a build of commit `57f7a65`:
+You don't need Rust to run a sweep. `tapeout verify`, two chapters on, sweeps 20 of its random layouts, spread across the sizes. From a build after seeds were mixed (see the verify chapter):
 
 ```text
-  layout edits caught or harmless    20778/20778 on 20 layouts
+  layout edits caught or harmless    20220/20220 on 20 layouts
 ```
 
 ## Why the LVS bucket is always zero

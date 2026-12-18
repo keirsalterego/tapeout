@@ -30,7 +30,7 @@ Every property runs over one shared corpus:
 {{#include ../../../src/generate.rs:cases}}
 ```
 
-Case `i` of `n` gets seed `splitmix64(base ^ i)` and size `1 + i · 8 / n` operators. Small cases come first, so a basic bug fails on a tiny, readable formula before the large ones run. The base seed is `TAPEOUT_SEED` or `0x5EED`, and the count is `TAPEOUT_CASES` or 500.
+Case `i` of `n` gets seed `splitmix64(splitmix64(base) ^ i)` (`case_seed`; the verify chapter says why the base is scrambled first) and size `1 + i · 8 / n` operators. Small cases come first, so a basic bug fails on a tiny, readable formula before the large ones run. The base seed is `TAPEOUT_SEED` or `0x5EED`, and the count is `TAPEOUT_CASES` or 500.
 
 Before the generated cases come the lines of `tests/regressions.txt`: formulas that once broke something, or edge cases I wanted checked on every run from the start. A tautology, `a | ~a`, which is built rather than rejected. An input that folds away (`a & 0 | b & c`) and one that cancels out (`a & (b | ~b)`). Two vias of different nets that end up side by side. The widest single-output design that fits 8 gates, `a^b^c^d^a^b^c^d^a`. Names with digits and underscores. They come first so that a known bug fails on its own readable formula before anything random runs, and `regressions_corpus_passes` checks them all under every property at once. The file's own header sets the rule for the future: a formula a property test finds goes in with the date, the seed and what broke, and a unit test for it goes into the module that owns the bug.
 
