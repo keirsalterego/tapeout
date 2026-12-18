@@ -457,6 +457,41 @@ const WIDTH: usize = 80;
 /// violations: there is no other number it could print.
 pub const DRC_PASS: &str = "wiring rules: 0 violations";
 
+// ANCHOR: atpg_pass
+/// The ATPG message on a pass: how many test inputs the factory needs, how
+/// many stuck wires they catch, and the proof that one fewer can't.
+///
+/// `tests` is the size k of the minimum test set and `detected` the number d
+/// of stuck wires that some input can catch (the redundant ones, which no
+/// input can catch, get their own line instead). The words follow the count:
+/// "1 input catches", "2 inputs catch", "1 catchable stuck wire". With one
+/// test there is no smaller set to rule out, so the "k − 1 can't" clause is
+/// left off; it would also push the line past 80 columns in the worst case.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::render::atpg_pass;
+/// assert_eq!(
+///     atpg_pass(4, 10),
+///     "factory test: 4 inputs catch all 10 catchable stuck wires, 3 can't"
+/// );
+/// assert_eq!(atpg_pass(1, 1), "factory test: 1 input catches all 1 catchable stuck wire");
+/// ```
+#[must_use]
+pub fn atpg_pass(tests: usize, detected: usize) -> String {
+    let wires = if detected == 1 { "wire" } else { "wires" };
+    if tests == 1 {
+        format!("factory test: 1 input catches all {detected} catchable stuck {wires}")
+    } else {
+        let fewer = tests.saturating_sub(1);
+        format!(
+            "factory test: {tests} inputs catch all {detected} catchable stuck {wires}, {fewer} can't"
+        )
+    }
+}
+// ANCHOR_END: atpg_pass
+
 /// The LVS message on a pass: what was compared, and over how many rows.
 ///
 /// LVS (layout versus schematic) checks the extracted chip two ways: its
@@ -758,6 +793,32 @@ mod tests {
             verdict("LVS", &lvs_pass(&fixtures::half_adder())),
             "LVS   pass  the drawn chip computes all 2 formulas (pins + 4/4 rows each)"
         );
+    }
+
+    /// The ATPG verdict of spec §5.5 in all its grammatical forms, plus the
+    /// two widths the spec pins: the full adder's line is 78 columns, and the
+    /// worst case (16 tests, 56 faults) is exactly 80.
+    #[test]
+    fn atpg_verdict_matches_the_spec() {
+        assert_eq!(
+            verdict("ATPG", &atpg_pass(4, 10)),
+            "ATPG  pass  factory test: 4 inputs catch all 10 catchable stuck wires, 3 can't"
+        );
+        assert_eq!(
+            verdict("ATPG", &atpg_pass(1, 2)),
+            "ATPG  pass  factory test: 1 input catches all 2 catchable stuck wires"
+        );
+        assert_eq!(
+            atpg_pass(2, 1),
+            "factory test: 2 inputs catch all 1 catchable stuck wire, 1 can't"
+        );
+        let adder = verdict("ATPG", &atpg_pass(6, 34));
+        assert_eq!(
+            adder,
+            "ATPG  pass  factory test: 6 inputs catch all 34 catchable stuck wires, 5 can't"
+        );
+        assert_eq!(adder.chars().count(), 78);
+        assert_eq!(verdict("ATPG", &atpg_pass(16, 56)).chars().count(), 80);
     }
 
     /// The `--break` blocks of spec §5.6: the status padded to 7 columns
