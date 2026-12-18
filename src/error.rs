@@ -1,0 +1,432 @@
+//! Errors: every way tapeout can say no, worded for the person who typed the
+//! formula.
+//!
+//! A chip-design tool spends most of its life refusing things. Real flows
+//! refuse a netlist (the list of gates and the wires between them) that breaks
+//! a design rule, a layout whose wires don't match its schematic, a cell
+//! library that's missing a gate. tapeout is small, but it refuses for the same
+//! two kinds of reason, and I keep them apart from the start:
+//!
+//! - **Your input is wrong** (exit code 1): the formula doesn't parse, it's too
+//!   long, it nests too deeply, it uses five inputs where the limit is four.
+//!   You can fix these, so every one of them comes with a hint that says how.
+//! - **tapeout is wrong** (exit code 2): the layout I drew fails my own design
+//!   rule check, or it doesn't compute the formula. That's a bug in my code,
+//!   never in yours, and the CLI says so. Those variants arrive with the
+//!   stages that can produce them (DRC, LVS, `verify`, `--break`); this file
+//!   only holds the parse-time ones for now.
+//!
+//! # One enum for the whole crate
+//!
+//! I use a single [`Error`] enum for every stage instead of one error type
+//! per module. The CLI has exactly one job with an error: print it and pick an
+//! exit code. With one enum that's one `match`, and the compiler makes me
+//! decide the exit code of every new variant the moment I add it, because
+//! [`Error::exit_code`] matches without a wildcard. The alternative, a
+//! `Box<dyn Error>` or per-stage types wrapped at the top, would let a new
+//! failure slip through with a default exit code nobody chose.
+//!
+//! # Display is the message, without the `error: ` prefix
+//!
+//! `Display` gives the text that goes after `error: ` on the first line, and
+//! [`Error::hint`] gives the text after `hint: ` on the last line. The CLI
+//! adds both prefixes and, for errors that carry a column, the echoed input
+//! with a caret under that column. I keep the prefix out of the library
+//! because that's the Rust convention for error messages (lowercase, no
+//! prefix, no trailing period), and because then the message is plain data:
+//! the CLI decides how a line starts, and the tests compare messages
+//! directly.
+//!
+//! The wording is fixed by the spec (§5.3 of my build plan) and quoted word
+//! for word in the README, so the tests pin every text exactly. If I change a
+//! message, a test fails, and that's how I remember the README.
+//!
+//! # Characters inside messages
+//!
+//! Some messages quote the character that went wrong. A hostile input can
+//! hold anything: an escape character that clears the terminal, a
+//! right-to-left override that flips the rest of the line, a zero-width space
+//! you can't see. The private `quote_char` decides how each one is shown:
+//! anything a terminal would act on or hide goes into the message as its
+//! code point (`U+202E`), never as the raw character.
+
+use crate::parse::{MAX_DEPTH, MAX_INPUTS, MAX_LEN, MAX_NAME};
+use std::fmt;
+
+/// Everything that can go wrong, from a typo in the formula to a bug in my
+/// own layout.
+///
+/// For now the enum holds only what the parser can report. Later stages add
+/// their variants here (synthesis adds `TooLarge`, `Constant` and `JustWire`;
+/// the checkers add `Drc` and `Lvs`), each with its exit code in
+/// [`Error::exit_code`].
+///
+/// Columns, wherever a variant has one, are 1-based **character** columns
+/// counted from the start of the whole input, newlines included. The CLI
+/// echoes the input on one line and puts a caret under that column, so
+/// "column" here means "how many characters to step over", not a byte offset
+/// and not a line-and-column pair.
+///
+/// I derive `PartialEq` so tests can compare whole errors
+/// (`assert_eq!(parse(s), Err(Error::TooDeep))`), which pins every field at
+/// once instead of matching on a variant and forgetting to check the rest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// A syntax error, with the column where it was found.
+    ///
+    /// This one variant covers every "the text isn't a formula" case: a
+    /// missing operand, an unbalanced parenthesis, a stray character, an
+    /// operator from another language (`&&`, `!=`), the naming rules for
+    /// designs with several outputs, and the guard that refuses a second
+    /// output for now. They differ only in their wording, so I keep the
+    /// wording in the variant rather than inventing a variant for each text.
+    Parse {
+        /// The 1-based character column the caret points at.
+        ///
+        /// Usually that's the offending character. For an error at the end
+        /// of the input (`a &`), it's one past the last character, so the
+        /// caret sits just after the text, where the missing piece belongs.
+        col: usize,
+        /// The complete error line after `error: `, column included.
+        ///
+        /// I store the finished sentence instead of a message without the
+        /// column, because the column doesn't always sit at the end:
+        /// "expected ')' at column 7 to close '(' at column 1" has two of
+        /// them, and the multiple-output guard's message has none at all
+        /// (only its caret shows where the second output starts).
+        msg: String,
+        /// The hint line after `hint: `.
+        ///
+        /// Every `Parse` error the parser builds carries `Some` hint; the
+        /// spec asks that every user error says how to fix it. It's an
+        /// `Option` only because the spec's error table declares it that way.
+        hint: Option<String>,
+    },
+    /// The formula is longer than [`MAX_LEN`] bytes.
+    ///
+    /// I count bytes, not characters, because bytes are what the operating
+    /// system handed me and what costs memory and time. It's also the first
+    /// check, before a single character is looked at: 100,000 `(` is
+    /// refused here in constant time instead of being parsed.
+    TooLong {
+        /// The length of the input in bytes, whatever its size.
+        len: usize,
+    },
+    /// Parentheses and NOTs nest more than [`MAX_DEPTH`] levels deep.
+    ///
+    /// The parser counts depth before it nests, so a deep input is refused
+    /// without ever recursing past the limit. This is what keeps a chain of
+    /// 255 `~` from overflowing the stack.
+    TooDeep,
+    /// A name is longer than [`MAX_NAME`] characters.
+    ///
+    /// Input and output names end up as pin labels next to the drawn chip,
+    /// and the terminal drawing has room for short labels only.
+    IdentTooLong {
+        /// The 1-based character column where the name starts.
+        col: usize,
+        /// The name's length in characters (names are ASCII, so also bytes).
+        len: usize,
+    },
+    /// The design reads more than [`MAX_INPUTS`] distinct inputs.
+    ///
+    /// Four inputs means at most 2^4 = 16 truth-table rows, and every check
+    /// in tapeout (LVS, the factory test search) tries every row. That's what
+    /// makes the checks proofs instead of samples, and it's why the limit is
+    /// four and not forty.
+    TooManyInputs {
+        /// Every input name the design uses, sorted, so the message lists
+        /// them all and the user can see which one to drop.
+        names: Vec<String>,
+    },
+    /// An output's name is also used as an input.
+    ///
+    /// In the drawn chip every name is a pin. An output named `a` next to an
+    /// input named `a` would be two different pins with one label, and the
+    /// layout checks would have no way to say which one a wire belongs to.
+    NameClash {
+        /// The name used twice.
+        name: String,
+        /// `true` when the output wasn't named at all and got the default
+        /// name `out`, so the clash is with a name the user never wrote.
+        /// The message and hint differ in that case: the fix is to name the
+        /// output, not to rename it.
+        default_output: bool,
+    },
+}
+
+impl Error {
+    /// The process exit code for this error: 1 for a problem in the user's
+    /// input, 2 for a bug in tapeout itself.
+    ///
+    /// Every variant so far is the user's to fix, so every one returns 1. I
+    /// match each variant by name, with no `_` arm, so adding a variant
+    /// without deciding its exit code doesn't compile.
+    pub fn exit_code(&self) -> i32 {
+        match self {
+            Error::Parse { .. }
+            | Error::TooLong { .. }
+            | Error::TooDeep
+            | Error::IdentTooLong { .. }
+            | Error::TooManyInputs { .. }
+            | Error::NameClash { .. } => 1,
+        }
+    }
+
+    /// The text of the `hint:` line: one sentence saying how to fix the
+    /// input, or `None` if there's nothing useful to say.
+    ///
+    /// The texts are fixed by the spec and quoted in the README. A `Parse`
+    /// error carries its own hint, because the parser is the only place that
+    /// knows which of a dozen mistakes it saw; every other variant's hint
+    /// depends only on the variant, so it lives here.
+    pub fn hint(&self) -> Option<String> {
+        let hint = match self {
+            Error::Parse { hint, .. } => return hint.clone(),
+            Error::TooLong { .. } => {
+                "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms"
+            }
+            Error::TooDeep => "remove redundant ( ) or ~~ pairs",
+            Error::IdentTooLong { .. } => "use a shorter name, e.g. 'a1'",
+            Error::TooManyInputs { .. } => {
+                "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""
+            }
+            Error::NameClash {
+                default_output: false,
+                ..
+            } => "name the output something else, e.g. 'y = a & b'",
+            Error::NameClash {
+                default_output: true,
+                ..
+            } => "name the output, e.g. 'y = out & a'",
+        };
+        Some(hint.to_owned())
+    }
+}
+
+impl fmt::Display for Error {
+    /// Writes the error line without its `error: ` prefix (see the module
+    /// docs for why the prefix belongs to the CLI).
+    ///
+    /// Where a message names a limit, I format the limit from its constant
+    /// in `parse`, so the number in the message is the number the check
+    /// used.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Parse { msg, .. } => f.write_str(msg),
+            Error::TooLong { len } => {
+                write!(f, "formula is {len} bytes; the limit is {MAX_LEN}")
+            }
+            Error::TooDeep => write!(
+                f,
+                "nesting deeper than {MAX_DEPTH} (parentheses and ~ both count)"
+            ),
+            Error::IdentTooLong { col, len } => write!(
+                f,
+                "name at column {col} is {len} characters long; the limit is {MAX_NAME}"
+            ),
+            Error::TooManyInputs { names } => write!(
+                f,
+                "{} inputs ({}); the limit is {MAX_INPUTS}",
+                names.len(),
+                names.join(" ")
+            ),
+            Error::NameClash {
+                name,
+                default_output: false,
+            } => write!(f, "output name '{name}' is also an input"),
+            Error::NameClash {
+                name,
+                default_output: true,
+            } => write!(f, "input '{name}' clashes with the default output name"),
+        }
+    }
+}
+
+/// `Error` is a normal Rust error, so it works with `?` and
+/// `Box<dyn std::error::Error>` in callers that want that. It wraps no other
+/// error, so there's no `source`.
+impl std::error::Error for Error {}
+
+/// Quotes one character for an error message, following the spec's rule.
+///
+/// - A printable character goes in single quotes: `'A'`, `'é'`, `'😀'`.
+/// - The single quote itself goes in double quotes, `"'"`, because `'''`
+///   is unreadable.
+/// - A character the terminal would act on or wouldn't show is written as
+///   its code point, `U+001B`, never as itself.
+///
+/// The spec names control characters for the last case: C0 (U+0000 to
+/// U+001F), DEL and C1 (U+0080 to U+009F), exactly what
+/// [`char::is_control`] tests. I widen "not printable" to two more groups,
+/// because the reason for the rule applies to them just as much:
+///
+/// - Whitespace other than a plain space, such as U+3000 or a line
+///   separator. Quoted as itself it looks like `' '`, which tells the reader
+///   nothing.
+/// - The invisible formatting characters: soft hyphen, the Arabic letter
+///   mark, the Mongolian vowel separator, zero-width space and joiners, the
+///   bidirectional marks, embeddings, overrides and isolates, word joiners,
+///   the byte-order mark, and the tag characters (U+E0000 to U+E007F, which
+///   can spell out hidden ASCII text). A right-to-left override (U+202E)
+///   printed as itself reverses the rest of the error line on screen.
+///
+/// std has no Unicode general-category table, so I list these by range.
+/// They're the bidirectional controls and the invisible characters of the
+/// Unicode `Cf` (format) category; I leave out the few `Cf` characters that
+/// render as a visible mark (such as the Arabic number sign), because
+/// quoting those as themselves shows the user what they typed.
+///
+/// Cost: one `String` of at most 8 bytes, built only when an error is
+/// reported.
+pub(crate) fn quote_char(c: char) -> String {
+    // shortcut: a hand-picked list, not the whole Unicode `Cf` table (std
+    // has none); if someone finds an invisible character it misses, I add
+    // its range here and to the test.
+    let hidden = c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{61c}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{206f}'
+                | '\u{feff}'
+                | '\u{e0000}'..='\u{e007f}'
+        );
+    if hidden {
+        // `{:04X}` pads to four hex digits, the usual way to write a code
+        // point; characters above U+FFFF simply get more digits.
+        format!("U+{:04X}", u32::from(c))
+    } else if c == '\'' {
+        "\"'\"".to_owned()
+    } else {
+        format!("'{c}'")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// §5.3 items 16 to 19, 23 and 24: the error line (after `error: `) and
+    /// the hint of every parse-time variant that builds its own text. The
+    /// README quotes these lines, so they are pinned word for word.
+    #[test]
+    fn display_and_hint_texts_match_spec() {
+        let cases = [
+            (
+                Error::IdentTooLong { col: 1, len: 9 },
+                "name at column 1 is 9 characters long; the limit is 8",
+                "use a shorter name, e.g. 'a1'",
+            ),
+            (
+                Error::TooLong { len: 300 },
+                "formula is 300 bytes; the limit is 256",
+                "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms",
+            ),
+            (
+                Error::TooDeep,
+                "nesting deeper than 32 (parentheses and ~ both count)",
+                "remove redundant ( ) or ~~ pairs",
+            ),
+            (
+                Error::TooManyInputs {
+                    names: ["a", "b", "c", "d", "e"].map(String::from).to_vec(),
+                },
+                "5 inputs (a b c d e); the limit is 4",
+                "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\"",
+            ),
+            (
+                Error::NameClash {
+                    name: "a".to_owned(),
+                    default_output: false,
+                },
+                "output name 'a' is also an input",
+                "name the output something else, e.g. 'y = a & b'",
+            ),
+            (
+                Error::NameClash {
+                    name: "out".to_owned(),
+                    default_output: true,
+                },
+                "input 'out' clashes with the default output name",
+                "name the output, e.g. 'y = out & a'",
+            ),
+        ];
+        for (e, line, hint) in cases {
+            assert_eq!(e.to_string(), line);
+            assert_eq!(e.hint().as_deref(), Some(hint), "{line}");
+        }
+    }
+
+    /// A `Parse` error prints its message as is (the parser already placed
+    /// the column where §5.3 wants it) and hands back its own hint.
+    #[test]
+    fn parse_error_prints_its_message_and_hint() {
+        let e = Error::Parse {
+            col: 4,
+            msg: "expected operand at column 4".to_owned(),
+            hint: Some("'&' needs a signal on each side, e.g. 'a & b'".to_owned()),
+        };
+        assert_eq!(e.to_string(), "expected operand at column 4");
+        assert_eq!(
+            e.hint().as_deref(),
+            Some("'&' needs a signal on each side, e.g. 'a & b'")
+        );
+    }
+
+    /// §5.4: every parse-time error is the user's to fix, so each exits 1.
+    #[test]
+    fn parse_time_errors_exit_1() {
+        let all = [
+            Error::Parse {
+                col: 1,
+                msg: String::new(),
+                hint: None,
+            },
+            Error::TooLong { len: 257 },
+            Error::TooDeep,
+            Error::IdentTooLong { col: 1, len: 9 },
+            Error::TooManyInputs { names: Vec::new() },
+            Error::NameClash {
+                name: "a".to_owned(),
+                default_output: false,
+            },
+        ];
+        for e in all {
+            assert_eq!(e.exit_code(), 1, "{e:?}");
+        }
+    }
+
+    /// §5.3's rule for characters in messages: printable ones in single
+    /// quotes, `'` itself in double quotes, and anything a terminal would
+    /// act on or hide as a code point, so the quoted character in a message
+    /// can't clear the screen or flip the text direction.
+    #[test]
+    fn quote_char_follows_the_spec_rule() {
+        let cases = [
+            ('A', "'A'"),
+            ('\'', "\"'\""),
+            ('é', "'é'"),
+            ('😀', "'😀'"),
+            ('\u{1b}', "U+001B"),
+            ('\0', "U+0000"),
+            ('\u{7f}', "U+007F"),
+            ('\u{85}', "U+0085"),
+            ('\u{b}', "U+000B"),
+            ('\u{3000}', "U+3000"),
+            ('\u{200b}', "U+200B"),
+            ('\u{202e}', "U+202E"),
+            ('\u{feff}', "U+FEFF"),
+            ('\u{61c}', "U+061C"),
+            ('\u{e0041}', "U+E0041"),
+        ];
+        for (c, quoted) in cases {
+            assert_eq!(quote_char(c), quoted, "{:?}", c);
+        }
+    }
+}
