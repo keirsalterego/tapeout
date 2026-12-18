@@ -46,7 +46,7 @@ Three decisions are worth pointing out.
 - **Components are numbered in scan order.** Every node before the starting node is either empty or already in an earlier component, so numbering components as the scan meets them numbers them by their earliest tile. The same metal always gets the same numbers. For the running example, the five components come out as a, b, c, n3 and the output's net, in that order.
 - **An explicit stack, never recursion.** A recursive fill goes one call deeper for every tile of a component, and on a big enough die that overflows the stack, which, as the parsing chapter showed, aborts the process. A `Vec` grows on the heap instead.
 
-I kept union-find, the other textbook way to label components, out of this file on purpose. The corruption sweep in Part III will check the extractor against an oracle, and union-find is that oracle; it's already in `src/corrupt.rs`, waiting for the sweep. Two different algorithms agreeing on thousands of damaged layouts is evidence; the same algorithm written twice is not.
+I kept union-find, the other textbook way to label components, out of this file on purpose. The corruption sweep in Part III checks the extractor against an oracle, and union-find is that oracle; it lives in `src/oracle.rs` (it moved there from `src/corrupt.rs` in `06d1c6f`). Two different algorithms agreeing on thousands of damaged layouts is evidence; the same algorithm written twice is not.
 
 ## Six rules
 
