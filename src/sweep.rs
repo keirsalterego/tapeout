@@ -32,15 +32,93 @@
 //! `half_edge_rule_catches_bit_toggles` shows it), so sweeping them would
 //! only inflate the count.
 
-use crate::corrupt::Edit;
+use crate::corrupt::{Edit, apply, oracle_partition};
+use crate::drc::Rule;
+use crate::error::Error;
+use crate::parse::Design;
 use crate::rng::{Rng, splitmix64};
 use crate::route::{Layer, Layout, N, S};
+use crate::signoff;
+use crate::synth::Netlist;
 
 /// How many random edits anywhere on the die each layout gets, on top of the
 /// systematic ones near the metal. They cover the far-away cases the
 /// neighbourhood rule skips (an isolated via in an empty corner, a stray
 /// wire in the top margin) without multiplying the edit count by the die area.
 const FAR_EDITS: usize = 64;
+
+/// Where every edit of a sweep ended up. Every edit lands in exactly one
+/// bucket, so the buckets add up to `total`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SweepTally {
+    /// Edits DRC refused, counted under the rule of the first violation, in
+    /// [`Rule`] order: SHORT, OPEN, OBSTRUCTION, BOUNDS, DANGLING, VIA.
+    pub per_rule: [usize; 6],
+    /// Edits that passed DRC but LVS refused: legal wiring that no longer
+    /// computes the formula.
+    pub lvs_only: usize,
+    /// Edits that passed every check and that the independent oracle confirms
+    /// left every pin connected exactly as before.
+    pub harmless: usize,
+    /// Edits that passed every check but changed which pins are connected.
+    /// A hole in the checkers. Must be 0.
+    pub missed: usize,
+    /// All edits tried.
+    pub total: usize,
+}
+
+impl SweepTally {
+    /// Adds another tally into this one, for totals over many layouts.
+    pub fn add(&mut self, other: &SweepTally) {
+        for (mine, theirs) in self.per_rule.iter_mut().zip(other.per_rule) {
+            *mine += theirs;
+        }
+        self.lvs_only += other.lvs_only;
+        self.harmless += other.harmless;
+        self.missed += other.missed;
+        self.total += other.total;
+    }
+
+    /// Edits a check caught, DRC or LVS.
+    #[must_use]
+    pub fn caught(&self) -> usize {
+        self.per_rule.iter().sum::<usize>() + self.lvs_only
+    }
+}
+
+// ANCHOR: sweep
+/// Makes every edit of [`sweep_edits`] to a clean layout, one at a time, and
+/// tallies where each lands (see the module docs for the four buckets).
+///
+/// `d` and `n` are the design and netlist the layout was built from, and
+/// `index` seeds the random far edits. The layout must be clean (it passed
+/// signoff), because "harmless" means "connects the pins exactly as the clean
+/// layout does", and the comparison is oracle against oracle, clean against
+/// edited, so the extractor under test is never its own judge.
+#[must_use]
+pub fn sweep(d: &Design, n: &Netlist, l: &Layout, index: u64) -> SweepTally {
+    let clean = oracle_partition(l);
+    let mut t = SweepTally::default();
+    for edit in sweep_edits(l, index) {
+        let mut edited = l.clone();
+        apply(&mut edited, &edit);
+        t.total += 1;
+        match signoff(d, n, &edited) {
+            Err(Error::Drc(v)) => {
+                let rule = v.first().map_or(Rule::Dangling, |v| v.rule);
+                t.per_rule[rule as usize] += 1;
+            }
+            Err(Error::Lvs(_)) => t.lvs_only += 1,
+            Ok(_) if oracle_partition(&edited) == clean => t.harmless += 1,
+            // An `Ok` that moved a connection is a miss. Signoff returns no
+            // other error, but if it ever did, calling it a miss makes the
+            // surprise loud instead of quietly uncounted.
+            Ok(_) | Err(_) => t.missed += 1,
+        }
+    }
+    t
+}
+// ANCHOR_END: sweep
 
 // ANCHOR: sweep_edits
 /// Every edit the sweep makes to one layout, in a fixed order.
@@ -139,8 +217,8 @@ fn edge_layer(w: usize, h: usize, x: usize, y: usize) -> Option<Layer> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corrupt::apply;
     use crate::place::fixtures;
+    use std::io::Write;
 
     /// Every edit the sweep generates changes the layout: no edit is a no-op
     /// that would pad the count. And the list is the same every time for the
@@ -159,5 +237,48 @@ mod tests {
                 assert_ne!(l, clean, "{e:?} changed nothing");
             }
         }
+    }
+
+    /// Spec row `sweep_breakdown_has_no_misses`: every edit to 8 small clean
+    /// layouts (the six examples, `~(a&b)` and the half adder) is caught by
+    /// DRC or LVS or proven harmless; none is missed. The tally is printed
+    /// (`--nocapture`) because the README quotes it.
+    #[test]
+    fn sweep_breakdown_has_no_misses() {
+        let mut formulas: Vec<&str> = crate::generate::EXAMPLES.to_vec();
+        formulas.extend(["~(a&b)", "s = a^b; co = a&b"]);
+        let mut all = SweepTally::default();
+        for (i, src) in formulas.iter().enumerate() {
+            let r = crate::run(src).unwrap();
+            let t = sweep(&r.design, &r.netlist, &r.layout, u64::try_from(i).unwrap());
+            assert_eq!(t.missed, 0, "{src}: {t:?}");
+            assert_eq!(t.caught() + t.harmless + t.missed, t.total, "{src}");
+            all.add(&t);
+        }
+        // Every DRC rule must actually fire somewhere, or the sweep isn't
+        // exercising the checker it claims to test; and some edits must be
+        // harmless, or the oracle comparison isn't either.
+        let rules = ["SHORT", "OPEN", "OBSTRUCTION", "BOUNDS", "DANGLING", "VIA"];
+        for (rule, count) in rules.iter().zip(all.per_rule) {
+            assert!(count > 0, "{rule} never fired: {all:?}");
+        }
+        assert!(all.harmless > 0, "{all:?}");
+        // `eprintln!` is linted out crate-wide; a failed write here only
+        // loses a progress line.
+        let _ = writeln!(
+            std::io::stderr(),
+            "sweep on {} layouts: {all:?}",
+            formulas.len()
+        );
+    }
+
+    /// Spec row `sweep_covers_two_output_design`: the 6-gate full adder,
+    /// two outputs sharing three inputs, has no missed edit either.
+    #[test]
+    fn sweep_covers_two_output_design() {
+        let r = crate::run("s = a^b^c; co = a&b | c&(a^b)").unwrap();
+        let t = sweep(&r.design, &r.netlist, &r.layout, 99);
+        assert_eq!(t.missed, 0, "{t:?}");
+        assert!(t.total > 1000, "{t:?}");
     }
 }

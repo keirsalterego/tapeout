@@ -43,13 +43,18 @@
 // is what I want.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::io::Write;
 use std::panic::catch_unwind;
 use std::sync::OnceLock;
 
+use tapeout::corrupt::{canonical_groups, oracle_partition};
 use tapeout::error::Error;
+use tapeout::extract::extract;
 use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_expr};
 use tapeout::parse::{Expr, eval, parse};
+use tapeout::render::render;
 use tapeout::rng::Rng;
+use tapeout::sweep::{SweepTally, sweep};
 use tapeout::synth::{project_row, simulate};
 use tapeout::{Report, run};
 
@@ -202,9 +207,12 @@ fn check_all(test: &str, property: Property) {
 /// when a property fails: if a regression broke again, this names it.
 #[test]
 fn regressions_corpus_passes() {
-    let properties: [(&str, Property); 2] = [
+    let properties: [(&str, Property); 5] = [
         ("prop_print_parse_roundtrip", print_parse_roundtrip),
         ("prop_synth_preserves_function", synth_preserves_function),
+        ("prop_atpg_sound_and_minimal", atpg_sound_and_minimal),
+        ("verdict_lines_fit_80_cols", verdict_lines_fit),
+        ("oracle_partition_matches_extract", oracle_matches_extract),
     ];
     let mut checked = 0;
     for case in corpus().iter().filter(|c| c.index.is_none()) {
@@ -228,6 +236,70 @@ fn regressions_corpus_passes() {
     assert!(checked > 0, "tests/regressions.txt has no formulas");
 }
 
+/// The factory test is sound and minimal, checked from the outside: the
+/// chosen rows catch every catchable stuck wire, a redundant one really is
+/// caught by no row, and no set of one row fewer catches them all. The
+/// minimality search is a plain loop over every subset of rows, written
+/// here independently of the bit-mask cover table in `atpg.rs`.
+fn atpg_sound_and_minimal(r: &Report) -> Result<(), String> {
+    let a = &r.atpg;
+    let rows = 1u32 << r.extracted.inputs.len();
+    let catchable: Vec<usize> = (0..a.faults.len())
+        .filter(|i| !a.redundant.contains(i))
+        .collect();
+    let mask: u32 = a.tests.iter().fold(0, |m, &t| m | 1 << t);
+    for &i in &a.redundant {
+        if a.detect[i] != 0 {
+            return Err(format!(
+                "fault {i} is listed redundant but rows {:b} catch it",
+                a.detect[i]
+            ));
+        }
+    }
+    if let Some(&i) = catchable.iter().find(|&&i| a.detect[i] & mask == 0) {
+        return Err(format!("the tests miss catchable fault {i}"));
+    }
+    let k = a.tests.len();
+    let smaller = (0u32..1 << rows)
+        .filter(|m| m.count_ones() as usize + 1 == k)
+        .find(|m| catchable.iter().all(|&i| a.detect[i] & m != 0));
+    match smaller {
+        Some(m) => Err(format!(
+            "{k} tests chosen, but rows {m:b} ({} rows) also catch everything",
+            k - 1
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Every verdict line of every accepted design fits 80 columns, so the
+/// one line a judge reads first never wraps in a standard terminal.
+fn verdict_lines_fit(r: &Report) -> Result<(), String> {
+    let text = render(r, false);
+    let wide: Vec<&str> = text
+        .lines()
+        .rev()
+        .take(3)
+        .filter(|l| l.chars().count() > 80)
+        .collect();
+    if wide.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("verdict lines over 80 columns: {wide:?}"))
+    }
+}
+
+/// The union-find oracle and the flood-fill extractor agree on which pins
+/// are connected, on every accepted layout.
+fn oracle_matches_extract(r: &Report) -> Result<(), String> {
+    let e = extract(&r.layout);
+    if oracle_partition(&r.layout) == canonical_groups(&e.pin_component) {
+        Ok(())
+    } else {
+        Err("the oracle and the extractor disagree on the pin partition".to_owned())
+    }
+}
+
 /// Printing and parsing round-trip on every accepted case.
 #[test]
 fn prop_print_parse_roundtrip() {
@@ -240,16 +312,67 @@ fn prop_synth_preserves_function() {
     check_all("prop_synth_preserves_function", synth_preserves_function);
 }
 
-/// Running the same formula twice gives the same report. Output determinism
-/// starts here: if the pipeline depended on hash order or on the clock, two
-/// runs would differ.
+/// The factory test is sound and minimal on every accepted case.
+#[test]
+fn prop_atpg_sound_and_minimal() {
+    check_all("prop_atpg_sound_and_minimal", atpg_sound_and_minimal);
+}
+
+/// Every verdict line fits 80 columns, on every accepted case.
+#[test]
+fn verdict_lines_fit_80_cols() {
+    check_all("verdict_lines_fit_80_cols", verdict_lines_fit);
+}
+
+/// The oracle and the extractor agree on every accepted layout.
+#[test]
+fn oracle_partition_matches_extract() {
+    check_all("oracle_partition_matches_extract", oracle_matches_extract);
+}
+
+/// No generated design is ever refused by tapeout itself: each one is
+/// accepted (routed, DRC-clean, LVS-clean) or cleanly rejected as a user
+/// error. That's the "routing cannot fail" claim, checked on the whole
+/// corpus. It also prints the histogram of die sizes the README quotes
+/// (`cargo test --test properties prop_always -- --nocapture`).
+#[test]
+fn prop_always_routes_and_passes() {
+    let mut sizes: std::collections::BTreeMap<(usize, usize), usize> =
+        std::collections::BTreeMap::new();
+    for case in corpus() {
+        match &case.result {
+            Ok(r) => {
+                *sizes
+                    .entry((r.layout.grid.width(), r.layout.grid.height()))
+                    .or_default() += 1
+            }
+            Err(e) => assert_eq!(
+                e.exit_code(),
+                1,
+                "{}",
+                repro(case, "prop_always_routes_and_passes", &e.to_string())
+            ),
+        }
+    }
+    let widest = sizes.keys().map(|&(w, _)| w).max().unwrap_or(0);
+    let _ = writeln!(
+        std::io::stderr(),
+        "{} layouts, {} die sizes, widest {widest} tiles: {sizes:?}",
+        sizes.values().sum::<usize>(),
+        sizes.len()
+    );
+}
+
+/// Running the same formula twice draws exactly the same picture, byte for
+/// byte, colour codes included. Output determinism starts here: if the
+/// pipeline depended on hash order or on the clock, two runs would differ.
 #[test]
 fn prop_deterministic() {
     for (case, report) in accepted().take(200) {
-        let again = run(&case.formula);
+        let again = run(&case.formula).map(|r| render(&r, true));
         assert_eq!(
             again.as_ref(),
-            Ok(report),
+            Ok(&render(report, true)),
             "{}",
             repro(case, "prop_deterministic", "second run differs")
         );
@@ -381,6 +504,27 @@ fn fuzz_mutated_valid_exprs() {
         mutated_formula,
         &mutation_alphabet(),
     );
+}
+
+/// The corruption sweep on 200 accepted layouts across all sizes: no
+/// missed edit anywhere. Too slow for the default run.
+#[test]
+#[ignore = "200 layouts × ~1,000 edits each; CI tier 2 runs it"]
+fn sweep_many_layouts() {
+    let mut all = SweepTally::default();
+    let layouts: Vec<_> = accepted().collect();
+    let step = (layouts.len() / 200).max(1);
+    for (i, (case, r)) in layouts.iter().step_by(step).take(200).enumerate() {
+        let t = sweep(&r.design, &r.netlist, &r.layout, i as u64);
+        assert_eq!(
+            t.missed,
+            0,
+            "{}",
+            repro(case, "sweep_many_layouts", &format!("{t:?}"))
+        );
+        all.add(&t);
+    }
+    let _ = writeln!(std::io::stderr(), "sweep: {all:?}");
 }
 
 /// Both fuzzers at `TAPEOUT_CASES` scale (100,000 each by default), for the
