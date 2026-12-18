@@ -165,3 +165,37 @@ fn shorted_outputs_name_the_output_pin() {
         ))
     );
 }
+
+/// Two pins with no metal under them are two separate one-pin nets, apart
+/// from each other and from every real piece of metal. The first pin in
+/// pin order (cell 0's `A`) is the one that matters: a key built as
+/// `component_count * i` instead of `component_count + i` would give it
+/// key 0, the id of the first piece of metal in scan order, which on the
+/// hero is net `a`'s wire, so LVS would call the pin connected to the very
+/// net it was cut off from. The other bare pin is input `c`'s, on a
+/// different net, so `a`'s wire still reaches its die pin.
+#[test]
+fn bare_pins_are_separate_nets() {
+    let (_, n) = built("(a&b)|~c");
+    let mut l = layout(&n);
+    let bare = [l.placement.cells[0].pins[0], l.placement.io[2]];
+    for p in bare {
+        let t = l.grid.at_mut(p.x, p.y).unwrap();
+        (t.m1, t.m2, t.via) = (0, 0, false);
+    }
+    let ext = extracted(&n, &l, &extract(&l));
+    // The extracted netlist renumbers its nets, so I check connectivity, not
+    // ids: each bare pin's net turns up exactly once in the whole netlist,
+    // which means no other pin, cell or die, is on it.
+    let uses = |net: NetId| {
+        let cells = ext
+            .gates
+            .iter()
+            .flat_map(|g| g.inputs.iter().chain([&g.output]));
+        let die = ext.inputs.iter().chain(&ext.outputs).map(|(_, id)| id);
+        cells.chain(die).filter(|&&id| id == net).count()
+    };
+    let (pin_a, input_c) = (ext.gates[0].inputs[0], ext.inputs[2].1);
+    assert_ne!(pin_a, input_c);
+    assert_eq!((uses(pin_a), uses(input_c)), (1, 1));
+}
