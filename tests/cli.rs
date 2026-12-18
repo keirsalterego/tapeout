@@ -849,3 +849,110 @@ fn wire_hint_matches_input() {
         assert!(r.stderr.ends_with(hint), "{f}: {}", r.stderr);
     }
 }
+
+/// Every word the argument fuzzer draws from. It's built to hit the
+/// parser's corners, not to be random noise: each flag on its own, with
+/// `=`, with an empty value and with a value of the wrong kind; every
+/// `--break` kind and one that doesn't exist; counts and seeds in and out
+/// of range; `--` and lone dashes; the empty string; and a few characters
+/// that have broken CLIs before (a right-to-left override, an emoji, a
+/// typographic quote).
+const ARG_WORDS: [&str; 33] = [
+    "--no-color",
+    "--no-color=1",
+    "--break",
+    "--break=",
+    "--break=short",
+    "--break=open",
+    "--break=swap",
+    "--break=stuck",
+    "short",
+    "open",
+    "swap",
+    "stuck",
+    "frob",
+    "--seed",
+    "0x5EED",
+    "18446744073709551616",
+    "zz",
+    "2",
+    "0",
+    "100001",
+    "--",
+    "-",
+    "-a",
+    "--frobnicate",
+    "",
+    " ",
+    "(a&b)|~c",
+    "s = a^b; co = a&b",
+    "a &&",
+    "y =",
+    "\u{202e}a&b",
+    "a & 😀",
+    "\u{2018}a\u{2019}",
+];
+
+/// 56 random argument lists through the real binary, each of 0 to 5 words
+/// drawn from [`ARG_WORDS`] or a generated formula (sometimes with one
+/// character knocked out). Every run must end the way the exit-code table
+/// says a user can make it end: 0 (it worked, or `--help`/`--version`) or 1
+/// (bad input, with a message). A crash, a signal or a panic fails inside
+/// [`finish`]; an exit 2 fails here, because exit 2 means tapeout rejected
+/// its own layout or missed a planted fault, which no argument list should
+/// be able to cause.
+///
+/// `verify` as the first word gets a count of 2 right after it, so the run
+/// checks 2 designs instead of the default 10,000, which in a debug build
+/// would take longer than the rest of the suite.
+#[test]
+fn fuzz_cli_args() {
+    use tapeout::generate::{DEFAULT_SEED, gen_design};
+    use tapeout::rng::Rng;
+    let mut rng = Rng::new(DEFAULT_SEED ^ 0xC11);
+    let mut pick = |n: usize| usize::try_from(rng.below(n as u64)).unwrap();
+    let mut codes = [0; 2];
+    for case in 0..56 {
+        let mut args: Vec<String> = Vec::new();
+        for _ in 0..pick(6) {
+            args.push(if pick(4) == 0 {
+                let size = u32::try_from(1 + pick(8)).unwrap();
+                let mut f = gen_design(&mut Rng::new(DEFAULT_SEED ^ case), size);
+                // Every other generated formula loses one character, which
+                // turns most of them into a parse error at a real column.
+                if pick(2) == 0 && !f.is_empty() {
+                    f.remove(pick(f.len()).min(f.len() - 1));
+                }
+                f
+            } else {
+                ARG_WORDS[pick(ARG_WORDS.len())].to_owned()
+            });
+        }
+        if pick(8) == 0 {
+            args.insert(0, "verify".to_owned());
+        }
+        if args.first().is_some_and(|a| a == "verify") {
+            args.insert(1, "2".to_owned());
+        }
+        let r = tapeout(&args);
+        assert!(
+            r.code == 0 || r.code == 1,
+            "case {case}: tapeout {args:?} exited {}\nstderr:\n{}",
+            r.code,
+            r.stderr
+        );
+        codes[usize::from(r.code == 1)] += 1;
+        if r.code == 1 {
+            assert!(
+                r.stderr.starts_with("error: ") || r.stderr.starts_with("usage: "),
+                "case {case}: {args:?}\n{}",
+                r.stderr
+            );
+        }
+    } // Both outcomes must be common, or the fuzzer is only exercising one
+    // path: all exit 1 would mean it never got a chip built at all.
+    assert!(
+        codes[0] >= 3 && codes[1] >= 20,
+        "exit 0 / exit 1 counts: {codes:?}"
+    );
+}
