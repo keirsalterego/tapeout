@@ -190,15 +190,19 @@ fn swept_here(accepted: u64, count: u64) -> bool {
 /// One design through every check, counting passes into `v`.
 ///
 /// Returns `None` for a design the generator can fairly get refused for
-/// ([`fair_rejection`]: nothing to build, or too much), `Some(Ok(()))` when
-/// every check passed, and `Some(Err(check))` with the index of the first
-/// check that failed. Any other refusal of a generated formula fails check
-/// 0, since the front end turned away a formula it should have built.
+/// ([`fair_rejection`]: nothing to build, or too much) when the refusal is
+/// true ([`refusal_holds`]), `Some(Ok(()))` when every check passed, and
+/// `Some(Err(check))` with the index of the first check that failed. Any
+/// other refusal of a generated formula, or a refusal that isn't true,
+/// fails check 0, since the front end turned away a formula it should have
+/// built.
 fn check_design(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<(), usize>> {
-    let built = parse(src).and_then(|design| synth(&design).map(|netlist| (design, netlist)));
-    let (design, netlist) = match built {
-        Ok(pair) => pair,
-        Err(e) if fair_rejection(&e) => return None,
+    let Ok(design) = parse(src) else {
+        return Some(Err(0));
+    };
+    let netlist = match synth(&design) {
+        Ok(netlist) => netlist,
+        Err(e) if fair_rejection(&e) && refusal_holds(&design, &e) => return None,
         Err(_) => return Some(Err(0)),
     };
     if !matches_formula(&design, &netlist) {
@@ -247,6 +251,37 @@ fn matches_formula(d: &Design, n: &Netlist) -> bool {
             .enumerate()
             .all(|(k, (_, e))| (bits >> k & 1 == 1) == eval(e, &names, row))
     })
+}
+
+/// Whether synthesis's refusal tells the truth, checked on the formula's
+/// own truth table with `eval`, not with synthesis's folding: an output it
+/// called constant must be that constant on every row, and one it called a
+/// wire must equal that input on every row. Without this, a synthesis bug
+/// that wrongly folded designs away would only raise the skipped count
+/// under a PASS. "Too large" can't be checked without building the design,
+/// so it's taken on trust; the draw budget still catches a flood of them.
+fn refusal_holds(d: &Design, e: &Error) -> bool {
+    let names = d.inputs();
+    let rows = 0..1u32 << names.len();
+    // `output` names the output when there are several, and is `None` for
+    // the only one.
+    let formula = |output: &Option<String>| match output {
+        Some(name) => d.outputs.iter().find(|(n, _)| n == name).map(|(_, f)| f),
+        None => d.outputs.first().map(|(_, f)| f),
+    };
+    match e {
+        Error::Constant { output, value, .. } => {
+            formula(output).is_some_and(|f| rows.clone().all(|r| eval(f, &names, r) == *value))
+        }
+        Error::JustWire { output, input, .. } => {
+            let bit = names.iter().position(|n| n == input);
+            formula(output).zip(bit).is_some_and(|(f, i)| {
+                rows.clone()
+                    .all(|r| eval(f, &names, r) == (r >> i & 1 == 1))
+            })
+        }
+        _ => true,
+    }
 }
 
 // ANCHOR: sound_and_minimal
@@ -351,6 +386,45 @@ pub fn report(v: &Verification) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refusal is only skipped when it's true on the formula's own truth
+    /// table: synthesis's real refusals hold, and the same errors told
+    /// about designs they don't fit are caught, so a synthesis bug that
+    /// folded real logic away would fail check 0 instead of hiding in the
+    /// skipped count.
+    #[test]
+    fn refusal_holds_only_when_true() {
+        let constant = |value| Error::Constant {
+            output: None,
+            value,
+            simplified: true,
+        };
+        let wire = |output: Option<&str>, input: &str| Error::JustWire {
+            output: output.map(str::to_owned),
+            input: input.to_owned(),
+            simplified: true,
+        };
+        let holds = |src: &str, e: &Error| refusal_holds(&parse(src).unwrap(), e);
+        // The real refusals, straight from synthesis.
+        for src in [
+            "a & 0",
+            "a | 1",
+            "~~a",
+            "a & 1",
+            "p = a ^ b; q = b & 1",
+            "p = a ^ b; q = a & 0",
+        ] {
+            let e = synth(&parse(src).unwrap()).unwrap_err();
+            assert!(holds(src, &e), "{src}: {e:?}");
+        }
+        // The same kinds of error, told about designs they don't fit.
+        assert!(!holds("a & b", &constant(false)));
+        assert!(!holds("a & 0", &constant(true)));
+        assert!(!holds("a & b", &wire(None, "a")));
+        assert!(!holds("a & 1", &wire(None, "z")));
+        assert!(!holds("p = a ^ b; q = b", &wire(Some("p"), "b")));
+        assert!(!holds("p = a ^ b; q = b", &wire(Some("r"), "b")));
+    }
 
     /// A small run passes every check, and its report has its fixed
     /// shape: header, six check lines, the skipped line, then the verdict.
