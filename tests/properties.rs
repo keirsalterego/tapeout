@@ -53,6 +53,7 @@ use tapeout::generate::{
 };
 use tapeout::oracle::{canonical_groups, partition};
 use tapeout::parse::{Expr, eval, parse};
+use tapeout::plant::{KINDS, plant};
 use tapeout::render::render;
 use tapeout::rng::Rng;
 use tapeout::sweep::{SweepTally, sweep};
@@ -361,6 +362,49 @@ fn prop_always_routes_and_passes() {
         "{} layouts, {} die sizes, widest {widest} tiles: {sizes:?}",
         sizes.values().sum::<usize>(),
         sizes.len()
+    );
+}
+
+/// Every kind of `--break` on every accepted case is either caught by a
+/// check or cleanly refused because the chip has no site for it. A fault
+/// that slips through, or any other error, fails with the repro line.
+///
+/// The examples get the same test in `src/plant.rs`; this is the claim
+/// "every planted fault is caught" checked on random designs, two-output
+/// ones included, instead of on seven formulas I picked.
+#[test]
+fn prop_every_planted_fault_caught() {
+    let mut caught = 0;
+    for (case, _) in accepted() {
+        for kind in KINDS {
+            match plant(&case.formula, kind) {
+                Ok(p) if p.caught => caught += 1,
+                Err(Error::BreakNotApplicable { .. }) => {}
+                Ok(_) => panic!(
+                    "{}",
+                    repro(
+                        case,
+                        "prop_every_planted_fault_caught",
+                        &format!("{kind}: no check caught it")
+                    )
+                ),
+                Err(e) => panic!(
+                    "{}",
+                    repro(
+                        case,
+                        "prop_every_planted_fault_caught",
+                        &format!("{kind}: {e}")
+                    )
+                ),
+            }
+        }
+    }
+    // Most designs have a site for most kinds; if almost none did, this
+    // property would pass while planting nothing.
+    let accepted = accepted().count();
+    assert!(
+        caught >= accepted * 2,
+        "only {caught} faults planted on {accepted} designs"
     );
 }
 

@@ -52,7 +52,7 @@ Limits: 4 inputs, 8 gates, 256 bytes. See [Why the limits](#why-the-limits).
 | Level | What is tested | How | Test |
 |---|---|---|---|
 | The chip | every stuck wire in your layout | exhaustive fault simulation, then the exact minimum test set, checked against every smaller set | `minimum_cross_check` |
-| The checker | DRC and LVS themselves | every single wire and via edit near the metal on every layout is caught or proved harmless by a second, independent extractor; `--break` shows one live | `sweep_breakdown_has_no_misses` |
+| The checker | DRC and LVS themselves | every single wire and via edit near the metal on every layout is caught or proved harmless by a second, independent extractor; every swap of two pins' wires is caught; `--break` shows one live, and all four kinds are caught on every random design | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
 | tapeout | its own code | property tests on random designs, every formula up to 2 operators, fuzzing, and mutation testing | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
 
 **Why not test every input?** Here you could: 8 rows for the formula above. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
