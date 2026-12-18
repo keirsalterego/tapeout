@@ -950,24 +950,47 @@ impl<'s> Parser<'s> {
     ///   operator that was typed.
     /// - `=`: item 4, "put a formula after '='".
     ///
-    /// Two cases come before that rule. An error token from the lexer gets
-    /// its own message. And a `&`, `|` or `=` touching the same character
-    /// just before it is the second half of `&&`, `||` or `==`: a
-    /// programmer's operator (items 42 to 44), so the hint names the one to
-    /// use instead.
+    /// Some cases come before that rule. An error token from the lexer gets
+    /// its own message. A `&`, `|` or `=` touching the same character just
+    /// before it is the second half of `&&`, `||` or `==`: a programmer's
+    /// operator (items 42 to 44), so the hint names the one to use instead.
+    /// Where an output starts, a `)` that closes nothing gets item 6's
+    /// "unexpected ')'" (`()` is an empty group, and after an operator the
+    /// operator's hint says more), and an `=` is a missing output name, not
+    /// a missing operand.
     // ANCHOR: operand_error
     fn operand_error(&self) -> Error {
         let t = self.peek(0);
         let col = self.col(t.at);
         let doubled = |c: u8| t.at.checked_sub(1).and_then(|i| self.byte(i)) == Some(c);
+        let before = self.next.checked_sub(1).and_then(|i| self.toks.get(i));
+        let starts_output = matches!(before.map(|t| t.tok), None | Some(Tok::Semi));
+        // Whether some `(` before this point is still open: counting is fine
+        // on an error path, and it tells `()` (an empty group) from a `)`
+        // that closes nothing.
+        let seen = &self.toks[..self.next.min(self.toks.len())];
+        let open = |tok| seen.iter().filter(|t| t.tok == tok).count();
         match t.tok {
             Tok::Bad(c) => return bad_char(c, col),
             Tok::LongName(len) => return Error::IdentTooLong { col, len },
             Tok::Op(op @ ('&' | '|')) if doubled(op as u8) => return programmer_op(op, col),
             Tok::Eq if doubled(b'=') => return programmer_op('=', col),
+            Tok::RParen if starts_output && open(Tok::LParen) <= open(Tok::RParen) => {
+                return syntax(
+                    col,
+                    format!("unexpected ')' at column {col}"),
+                    "remove it, or add the matching '(' before it",
+                );
+            }
+            Tok::Eq if starts_output => {
+                return syntax(
+                    col,
+                    format!("expected an output name before '=' at column {col}"),
+                    "write 'name = formula', e.g. 'y = a & b'",
+                );
+            }
             _ => {}
         }
-        let before = self.next.checked_sub(1).and_then(|i| self.toks.get(i));
         let hint = match before.map(|t| t.tok) {
             Some(Tok::Op(op)) => format!("'{op}' needs a signal on each side, e.g. 'a {op} b'"),
             Some(Tok::Not(op)) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
@@ -1043,6 +1066,13 @@ fn bad_char(c: char, col: usize) -> Error {
         'A'..='Z' | '2'..='9' | '_' => "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)",
         '+' => "'+' is not an operator here: use | for OR",
         '*' => "'*' is not an operator here: use & for AND",
+        '-' => "'-' is not an operator here: for NOT write ~a",
+        // A quote as the very first character means the shell passed the
+        // quotes through, which is what cmd does with single quotes; one
+        // after a name is the maths habit of writing a' for NOT a.
+        '\'' if col == 1 => {
+            "the quotes reached tapeout, so your shell kept them; in cmd use \"...\""
+        }
         '\'' => "use ~a for NOT",
         '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}' => {
             "that is a typographic quote from a document; type a plain ' instead"

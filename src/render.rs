@@ -482,15 +482,23 @@ const WIDTH: usize = 80;
 pub const DRC_PASS: &str = "wiring rules: 0 violations";
 
 // ANCHOR: atpg_pass
-/// The ATPG message on a pass: how many test inputs the factory needs, how
+/// The ATPG message on a pass: how many test rows the factory needs, how
 /// many stuck wires they catch, and the proof that one fewer can't.
 ///
-/// `tests` is the size k of the minimum test set and `detected` the number d
-/// of stuck wires that some input can catch (the redundant ones, which no
-/// input can catch, get their own line instead). The words follow the count:
-/// "1 input catches", "2 inputs catch", "1 catchable stuck wire". With one
-/// test there is no smaller set to rule out, so the "k − 1 can't" clause is
-/// left off; it would also push the line past 80 columns in the worst case.
+/// `tests` is the size k of the minimum test set (the rows on the `tests`
+/// line just above) and `detected` the number d of stuck wires that some
+/// row can catch (the redundant ones, which no row can catch, get their own
+/// line instead): `4 tests catch all 10 catchable stuck wires; no 3 can`.
+///
+/// The wording is the second I tried. The first, `4 inputs catch all 10
+/// catchable stuck wires, 3 can't`, read to a reviewer as "3 wires can't be
+/// caught", since the nearest noun to "3" was "wires", and "inputs" also
+/// collided with the formula's inputs. "Tests" matches the line above, and
+/// "no 3 can" can only mean "no 3 tests can". The words follow the counts
+/// ("1 test catches", "1 catchable stuck wire"), and with one test there is
+/// no smaller set to rule out, so the clause is left off. The worst case,
+/// 16 tests and 56 wires, is exactly 80 columns with the `ATPG  pass  `
+/// prefix.
 ///
 /// # Examples
 ///
@@ -498,19 +506,19 @@ pub const DRC_PASS: &str = "wiring rules: 0 violations";
 /// use tapeout::render::atpg_pass;
 /// assert_eq!(
 ///     atpg_pass(4, 10),
-///     "factory test: 4 inputs catch all 10 catchable stuck wires, 3 can't"
+///     "factory test: 4 tests catch all 10 catchable stuck wires; no 3 can"
 /// );
-/// assert_eq!(atpg_pass(1, 1), "factory test: 1 input catches all 1 catchable stuck wire");
+/// assert_eq!(atpg_pass(1, 1), "factory test: 1 test catches all 1 catchable stuck wire");
 /// ```
 #[must_use]
 pub fn atpg_pass(tests: usize, detected: usize) -> String {
     let wires = if detected == 1 { "wire" } else { "wires" };
     if tests == 1 {
-        format!("factory test: 1 input catches all {detected} catchable stuck {wires}")
+        format!("factory test: 1 test catches all {detected} catchable stuck {wires}")
     } else {
         let fewer = tests.saturating_sub(1);
         format!(
-            "factory test: {tests} inputs catch all {detected} catchable stuck {wires}, {fewer} can't"
+            "factory test: {tests} tests catch all {detected} catchable stuck {wires}; no {fewer} can"
         )
     }
 }
@@ -826,20 +834,20 @@ mod tests {
     fn atpg_verdict_matches_the_spec() {
         assert_eq!(
             verdict("ATPG", &atpg_pass(4, 10)),
-            "ATPG  pass  factory test: 4 inputs catch all 10 catchable stuck wires, 3 can't"
+            "ATPG  pass  factory test: 4 tests catch all 10 catchable stuck wires; no 3 can"
         );
         assert_eq!(
             verdict("ATPG", &atpg_pass(1, 2)),
-            "ATPG  pass  factory test: 1 input catches all 2 catchable stuck wires"
+            "ATPG  pass  factory test: 1 test catches all 2 catchable stuck wires"
         );
         assert_eq!(
             atpg_pass(2, 1),
-            "factory test: 2 inputs catch all 1 catchable stuck wire, 1 can't"
+            "factory test: 2 tests catch all 1 catchable stuck wire; no 1 can"
         );
         let adder = verdict("ATPG", &atpg_pass(6, 34));
         assert_eq!(
             adder,
-            "ATPG  pass  factory test: 6 inputs catch all 34 catchable stuck wires, 5 can't"
+            "ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can"
         );
         assert_eq!(adder.chars().count(), 78);
         assert_eq!(verdict("ATPG", &atpg_pass(16, 56)).chars().count(), 80);

@@ -205,6 +205,11 @@ pub enum Error {
         output: Option<String>,
         /// The value the output is stuck at.
         value: bool,
+        /// `false` when the formula was a bare `0` or `1`; `true` when it held
+        /// an input and only folded to a constant (`a & 0`). The hints
+        /// differ: the first needs an input, the second needs to know its
+        /// input cancelled out.
+        simplified: bool,
     },
     /// An output is just one of the inputs, passed straight through, so the
     /// chip would have no gate to build for it.
@@ -323,31 +328,10 @@ impl Error {
             | Error::Lvs(_)
             | Error::VerifyFailed { .. }
             | Error::BreakNotCaught { .. } => return None,
-            Error::BreakNotApplicable { kind } => match kind.as_str() {
-                "swap" => "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
-                "short" => "use a formula with two inputs, e.g. 'a & b'",
-                "open" => "tapeout '(a&b)|~c' --break open",
-                "stuck" => "tapeout '(a&b)|~c' --break stuck",
-                _ => "tapeout '(a&b)|~c' --break short",
-            },
-            // The only hint that quotes a name: it tells someone who typed
-            // `~~a` on purpose what their formula became.
-            Error::JustWire {
-                input,
-                simplified: true,
-                ..
-            } => {
-                return Some(format!(
-                    "it simplifies to just input {input}; use a formula with a gate, e.g. 'a & b'"
-                ));
+            Error::BreakNotApplicable { kind } => break_hint(kind),
+            Error::JustWire { .. } | Error::Constant { .. } | Error::TooLarge { .. } => {
+                return self.synth_hint();
             }
-            Error::JustWire {
-                simplified: false, ..
-            } => {
-                "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"
-            }
-            Error::TooLarge { .. } => "drop a term; majority 'a&b | a&c | b&c' is 6 gates",
-            Error::Constant { .. } => "give it at least one input, e.g. 'a & b'",
             Error::TooLong { .. } => {
                 "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms"
             }
@@ -359,11 +343,58 @@ impl Error {
             Error::NameClash {
                 default_output: false,
                 ..
-            } => "name the output something else, e.g. 'y = a & b'",
+            } => {
+                "rename the output: inputs and outputs need different names, and outputs can't feed each other"
+            }
             Error::NameClash {
                 default_output: true,
                 ..
             } => "name the output, e.g. 'y = out & a'",
+        };
+        Some(hint.to_owned())
+    }
+
+    /// The hints for the errors synthesis raises: a bare wire, a constant,
+    /// too many gates. Two of them quote what the formula became, so they
+    /// are built here rather than picked from fixed text.
+    fn synth_hint(&self) -> Option<String> {
+        let hint = match self {
+            // The only hint that quotes a name: it tells someone who typed
+            // `~~a` on purpose what their formula became.
+            Error::JustWire {
+                input,
+                simplified: true,
+                ..
+            } => {
+                return Some(format!(
+                    "it simplifies to just input {input}; use a formula with a gate, e.g. 'a & b'"
+                ));
+            }
+            // With two or more outputs the `;` shows the formula was quoted,
+            // so a bare-wire output wasn't the shell's doing.
+            Error::JustWire {
+                output: Some(_),
+                simplified: false,
+                ..
+            } => "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'",
+            Error::JustWire {
+                simplified: false, ..
+            } => {
+                "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"
+            }
+            Error::TooLarge { .. } => "drop a term; majority 'a&b | a&c | b&c' is 6 gates",
+            Error::Constant {
+                value,
+                simplified: true,
+                ..
+            } => {
+                return Some(format!(
+                    "it simplifies to always {}; use a formula whose output can change, e.g. 'a & b'",
+                    u8::from(*value)
+                ));
+            }
+            Error::Constant { .. } => "give it at least one input, e.g. 'a & b'",
+            _ => return None,
         };
         Some(hint.to_owned())
     }
@@ -411,7 +442,7 @@ impl fmt::Display for Error {
             // 0 or 1, not as `false`/`true`: the user wrote formulas, not
             // Rust. With one output there's no name worth printing (it's
             // usually the default `out`), so the sentence changes shape.
-            Error::Constant { output, value } => {
+            Error::Constant { output, value, .. } => {
                 let bit = u8::from(*value);
                 match output {
                     None => write!(f, "constant output (always {bit}): nothing to fabricate"),
@@ -446,6 +477,48 @@ impl fmt::Display for Error {
 /// `Error` is a normal Rust error, so it works with `?` and
 /// `Box<dyn std::error::Error>` in callers that want that. It wraps no other
 /// error, so there's no `source`.
+// ANCHOR: is_invisible
+/// Whether a character would mislead if printed as itself: a control
+/// character, any whitespace but a plain space, or one of the invisible
+/// formatting characters (soft hyphen, zero-width spaces and joiners, the
+/// bidirectional overrides and isolates, the byte-order mark, the tag
+/// characters).
+///
+/// Two places print user text and both use this: the error message names
+/// such a character by code point (`U+202E`), and the CLI's echo of the
+/// formula shows it as `?`. A right-to-left override printed as itself would
+/// reverse the rest of the line on screen, and a zero-width space would make
+/// the caret point one glyph off.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::error::is_invisible;
+/// assert!(is_invisible('\u{202e}') && is_invisible('\u{a0}') && is_invisible('\t'));
+/// assert!(!is_invisible(' ') && !is_invisible('é'));
+/// ```
+#[must_use]
+pub fn is_invisible(c: char) -> bool {
+    // shortcut: a hand-picked list, not the whole Unicode `Cf` table (std
+    // has none); if someone finds an invisible character it misses, I add
+    // its range here and to the test.
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{61c}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{206f}'
+                | '\u{feff}'
+                | '\u{e0000}'..='\u{e007f}'
+        )
+}
+// ANCHOR_END: is_invisible
+
 /// The first line of a DRC rejection: the count, then the first violation
 /// in DRC's order (top-left first), in the same `SHORT at x=2 y=0: ...` form
 /// the `--break` report uses. One violation gets the singular and no
@@ -461,6 +534,18 @@ fn drc_summary(found: &[Violation]) -> String {
         text.push_str(&format!("{lead} {rule} at x={x} y={y}: {}", v.detail));
     }
     text
+}
+
+/// The hint for `--break KIND` on a formula with no site for it (spec §5.3
+/// items 34 to 37): a formula that has one, or the command that shows it.
+fn break_hint(kind: &str) -> &'static str {
+    match kind {
+        "swap" => "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
+        "short" => "use a formula with two inputs, e.g. 'a & b'",
+        "open" => "tapeout '(a&b)|~c' --break open",
+        "stuck" => "tapeout '(a&b)|~c' --break stuck",
+        _ => "tapeout '(a&b)|~c' --break short",
+    }
 }
 
 /// The message for `--break KIND` on a formula with nowhere to plant that
@@ -513,24 +598,7 @@ impl std::error::Error for Error {}
 /// Cost: one `String` of at most 8 bytes, built only when an error is
 /// reported.
 pub(crate) fn quote_char(c: char) -> String {
-    // shortcut: a hand-picked list, not the whole Unicode `Cf` table (std
-    // has none); if someone finds an invisible character it misses, I add
-    // its range here and to the test.
-    let hidden = c.is_control()
-        || (c.is_whitespace() && c != ' ')
-        || matches!(
-            c,
-            '\u{ad}'
-                | '\u{61c}'
-                | '\u{180e}'
-                | '\u{200b}'..='\u{200f}'
-                | '\u{202a}'..='\u{202e}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{206f}'
-                | '\u{feff}'
-                | '\u{e0000}'..='\u{e007f}'
-        );
-    if hidden {
+    if is_invisible(c) {
         // `{:04X}` pads to four hex digits, the usual way to write a code
         // point; characters above U+FFFF simply get more digits.
         format!("U+{:04X}", u32::from(c))
@@ -579,7 +647,7 @@ mod tests {
                     default_output: false,
                 },
                 "output name 'a' is also an input",
-                "name the output something else, e.g. 'y = a & b'",
+                "rename the output: inputs and outputs need different names, and outputs can't feed each other",
             ),
             (
                 Error::NameClash {
@@ -620,6 +688,7 @@ mod tests {
                 Error::Constant {
                     output: None,
                     value: true,
+                    simplified: false,
                 },
                 "constant output (always 1): nothing to fabricate",
                 gate,
@@ -628,6 +697,7 @@ mod tests {
                 Error::Constant {
                     output: Some("co".to_owned()),
                     value: false,
+                    simplified: false,
                 },
                 "output co is always 0: nothing to fabricate",
                 gate,
@@ -640,7 +710,7 @@ mod tests {
             (
                 wire(Some("co"), false),
                 "output co is just input a: nothing to fabricate",
-                shell,
+                "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'",
             ),
             (
                 wire(None, true),

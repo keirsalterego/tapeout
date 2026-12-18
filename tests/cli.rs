@@ -116,6 +116,31 @@ fn control_chars_escaped_in_error_echo() {
     );
 }
 
+/// The echo hides the invisible characters the error names (hostile-tester
+/// finding F1): a right-to-left override, a zero-width space, a byte-order
+/// mark and a tag character each become one `?`, so nothing reorders the
+/// line on screen and the caret still points at the culprit.
+#[test]
+fn invisible_chars_escaped_in_error_echo() {
+    for (bad, code) in [
+        ('\u{202e}', "U+202E"),
+        ('\u{200b}', "U+200B"),
+        ('\u{feff}', "U+FEFF"),
+        ('\u{e0041}', "U+E0041"),
+    ] {
+        let r = tapeout([format!("a {bad}& b")]);
+        assert_eq!(r.code, 1);
+        assert!(!r.stderr.contains(bad), "{code} echoed raw");
+        assert!(
+            r.stderr.starts_with(&format!(
+                "error: unexpected {code} at column 3\na ?& b\n  ^\n"
+            )),
+            "{:?}",
+            r.stderr
+        );
+    }
+}
+
 /// Spec §5.3 item 28: an unknown long option prints the error, the usage
 /// and the hint that points at `--help`, and exits 1.
 #[test]
@@ -140,7 +165,7 @@ fn dash_a_hints_not() {
     assert_eq!(
         r.stderr,
         format!(
-            "error: unknown option '-a'\n{USAGE}\nhint: for NOT write ~a, or put -- before a formula that starts with -\n"
+            "error: unknown option '-a'\n{USAGE}\nhint: for NOT write ~a, e.g. tapeout '~a & b'\n"
         )
     );
 }
@@ -153,7 +178,7 @@ fn double_dash_allows_leading_dash() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        format!("error: unexpected '-' at column 1\n-a\n^\n{HINT_CHARS}")
+        "error: unexpected '-' at column 1\n-a\n^\nhint: '-' is not an operator here: for NOT write ~a\n"
     );
 }
 

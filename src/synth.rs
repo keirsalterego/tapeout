@@ -412,7 +412,14 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
     for (name, e) in &d.outputs {
         let output = named.then(|| name.clone());
         match fold(e) {
-            Expr::Const(value) => return Err(Error::Constant { output, value }),
+            Expr::Const(value) => {
+                let simplified = !matches!(e, Expr::Const(_));
+                return Err(Error::Constant {
+                    output,
+                    value,
+                    simplified,
+                });
+            }
             Expr::Var(input) => {
                 // Item 22's two hints: a bare name was probably cut short by
                 // the shell; anything else really did simplify to the wire.
@@ -951,6 +958,7 @@ mod tests {
             Err(Error::Constant {
                 output: None,
                 value: true,
+                simplified: false,
             })
         );
         assert_eq!(netlist("a | ~a").gates.len(), 2);
@@ -1016,6 +1024,7 @@ mod tests {
             Err(Error::Constant {
                 output: Some("co".into()),
                 value: false,
+                simplified: true,
             })
         );
     }

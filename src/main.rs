@@ -51,7 +51,7 @@ use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::sync::OnceLock;
-use tapeout::error::Error;
+use tapeout::error::{Error, is_invisible};
 use tapeout::generate::parse_seed;
 use tapeout::plant::{KINDS, kinds_list, plant};
 use tapeout::render::{render, render_break};
@@ -480,7 +480,7 @@ fn unknown_option(arg: &str) -> Error {
     let hint = if arg.starts_with("--") {
         "tapeout --help lists every option"
     } else {
-        "for NOT write ~a, or put -- before a formula that starts with -"
+        "for NOT write ~a, e.g. tapeout '~a & b'"
     };
     usage(
         format!("unknown option '{}'\n{USAGE}", printable(arg)),
@@ -645,12 +645,15 @@ fn color_enabled(
 }
 // ANCHOR_END: color_enabled
 
-/// Makes user text safe to echo on a terminal: every control character
-/// becomes one `?` (spec §5.8).
+/// Makes user text safe to echo on a terminal: every character that
+/// [`is_invisible`] flags becomes one `?`.
 ///
-/// "Control character" means exactly what [`char::is_control`] tests: C0
-/// (U+0000 to U+001F, which includes tab, CR and LF), DEL (U+007F) and C1
-/// (U+0080 to U+009F). Echoed raw, these do damage on a terminal:
+/// That's every control character (C0 from U+0000 to U+001F, which includes
+/// tab, CR and LF; DEL; C1 from U+0080 to U+009F), any whitespace but a
+/// plain space (a non-breaking space looks like a space but isn't one), and
+/// the invisible formatting characters. The error message above the echo
+/// names such a character by code point; the echo must not then print it
+/// raw. Echoed raw, they do damage on a terminal:
 ///
 /// - ESC starts a sequence the terminal acts on: `ESC [2J` clears the
 ///   screen, others recolour the rest of the output or retitle the window.
@@ -659,6 +662,9 @@ fn color_enabled(
 /// - Tab and LF break the caret: a tab can be up to 8 columns wide and an
 ///   LF starts a new line, so a caret counted in characters would point at
 ///   the wrong place.
+/// - A right-to-left override (U+202E) reverses the rest of the line on
+///   screen, and a zero-width space shifts every glyph after it by nothing,
+///   so the caret lands under the wrong character.
 ///
 /// Mapping each one to exactly one character keeps the echo exactly as many
 /// characters long as the input, so a caret computed from the parser's
@@ -668,7 +674,7 @@ fn color_enabled(
 // ANCHOR: printable
 fn printable(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_control() { '?' } else { c })
+        .map(|c| if is_invisible(c) { '?' } else { c })
         .collect()
 }
 // ANCHOR_END: printable
@@ -856,7 +862,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
     #[rustfmt::skip]
-    const FORMULA_HINTS: [(&str, &str); 33] = [
+    const FORMULA_HINTS: [(&str, &str); 40] = [
         ("", "type a formula, e.g. tapeout '(a&b)|~c'"),
         ("a &", "'&' needs a signal on each side, e.g. 'a & b'"),
         ("a |", "'|' needs a signal on each side, e.g. 'a | b'"),
@@ -871,13 +877,20 @@ mod tests {
         ("a + b", "'+' is not an operator here: use | for OR"),
         ("a * b", "'*' is not an operator here: use & for AND"),
         ("a'", "use ~a for NOT"),
+        ("'a&b'", "the quotes reached tapeout, so your shell kept them; in cmd use \"...\""),
+        ("a - b", "'-' is not an operator here: for NOT write ~a"),
+        (")a", "remove it, or add the matching '(' before it"),
+        ("=a", "write 'name = formula', e.g. 'y = a & b'"),
+        ("a & 0", "it simplifies to always 0; use a formula whose output can change, e.g. 'a & b'"),
+        ("p=a&b; q=a|b; r=a", "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'"),
+        ("y = a&b; z = y|c", "rename the output: inputs and outputs need different names, and outputs can't feed each other"),
         ("‘a & b’", "that is a typographic quote from a document; type a plain ' instead"),
         ("“a & b”", "that is a typographic quote from a document; type a plain ' instead"),
         ("a\u{a0}& b", "retype the spaces; copy-paste brought in a non-breaking space"),
         ("a & é", "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces"),
         ("abcdefghi & b", "use a shorter name, e.g. 'a1'"),
         ("a&b&c&d&e", "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""),
-        ("a = a & b", "name the output something else, e.g. 'y = a & b'"),
+        ("a = a & b", "rename the output: inputs and outputs need different names, and outputs can't feed each other"),
         ("out & a", "name the output, e.g. 'y = out & a'"),
         ("a&b|c&d|a&c|b&d|a&d|b&c", "drop a term; majority 'a&b | a&c | b&c' is 6 gates"),
         ("1", "give it at least one input, e.g. 'a & b'"),
@@ -923,10 +936,7 @@ mod tests {
     fn arg_hints() -> Vec<(Vec<OsString>, &'static str)> {
         vec![
             (os(&["--frobnicate"]), "tapeout --help lists every option"),
-            (
-                os(&["-a"]),
-                "for NOT write ~a, or put -- before a formula that starts with -",
-            ),
+            (os(&["-a"]), "for NOT write ~a, e.g. tapeout '~a & b'"),
             (os(&["--no-color=1", "a&b"]), "use --no-color"),
             (
                 vec![not_utf8()],
@@ -1155,17 +1165,19 @@ mod tests {
         );
     }
 
-    /// `printable` replaces exactly the C0, DEL and C1 characters, one `?`
-    /// each, and leaves every other character alone, including non-ASCII
-    /// text, the no-break space and the typographic quotes the parser
-    /// names in its own errors.
+    /// `printable` replaces the C0, DEL and C1 characters and the
+    /// invisible ones (a no-break space, a right-to-left override, a
+    /// zero-width space), one `?` each, and leaves visible text alone:
+    /// non-ASCII letters, emoji, and the typographic quotes the parser names
+    /// in its own errors.
     #[test]
     fn printable_replaces_each_control_char_with_one_mark() {
         assert_eq!(
             printable("a\tb\rc\nd\0e\u{1b}f\u{7f}g\u{80}h\u{9f}i"),
             "a?b?c?d?e?f?g?h?i"
         );
-        assert_eq!(printable("é\u{a0}😀‘’ \u{a1}"), "é\u{a0}😀‘’ \u{a1}");
+        assert_eq!(printable("é\u{a0}😀‘’ \u{a1}"), "é?😀‘’ \u{a1}");
+        assert_eq!(printable("a\u{202e}b\u{200b}c"), "a?b?c");
     }
 
     /// `verify` reads its count and seed in any order, in both seed
