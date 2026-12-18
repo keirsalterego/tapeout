@@ -11,10 +11,10 @@
 //!   long, it nests too deeply, it uses five inputs where the limit is four.
 //!   You can fix these, so every one of them comes with a hint that says how.
 //! - **tapeout is wrong** (exit code 2): the layout I drew fails my own design
-//!   rule check, or it doesn't compute the formula. That's a bug in my code,
-//!   never in yours, and the CLI says so. Those variants arrive with the
-//!   stages that can produce them (DRC, LVS, `verify`, `--break`); this file
-//!   holds the parse-time and synthesis ones for now.
+//!   rule check ([`Error::Drc`]), or it doesn't compute the formula
+//!   ([`Error::Lvs`]). That's a bug in my code, never in yours, and the CLI
+//!   says so, with a line to reproduce it. `verify` and `--break` add their
+//!   own exit-2 variants when they land.
 //!
 //! # One enum for the whole crate
 //!
@@ -50,16 +50,21 @@
 //! anything a terminal would act on or hide goes into the message as its
 //! code point (`U+202E`), never as the raw character.
 
+use crate::drc::Violation;
 use crate::parse::{MAX_DEPTH, MAX_INPUTS, MAX_LEN, MAX_NAME};
 use crate::synth::MAX_GATES;
 use std::fmt;
 
+/// The start of every message that says tapeout refused its own work, the
+/// first line of the CLI's exit-2 block (spec §5.4).
+const REJECTED: &str = "tapeout rejected its own layout:";
+
 /// Everything that can go wrong, from a typo in the formula to a bug in my
 /// own layout.
 ///
-/// For now the enum holds what the parser, synthesis and the command line
-/// can report. Later stages add their variants here (the checkers add `Drc`
-/// and `Lvs`), each with its exit code in [`Error::exit_code`].
+/// The enum holds what the parser, synthesis, the command line and the two
+/// layout checkers can report. Later stages (`verify`, `--break`) add their
+/// variants here, each with its exit code in [`Error::exit_code`].
 ///
 /// Columns, wherever a variant has one, are 1-based **character** columns
 /// counted from the start of the whole input, newlines included. The CLI
@@ -224,17 +229,36 @@ pub enum Error {
         /// without it.
         simplified: bool,
     },
+    /// The layout I drew breaks my own wiring rules: DRC (design rule
+    /// checking: no shorts, no breaks, no stray metal) found at least one
+    /// violation.
+    ///
+    /// The router is built so that this can't happen, so when it does, it's
+    /// a bug in tapeout, never something the user typed: exit 2. I keep the
+    /// whole list, sorted the way [`crate::drc::drc`] returns it, although the
+    /// message shows only the first violation and the count. The list is the
+    /// evidence, and a test or the `--break` report can read all of it.
+    Drc(Vec<Violation>),
+    /// The layout passed DRC but doesn't match the netlist or the formula:
+    /// LVS (layout versus schematic: re-reading the drawn wires to check they
+    /// compute the formula) found a difference.
+    ///
+    /// The string is LVS's own line, `structural: ...` or `functional: ...`
+    /// (see [`crate::lvs::lvs`] for both forms). Like [`Error::Drc`], it's a
+    /// bug in tapeout, so it exits 2.
+    Lvs(String),
 }
 
 impl Error {
     /// The process exit code for this error: 1 for a problem in the user's
     /// input, 2 for a bug in tapeout itself.
     ///
-    /// Every variant so far is the user's to fix, so every one returns 1.
-    /// That includes synthesis's three: a formula that needs too many gates,
-    /// or that leaves nothing to build, is a property of the formula, not a
-    /// fault in tapeout. I match each variant by name, with no `_` arm, so
-    /// adding a variant without deciding its exit code doesn't compile.
+    /// Synthesis's three errors are the user's to fix, like the parser's: a
+    /// formula that needs too many gates, or that leaves nothing to build, is
+    /// a property of the formula, not a fault in tapeout. The two checkers'
+    /// errors are mine: the user gave a good formula, and I drew a bad chip
+    /// for it. I match each variant by name, with no `_` arm, so adding a
+    /// variant without deciding its exit code doesn't compile.
     pub fn exit_code(&self) -> i32 {
         match self {
             Error::Parse { .. }
@@ -248,6 +272,7 @@ impl Error {
             | Error::TooLarge { .. }
             | Error::Constant { .. }
             | Error::JustWire { .. } => 1,
+            Error::Drc(_) | Error::Lvs(_) => 2,
         }
     }
 
@@ -262,8 +287,10 @@ impl Error {
         let hint = match self {
             Error::Parse { hint, .. } | Error::Usage { hint, .. } => return hint.clone(),
             // There's nothing a user can change in the formula to fix a full
-            // disk, so a write failure gets no hint.
-            Error::Io(_) => return None,
+            // disk, so a write failure gets no hint. Nor is there for a layout
+            // I got wrong: the formula was fine, and a hint would suggest
+            // otherwise. The CLI prints a repro line and a report link instead.
+            Error::Io(_) | Error::Drc(_) | Error::Lvs(_) => return None,
             // The only hint that quotes a name: it tells someone who typed
             // `~~a` on purpose what their formula became.
             Error::JustWire {
@@ -361,6 +388,23 @@ impl fmt::Display for Error {
                     "output {name} is just input {input}: nothing to fabricate"
                 ),
             },
+            // The count, then the first violation in DRC's order (top-left
+            // first), in the same `SHORT at x=2 y=0: ...` form the `--break`
+            // report uses. One violation gets the singular and no "first".
+            // An empty list can't come out of `signoff`, but it still prints
+            // a true sentence rather than panicking.
+            Error::Drc(found) => {
+                let count = found.len();
+                let s = if count == 1 { "" } else { "s" };
+                write!(f, "{REJECTED} DRC found {count} violation{s}")?;
+                if let Some(v) = found.first() {
+                    let lead = if count == 1 { ":" } else { "; first:" };
+                    let (rule, x, y) = (v.rule.label(), v.x, v.y);
+                    write!(f, "{lead} {rule} at x={x} y={y}: {}", v.detail)?;
+                }
+                Ok(())
+            }
+            Error::Lvs(line) => write!(f, "{REJECTED} LVS {line}"),
         }
     }
 }
@@ -541,6 +585,54 @@ mod tests {
             assert_eq!(e.to_string(), line);
             assert_eq!(e.hint().as_deref(), Some(hint), "{line}");
             assert_eq!(e.exit_code(), 1, "{line}");
+        }
+    }
+
+    /// §5.4: the checkers' errors are tapeout's bugs, so they exit 2 and give
+    /// no hint. The first line names the check and what it found: DRC's
+    /// count and first violation (singular for one, and a true sentence even
+    /// for an empty list), LVS's own line after `LVS `.
+    #[test]
+    fn checker_errors_exit_2_without_hint() {
+        use crate::drc::Rule;
+        let v = |rule, x, y, detail: &str| Violation {
+            rule,
+            x,
+            y,
+            detail: detail.to_owned(),
+        };
+        let short = v(Rule::Short, 2, 0, "one piece of metal touches nets a and b");
+        let open = v(Rule::Open, 7, 5, "net a is broken into separate pieces");
+        let lead = "tapeout rejected its own layout:";
+        let cases = [
+            (
+                Error::Drc(vec![short.clone(), open]),
+                format!(
+                    "{lead} DRC found 2 violations; first: SHORT at x=2 y=0: \
+                     one piece of metal touches nets a and b"
+                ),
+            ),
+            (
+                Error::Drc(vec![short]),
+                format!(
+                    "{lead} DRC found 1 violation: SHORT at x=2 y=0: \
+                     one piece of metal touches nets a and b"
+                ),
+            ),
+            (Error::Drc(vec![]), format!("{lead} DRC found 0 violations")),
+            (
+                Error::Lvs(
+                    "functional: output out differs at a=1 b=0 c=1: layout 0, formula 1".into(),
+                ),
+                format!(
+                    "{lead} LVS functional: output out differs at a=1 b=0 c=1: layout 0, formula 1"
+                ),
+            ),
+        ];
+        for (e, line) in cases {
+            assert_eq!(e.to_string(), line);
+            assert_eq!(e.hint(), None, "{line}");
+            assert_eq!(e.exit_code(), 2, "{line}");
         }
     }
 
