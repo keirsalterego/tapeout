@@ -374,6 +374,14 @@ mod tests {
         // The tally for the README; the test harness captures it unless
         // run with --nocapture.
         eprintln!("sweep on {} layouts: {all:?}", formulas.len());
+        // The sweep is deterministic, so the README's numbers are pinned
+        // here: a change to the router, DRC or the edit list that moves any
+        // of them fails this line, and the README gets restamped with it.
+        assert_eq!(
+            (all.per_rule, all.harmless, all.total),
+            ([61, 766, 770, 198, 1861, 1653], 306, 5615),
+            "the README quotes this tally"
+        );
     }
 
     /// The 6-gate full adder,
