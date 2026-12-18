@@ -47,7 +47,7 @@
 //! # The `--break` sites
 //!
 //! `tapeout '<formula>' --break <kind>` is specified to plant one fault and
-//! show that the checks find it. Two of the kinds are layout edits, and
+//! show that the checks find it. Three of the kinds change the layout, and
 //! their sites are chosen here, so the negative tests and `--break` plant
 //! exactly the same thing:
 //!
@@ -59,9 +59,15 @@
 //!   Cutting beside a via would leave the via with metal on one layer only,
 //!   and DRC would rightly report VIA before OPEN; cutting beside a pin could
 //!   strip the pin bare. Away from both, the only thing wrong is the break.
+//! - [`swap_edit`] exchanges the nets on the two input pins of the first cell
+//!   that has two different ones. It's the odd one out: it changes the
+//!   placement's labels before routing, not the metal after it, so the
+//!   router draws the wrong circuit perfectly and only LVS can tell.
 
 use crate::extract::{link, pins};
+use crate::place::Placement;
 use crate::route::{E, Layer, Layout, N, S, Tile, W, opposite};
+use crate::synth::Netlist;
 
 /// One deliberate change to a layout's metal.
 ///
@@ -259,6 +265,38 @@ pub fn open_edit(l: &Layout) -> Option<(Edit, (usize, usize))> {
     None
 }
 // ANCHOR_END: open_edit
+
+// ANCHOR: swap_edit
+/// The `--break swap` fault: the first cell, in cell order, whose two input
+/// pins carry different nets, and the placement edit that exchanges those
+/// two nets.
+///
+/// This is the one fault that isn't a change to the metal. The edit goes to
+/// [`crate::layout_with`], which runs it between placement and routing, so
+/// the router reads the swapped labels and wires pin A to B's net and pin B
+/// to A's, legally, with every rule kept. DRC judges the metal against those
+/// same labels and passes it. Only LVS, which never reads the labels, can see
+/// that the chip is wired differently from its netlist; that's the
+/// demonstration.
+///
+/// I look for the site in the netlist, not the placement: cell `g` implements
+/// gate `g`, so the first such gate is the first such cell, and the caller
+/// learns whether there is a site before laying anything out. `None` when no
+/// cell has two different inputs, as for `~a` (one inverter) or `a&a` (a NAND
+/// that reads `a` twice, then an inverter): swapping a net with itself
+/// changes nothing (spec §5.3 item 34).
+pub fn swap_edit(n: &Netlist) -> Option<(usize, impl Fn(&mut Placement))> {
+    let cell = (n.gates.iter()).position(|g| matches!(g.inputs[..], [a, b] if a != b))?;
+    let edit = move |p: &mut Placement| {
+        // A two-input cell's pins are A, B, Y; anything else at this index
+        // isn't the cell the site was found for, so it's left alone.
+        if let Some([a, b, _]) = p.cells.get_mut(cell).map(|c| &mut c.pins[..]) {
+            std::mem::swap(&mut a.net, &mut b.net);
+        }
+    };
+    Some((cell, edit))
+}
+// ANCHOR_END: swap_edit
 
 // ANCHOR: oracle_partition
 /// A second, independent answer to "which pins are connected?": a union-find
@@ -626,6 +664,38 @@ mod tests {
         wire(&mut l, &[(0, 0), (1, 0)]);
         l.placement.io = vec![pin(0, 0, 0), pin(1, 0, 0)];
         assert_eq!(open_edit(&l), None);
+    }
+
+    /// On the hero, `--break swap` picks cell 0, `ND2(a, b)`, and its edit
+    /// exchanges exactly the nets on that cell's pins A and B: nothing else
+    /// in the placement changes, and a second swap puts everything back.
+    #[test]
+    fn swap_relabels_the_first_two_input_cell() {
+        let n = crate::place::fixtures::hero();
+        let (cell, swap) = swap_edit(&n).unwrap();
+        assert_eq!(cell, 0);
+        let clean = crate::place::place(&n);
+        let mut p = clean.clone();
+        swap(&mut p);
+        let nets: Vec<usize> = p.cells[0].pins.iter().map(|q| q.net.0).collect();
+        assert_eq!(nets, [1, 0, 3]);
+        assert_eq!(p.cells[1..], clean.cells[1..]);
+        assert_eq!(p.io, clean.io);
+        swap(&mut p);
+        assert_eq!(p, clean);
+    }
+
+    /// The site is the first cell with two different inputs, wherever it
+    /// is: in `a&~b|c^d` cell 0 is an inverter, so the site is cell 1. With
+    /// no such cell at all, `~a` (one inverter) and `a&a` (a NAND reading
+    /// `a` twice), there is nothing to swap (spec §5.3 item 34).
+    #[test]
+    fn swap_needs_two_different_inputs() {
+        let built = |src| crate::synth::synth(&crate::parse::parse(src).unwrap()).unwrap();
+        assert_eq!(swap_edit(&built("a&~b|c^d")).map(|s| s.0), Some(1));
+        for src in ["~a", "a&a"] {
+            assert!(swap_edit(&built(src)).is_none(), "{src}");
+        }
     }
 
     /// The oracle and the extractor agree on which pins are connected, on
