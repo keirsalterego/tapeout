@@ -83,7 +83,7 @@ formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1
   ~ binds tightest, then &, then ^, then |:  a | b & c  means  a | (b & c)
   y = <formula> names the output (default: out)
-  s = a^b; co = a&b  two outputs: separate with ;, name each one
+  s = a^b; co = a&b  several outputs: separate with ;, name each one
   at most 4 inputs, 8 gates, 256 bytes; names are a-z then a-z 0-9 _ (max 8)
   quote it: '...' in bash, zsh and PowerShell; \"...\" in cmd
 

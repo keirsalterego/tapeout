@@ -131,7 +131,7 @@
 use crate::Report;
 use crate::atpg::coverage;
 use crate::drc::Violation;
-use crate::parse::{Design, eval};
+use crate::parse::{Design, Expr, eval};
 use crate::place::Cell;
 use crate::plant::Planted;
 use crate::route::{Layout, Tile};
@@ -404,12 +404,17 @@ pub fn key(color: bool) -> String {
 /// 16 rows per check, so I evaluate the tree directly each time instead of
 /// building and caching a truth table first.
 ///
-/// The order is fixed, so the output is the same on every run: first one
-/// line per (input, output) pair, inputs in sorted order and outputs in
-/// formula order within each input, then one line per constant output. A
-/// constant output gets both kinds of line, because both statements are
-/// true and the spec lists them as independent rules. With one output the
-/// lines say "the output"; with two or more they name it.
+/// With two or more outputs, an input gets a note only when it changes
+/// *none* of them. My first version wrote one line per (input, output)
+/// pair, as the spec said, and a reviewer counted 24 notes for eight
+/// inverters: it's normal for one output of several to ignore some inputs,
+/// so those lines were noise around the one fact worth telling, an input
+/// nothing uses.
+///
+/// The order is fixed, so the output is the same on every run: the inputs in
+/// sorted order, then one line per constant output, in formula order. An
+/// input of a constant output can get both kinds of line, because both
+/// statements are true.
 ///
 /// Notes never change the exit code: a design with notes still passes.
 ///
@@ -436,14 +441,13 @@ pub fn notes(d: &Design) -> Vec<String> {
         // `i` is below `vars.len()`, which is below 32 once `rows` exists,
         // so this shift can't overflow.
         let bit = 1u32 << i;
-        for (name, e) in &d.outputs {
-            if (0..rows).all(|r| eval(e, &vars, r) == eval(e, &vars, r ^ bit)) {
-                out.push(if named {
-                    format!("note: input {input} does not affect output {name}")
-                } else {
-                    format!("note: input {input} does not affect the output")
-                });
-            }
+        let ignored = |e: &Expr| (0..rows).all(|r| eval(e, &vars, r) == eval(e, &vars, r ^ bit));
+        if d.outputs.iter().all(|(_, e)| ignored(e)) {
+            out.push(if named {
+                format!("note: input {input} does not affect any output")
+            } else {
+                format!("note: input {input} does not affect the output")
+            });
         }
     }
     for (name, e) in &d.outputs {
@@ -783,25 +787,21 @@ mod tests {
         );
     }
 
-    /// With two or more outputs each note names its output, and the pairs
-    /// come input by input, outputs in formula order within each: every
-    /// line about `a` (which only the constant `z` ignores), then `b`
-    /// (missing from `s`), then `c` (missing from `co`), and last the line
-    /// saying `z` never changes.
+    /// With two or more outputs, an input that some output ignores is
+    /// normal and gets no note; only an input that no output uses does
+    /// (`d` here, which cancels in `s` and is absent from `co`). A constant
+    /// output still gets its own line, naming it.
     #[test]
     fn two_output_notes_name_the_output() {
-        let d = design(&["s = a ^ c", "co = a & b", "z = b & ~b"]);
+        let d = design(&["s = a & (d | ~d)", "co = a & b", "z = b & ~b"]);
         assert_eq!(
             notes(&d),
             [
-                "note: input a does not affect output z",
-                "note: input b does not affect output s",
-                "note: input b does not affect output z",
-                "note: input c does not affect output co",
-                "note: input c does not affect output z",
+                "note: input d does not affect any output",
                 "note: output z is always 0, so some stuck wires can never change it",
             ]
         );
+        assert!(notes(&design(&["s = a ^ c", "co = a & b"])).is_empty());
     }
 
     /// The exit-0 verdict lines of spec §5.5, word for word: the check name
