@@ -67,7 +67,7 @@ pub struct Planted {
     pub layout: Layout,
     /// The tile the `X` replaces: where the fault was planted.
     pub mark: (usize, usize),
-    /// The lines under the drawing (spec §5.6): for `stuck` the test rows
+    /// The lines under the drawing: for `stuck` the test rows
     /// first; then the `planted:` line, the three check lines and the
     /// `caught:` line.
     pub lines: Vec<String>,
@@ -130,7 +130,7 @@ pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
 }
 // ANCHOR_END: plant
 
-/// Runs signoff on a damaged layout and writes the lines spec §5.6 shows:
+/// Runs signoff on a damaged layout and writes the `--break` lines:
 /// `planted:`, then DRC, LVS and ATPG in order, with every check after the
 /// failing one `not run`, then `caught:`.
 fn checked(
@@ -279,7 +279,7 @@ fn stuck_rows(n: &Netlist, fault: &Fault, tests: &[u32]) -> (Vec<String>, Option
 mod tests {
     use super::*;
 
-    /// Spec §5.6, character for character on the hero (coordinates
+    /// The `--break` blocks, character for character on the hero (coordinates
     /// included, since the layout is fixed): each kind is caught by its
     /// check, the `planted:` line sits right before the check lines, and
     /// the last line says who caught it.
@@ -354,7 +354,7 @@ mod tests {
     }
 
     /// A formula with no site for a kind gets the clean error, not a panic
-    /// or a fake fault (spec §5.3 items 34 and 35).
+    /// or a fake fault.
     #[test]
     fn no_site_is_a_clean_error() {
         for (src, kind) in [("~a", "swap"), ("a&a", "swap"), ("~a", "short")] {

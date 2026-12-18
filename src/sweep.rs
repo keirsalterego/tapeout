@@ -255,7 +255,7 @@ mod tests {
         }
     }
 
-    /// Spec row `sweep_breakdown_has_no_misses`: every edit to 8 small clean
+    /// Every edit to 8 small clean
     /// layouts (the six examples, `~(a&b)` and the half adder) is caught by
     /// DRC or LVS or proven harmless; none is missed. The tally is printed
     /// (`--nocapture`) because the README quotes it.
@@ -288,7 +288,7 @@ mod tests {
         );
     }
 
-    /// Spec row `sweep_covers_two_output_design`: the 6-gate full adder,
+    /// The 6-gate full adder,
     /// two outputs sharing three inputs, has no missed edit either.
     #[test]
     fn sweep_covers_two_output_design() {

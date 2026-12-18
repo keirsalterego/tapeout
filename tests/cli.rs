@@ -8,7 +8,7 @@
 //! bytes that aren't UTF-8, a closed pipe, a full disk.
 //!
 //! Most error texts are compared whole, not with `contains`, because the
-//! spec (§5.3) fixes every line, and a stray extra line (a second hint, a
+//! spec fixes every line, and a stray extra line (a second hint, a
 //! Rust panic message, an escape character) is exactly the kind of thing a
 //! `contains` check would miss.
 
@@ -18,22 +18,18 @@ use std::io::Write;
 use std::process::Stdio;
 use support::{Run, finish, tapeout, tapeout_cmd};
 
-/// The usage block (spec §5.2), as printed on stderr with no arguments and
+/// The usage block, as printed on stderr with no arguments and
 /// after an unknown option.
-///
-/// The spec's usage has a `tapeout verify  ·  ` part on the second line;
-/// it stays out until `verify` exists, so the usage never offers a command
-/// that would fail.
 const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
        tapeout verify  ·  tapeout --help";
 
 /// The hero formula, the one the README and the book lead with.
 const HERO: &str = "(a&b)|~c";
 
-/// The key line printed directly under the drawing (spec §4.10).
+/// The key line printed directly under the drawing.
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
-/// The help text for what has merged so far (spec §5.2): no `verify` lines,
+/// The help text for what has merged so far: no `verify` lines,
 /// no `--break` option, usage part or examples, no two-output `;` line.
 ///
 /// I write it out in full here, instead of importing the binary's copy, so
@@ -71,10 +67,10 @@ examples:
 ";
 
 /// The hint every "formula uses a character it can't" error ends with
-/// (spec §5.3 item 15).
+///.
 const HINT_CHARS: &str = "hint: formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces\n";
 
-/// Spec §5.3 item 2 end to end: a parse error exits 1 and prints the error,
+/// End to end: a parse error exits 1 and prints the error,
 /// the formula, a caret under column 4 (just past the text, where the
 /// missing operand belongs) and the hint, and nothing on stdout.
 #[test]
@@ -89,7 +85,7 @@ fn parse_error_exit_1_with_caret() {
 }
 
 /// The caret counts characters, and the echo turns a tab into one `?`
-/// (spec §5.8), so the caret still lands under `é` at column 5: a tab
+///, so the caret still lands under `é` at column 5: a tab
 /// echoed as itself would push the text right by up to 8 columns, and `é`
 /// counted as its 2 UTF-8 bytes would push the caret one too far.
 #[test]
@@ -141,7 +137,7 @@ fn invisible_chars_escaped_in_error_echo() {
     }
 }
 
-/// Spec §5.3 item 28: an unknown long option prints the error, the usage
+/// An unknown long option prints the error, the usage
 /// and the hint that points at `--help`, and exits 1.
 #[test]
 fn unknown_flag_usage() {
@@ -155,7 +151,7 @@ fn unknown_flag_usage() {
     );
 }
 
-/// Spec §5.3 item 29: `-a` is the most likely way to type "NOT a" by
+/// `-a` is the most likely way to type "NOT a" by
 /// mistake, so its hint says how to write NOT and how to pass a formula
 /// that really starts with `-`.
 #[test]
@@ -190,7 +186,7 @@ fn repeated_no_color_ok() {
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
 
-/// Spec §5.3 item 30: `--no-color=1` gets its own message, not "unknown
+/// `--no-color=1` gets its own message, not "unknown
 /// option", because the option is known and only the value is wrong.
 #[test]
 fn no_color_with_value_is_usage() {
@@ -202,7 +198,7 @@ fn no_color_with_value_is_usage() {
     );
 }
 
-/// `-V` wins over a formula next to it (spec §5.1): the version prints and
+/// `-V` wins over a formula next to it: the version prints and
 /// the formula is never run.
 #[test]
 fn version_wins() {
@@ -248,7 +244,7 @@ fn broken_pipe_no_panic() {
 }
 
 /// stdout on a full disk (`/dev/full` answers every write with ENOSPC) is
-/// a real failure: spec §5.3 item 41, exit 1, the OS's own reason, no hint.
+/// a real failure: exit 1, the OS's own reason, no hint.
 #[cfg(target_os = "linux")]
 #[test]
 fn stdout_full_errors_cleanly() {
@@ -323,7 +319,7 @@ fn piped_stdin_is_ignored() {
 }
 
 /// A 30,000-byte argument is refused by its length before a single
-/// character is parsed (spec §5.3 item 17) and isn't echoed back.
+/// character is parsed and isn't echoed back.
 #[test]
 fn huge_arg() {
     let r = tapeout(["a".repeat(30_000)]);
@@ -343,7 +339,7 @@ fn nul_in_arg_rejected_by_os() {
     assert!(spawned.is_err(), "the OS accepted a NUL in an argument");
 }
 
-/// Spec §5.3 item 31: an argument that isn't valid UTF-8 (a stray `0xFF`
+/// An argument that isn't valid UTF-8 (a stray `0xFF`
 /// byte on Unix, a lone surrogate on Windows) is an error naming its
 /// position, not a panic (`std::env::args` would panic on it).
 #[test]
@@ -366,7 +362,7 @@ fn non_utf8_arg_exit_1() {
     );
 }
 
-/// §7 Task 12: the half adder, two outputs over two inputs, runs and exits
+/// The half adder, two outputs over two inputs, runs and exits
 /// 0. Synthesis builds it in 3 gates: XR2 for the sum, and for the carry a
 /// NAND and an inverter (cheaper than a NOR of two inverted inputs).
 #[test]
@@ -377,7 +373,7 @@ fn half_adder_3_gates() {
     assert_eq!(tapeout(["--no-color", src]).code, 0);
 }
 
-/// §7 Task 12: both forms of the full adder (6 gates: 3 XR2 and 3 ND2; and
+/// Both forms of the full adder (6 gates: 3 XR2 and 3 ND2; and
 /// the 8-gate majority-carry form) route, pass DRC, and pass LVS with the
 /// two-output wording, on every input row of both outputs.
 #[test]
@@ -402,8 +398,8 @@ fn full_adder_routes_and_passes() {
     }
 }
 
-/// §7 Task 12: with two outputs, a constant or bare-wire output is named in
-/// its error (§5.3 items 21 and 22, named forms), so the user knows which
+/// With two outputs, a constant or bare-wire output is named in
+/// its error, so the user knows which
 /// of the outputs to fix.
 #[test]
 fn per_output_constant_named() {
@@ -425,7 +421,7 @@ fn per_output_constant_named() {
     );
 }
 
-/// §7 Task 12: the 8-gate budget counts both outputs together. A 3-input
+/// The 8-gate budget counts both outputs together. A 3-input
 /// XOR and majority over 4 inputs is exactly 8 gates and fits; a 4-input
 /// XOR with the same majority is 9 and is refused.
 #[test]
@@ -443,7 +439,7 @@ fn two_outputs_4_inputs_8_gates() {
     );
 }
 
-/// §7 Task 9c: a small `verify` run passes every check, exits 0, and ends
+/// A small `verify` run passes every check, exits 0, and ends
 /// on the PASS line.
 #[test]
 fn verify_small_n() {
@@ -453,7 +449,7 @@ fn verify_small_n() {
     assert!(last.starts_with("verify: PASS  3 designs · "), "{last}");
 }
 
-/// §7 Task 9c: bad `verify` arguments exit 1 with §5.3 items 38 to 40.
+/// Bad `verify` arguments exit 1, with a message naming the word that didn't fit.
 #[test]
 fn verify_bad_args_exit_1() {
     for (args, first) in [
@@ -484,7 +480,7 @@ fn verify_bad_args_exit_1() {
     }
 }
 
-/// §7 Task 9c: one seed, one run. Two runs with the same arguments print
+/// One seed, one run. Two runs with the same arguments print
 /// the same bytes once the time at the end of the last line is removed.
 #[test]
 fn verify_same_seed_same_output() {
@@ -499,7 +495,7 @@ fn verify_same_seed_same_output() {
     assert_eq!(strip(a.stdout), strip(b.stdout));
 }
 
-/// §7 Task 9d: `short`, `open` and `swap` on the hero and the 6-gate full
+/// `short`, `open` and `swap` on the hero and the 6-gate full
 /// adder all exit 0 (the fault was caught), with the `planted:` line right
 /// before the check lines, exactly one FAIL, the later checks `not run`, and
 /// the last line saying who caught it.
@@ -531,8 +527,8 @@ fn break_verdict_lines() {
     }
 }
 
-/// §7 Task 9d: the drawing marks the fault with an `X` on the tile spec
-/// §5.6 names, so the picture shows the damage itself: the middle of the
+/// The drawing marks the fault with an `X` on the tile spec
+/// `--break` names, so the picture shows the damage itself: the middle of the
 /// bridge on the west edge for a short, the cut wire for an open, the
 /// swapped pin for a swap. Rows count from the top of the die, columns
 /// from its west edge, after the input-name column.
@@ -548,7 +544,7 @@ fn break_marks_the_spot() {
     }
 }
 
-/// §7 Task 9d: formulas with no site for the fault get §5.3 items 34 and
+/// Formulas with no site for the fault get a clean error,
 /// 35, exit 1.
 #[test]
 fn break_no_site_exit_1() {
@@ -575,8 +571,8 @@ fn break_no_site_exit_1() {
     }
 }
 
-/// §7 Task 9d: a misspelled kind, a missing one and a second `--break` are
-/// usage errors (§5.3 items 33, 32 and 46), exit 1.
+/// A misspelled kind, a missing one and a second `--break` are
+/// usage errors, exit 1.
 #[test]
 fn break_unknown_kind_usage() {
     for (args, first) in [
@@ -599,14 +595,14 @@ fn break_unknown_kind_usage() {
     }
 }
 
-/// §7 Task 9d: `--help` names every kind in `KINDS`.
+/// `--help` names every kind in `KINDS`.
 #[test]
 fn break_kinds_in_help() {
     let help = tapeout(["--help"]).stdout;
     assert!(help.contains(&tapeout::plant::KINDS.join(" ")), "{help}");
 }
 
-/// §7 Task 9d (`stuck`): on every example and the adder, the stuck wire is
+/// On every example and the adder, the stuck wire is
 /// caught by at least one FAIL row of the factory test, and the `X` sits on
 /// a cell's output pin (the driver of the stuck wire).
 #[test]
@@ -630,16 +626,13 @@ fn break_stuck_caught_on_examples() {
     }
 }
 
-/// Flags may come after the formula (spec §5.1): `'a&b' --no-color` runs
+/// Flags may come after the formula: `'a&b' --no-color` runs
 /// the formula `a&b`, rather than reading `--no-color` as formula text.
 #[test]
 fn flags_anywhere() {
     let r = tapeout(["a&b", "--no-color"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
-
-// From here on, the tests wait for stages that haven't merged into `run`
-// and `render` yet. Each one is the spec's row, word for word.
 
 /// Fails unless every line of `stdout` fits in `cols` columns and there are
 /// at most `rows` lines. Box-drawing characters are one column wide, so
@@ -653,7 +646,7 @@ fn assert_fits(r: &Run, rows: usize, cols: usize) {
 }
 
 /// The MVP: the hero passes, and the DRC and LVS verdict lines of spec
-/// §5.5 appear exactly, one after the other. No check mark anywhere: the
+/// appear exactly, one after the other. No check mark anywhere: the
 /// verdict is in words.
 #[test]
 fn mvp_example_passes() {
@@ -705,12 +698,12 @@ fn verdict_only_on_exit_0() {
     }
 }
 
-/// Every non-ASCII character in the drawing is one of the glyphs spec §4.10
+/// Every non-ASCII character in the drawing is one of the allowed glyphs
 /// allows, so the picture looks the same in any terminal font that has the
 /// box-drawing block.
 #[test]
 fn render_uses_allowed_glyphs() {
-    // Spec §4.10's set, plus the double lines of the die's outline.
+    // The drawing's set, plus the double lines of the die's outline.
     const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗╚╝═║";
     for f in tapeout::generate::EXAMPLES {
         let r = tapeout(["--no-color", f]);
@@ -767,7 +760,7 @@ fn semantic_dont_care_note() {
     );
 }
 
-/// Spec §5.3 item 21: a constant output has nothing to build, exit 1.
+/// A constant output has nothing to build, exit 1.
 #[test]
 fn constant_exit_1() {
     let r = tapeout(["1"]);
@@ -781,7 +774,7 @@ fn constant_exit_1() {
 }
 
 /// `tapeout a&b|~c` unquoted in bash runs `tapeout a` in the background;
-/// all tapeout sees is `a`. Spec §5.3 item 22's hint says so and shows the
+/// all tapeout sees is `a`. The hint says so and shows the
 /// quoting.
 #[test]
 fn bare_wire_hints_quoting() {
@@ -811,9 +804,8 @@ fn verify_word_after_double_dash_is_expression() {
 }
 
 /// `tapeout y = a ^ b` with no quotes arrives as five arguments; they're
-/// joined with single spaces into one formula. (Until synthesis merges,
-/// running only the first word, `y`, would also exit 0, so this test can't
-/// tell the difference yet.)
+/// joined with single spaces into one formula. Running only the first word
+/// would fail (`y` is a bare wire), so exit 0 shows all five arrived.
 #[test]
 fn multiple_args_are_joined() {
     let r = tapeout(["y", "=", "a", "^", "b"]);
@@ -843,7 +835,7 @@ fn piped_output_has_no_color() {
     assert!(!r.stdout.contains("\x1b["), "{:?}", r.stdout);
 }
 
-/// Spec §5.3 item 22 has two hints, and the right one depends on what was
+/// A bare wire has two hints, and the right one depends on what was
 /// typed: a bare `a` was probably cut short by the shell, while `~~a` and
 /// `a&1` were typed in full and only simplify to a wire.
 #[test]

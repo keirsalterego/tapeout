@@ -20,10 +20,10 @@
 //! - **stderr contains `internal error`.** That is the first line my own
 //!   hook prints. It means the binary did panic and caught it, which is the
 //!   safety net working, but still a bug in tapeout, never an expected
-//!   result (spec §6.5).
+//!   result.
 //!
 //! Spawning costs a few milliseconds, and the whole suite has a budget of
-//! 160 spawns (spec §6.1), so each test spawns only what it needs.
+//! 160 spawns, so each test spawns only what it needs.
 
 // Helper-only files under `tests/` aren't test functions, so clippy's
 // "allow unwrap in tests" setting doesn't reach them; a failed unwrap here
@@ -39,7 +39,7 @@ use std::process::{Command, Output};
 /// lost in practice, and a test that wants to see a stray byte (an escape
 /// character, say) still finds it, because only invalid UTF-8 is replaced.
 pub struct Run {
-    /// The process exit code: 0, 1 or 2 for tapeout (spec §5.4).
+    /// The process exit code: 0, 1 or 2 for tapeout.
     pub code: i32,
     /// Everything written to stdout.
     pub stdout: String,

@@ -27,9 +27,9 @@ fn relabelled(src: &str, edit: impl Fn(&mut Placement)) -> Result<Netlist, Error
     signoff(&d, &n, &l)
 }
 
-/// Task 6: `--break swap` on the hero exchanges the nets of cell 0's pins A
+/// `--break swap` on the hero exchanges the nets of cell 0's pins A
 /// and B before routing. The geometry is legal, so DRC passes, and LVS
-/// names the first pin that is wrong, in the user's names, with §5.6's exact
+/// names the first pin that is wrong, in the user's names, with the exact
 /// line. A NAND doesn't care which input is which, so the chip still
 /// computes the formula, and the message says so.
 #[test]
@@ -49,11 +49,11 @@ fn swapped_pins_caught() {
     );
 }
 
-/// Task 6: the hero's layout checked against a different formula,
+/// The hero's layout checked against a different formula,
 /// `(a|b)|~c`. Every pin is where the netlist puts it, so the structural
 /// check passes, and only the functional check can see that the netlist
 /// doesn't compute this formula: on row a=1 b=0 c=1 the chip gives 0 and
-/// the formula 1. That's the §4.8 line, word for word.
+/// the formula 1. That's LVS's functional line, word for word.
 #[test]
 fn functional_mismatch_caught() {
     let (_, n) = built("(a&b)|~c");

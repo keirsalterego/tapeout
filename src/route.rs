@@ -115,7 +115,7 @@
 //!    which the pins reserve on M1 only, so the track crosses them (at (6, 5)
 //!    in the hero).
 //!
-//! The pre-kickoff Python model of this construction routed over 105,000
+//! Before kickoff I checked this construction on paper and against 105,000
 //! designs with no failure, and the property test in this module checks the
 //! Rust on 500 random netlists, with a shadow owner map that fails if any
 //! tile layer ever holds two nets.
@@ -273,7 +273,7 @@ impl Grid {
 
     /// Mutable access to the tile at `(x, y)`, or `None` off the die.
     ///
-    /// Crate-private, like [`Grid::tiles_mut`]: only the router and the
+    /// Crate-private: only the router and the
     /// corruption injector may change a layout.
     pub(crate) fn at_mut(&mut self, x: usize, y: usize) -> Option<&mut Tile> {
         if x < self.w && y < self.h {
@@ -287,17 +287,6 @@ impl Grid {
     #[must_use]
     pub fn tiles(&self) -> &[Tile] {
         &self.tiles
-    }
-
-    /// All tiles, mutably. Crate-private: tests change a finished layout only
-    /// through the corruption injector, so every deliberate fault goes through
-    /// one audited path.
-    #[expect(
-        dead_code,
-        reason = "the corruption injector uses it; it lands with DRC"
-    )]
-    pub(crate) fn tiles_mut(&mut self) -> &mut [Tile] {
-        &mut self.tiles
     }
 
     /// The neighbouring tile position in direction `dir`, or `None` at the
@@ -406,7 +395,7 @@ pub fn route(n: &Netlist, p: Placement) -> Layout {
 // ANCHOR_END: route
 
 // ANCHOR: assign_tracks
-/// Assigns every track its column, in the fixed order of §4.5.
+/// Assigns every track its column, in the fixed order described above.
 ///
 /// A pin belongs to the gap that holds its **access tile**, the tile beside
 /// it on its outward side. In each gap, offset 0 (the access tiles of the west
@@ -723,7 +712,7 @@ mod tests {
         })
     }
 
-    /// §7 Task 4: on each of the six examples, parsed and synthesised the
+    /// On each of the six examples, parsed and synthesised the
     /// way `run` does it, each net's walk reaches exactly the pins labelled
     /// with it. This is the router's whole job, read back from the geometry.
     #[test]
@@ -732,33 +721,33 @@ mod tests {
         assert_all(&examples, walk_reaches_exactly_its_pins);
     }
 
-    /// §7 Task 4: M1 runs only east–west and M2 only north–south.
+    /// M1 runs only east–west and M2 only north–south.
     #[test]
     fn layers_respect_direction() {
         assert_all(&fixtures::all(), layers_keep_direction);
     }
 
-    /// §7 Task 4: a via only joins two layers that both carry metal.
+    /// A via only joins two layers that both carry metal.
     #[test]
     fn vias_only_where_both_layers() {
         assert_all(&fixtures::all(), vias_have_both_layers);
     }
 
-    /// §7 Task 4: wires never cross a cell body; a cell holds metal only on
+    /// Wires never cross a cell body; a cell holds metal only on
     /// its pins.
     #[test]
     fn no_metal_in_cell_bodies() {
         assert_all(&fixtures::all(), cell_bodies_are_empty);
     }
 
-    /// §7 Task 4: every pin is entered on M1 from its outward side only, and
+    /// Every pin is entered on M1 from its outward side only, and
     /// no pin tile has M2.
     #[test]
     fn pins_entered_from_outward_side() {
         assert_all(&fixtures::all(), pins_face_outward);
     }
 
-    /// §7 Task 4: a [`Tile`] is side bits and a via, nothing else. The
+    /// A [`Tile`] is side bits and a via, nothing else. The
     /// pattern has no `..`, so adding any field, a net id above all, stops
     /// this test from compiling.
     // ANCHOR: grid_has_no_net_ids
@@ -769,7 +758,7 @@ mod tests {
     }
     // ANCHOR_END: grid_has_no_net_ids
 
-    /// §7 Task 4: routing the same placement twice draws the same grid.
+    /// Routing the same placement twice draws the same grid.
     #[test]
     fn route_deterministic() {
         for n in fixtures::all() {
@@ -777,7 +766,7 @@ mod tests {
         }
     }
 
-    /// The hero's vias, derived by hand from the fixed track order of §4.5.
+    /// The hero's vias, derived by hand from the fixed track order.
     /// Gap 0 holds the source tracks of a, b, c (x = 2, 3, 4, by pin row) and
     /// the sink tracks of a, b (x = 5, 6, by topmost sink row); gap 1 holds
     /// n3's source track (x = 13) and the sink tracks of n3 and c (x = 14,
@@ -808,7 +797,7 @@ mod tests {
     }
 
     /// The router wires pins by their placement labels, never by the netlist
-    /// (§4.5). `--break swap` relies on it: with the A and B labels of the
+    ///. `--break swap` relies on it: with the A and B labels of the
     /// hero's first NAND exchanged, the wiring changes, and every labelled
     /// pin is still connected to exactly its own net.
     #[test]

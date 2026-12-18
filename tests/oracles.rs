@@ -46,7 +46,7 @@ fn table(r: &Report) -> Vec<u8> {
 }
 
 // ANCHOR: truth_tables
-/// §6.2 oracle 2: hand-written truth tables for the designs the README
+/// Hand-written truth tables for the designs the README
 /// shows, against the chip LVS rebuilt from the layout. Row `r` has input
 /// `i` at bit `i` (inputs sorted by name); bit `k` of each entry is output
 /// `k`. The full adder's table isn't written out at all: it's arithmetic.
@@ -112,7 +112,7 @@ fn renamed(d: &tapeout::parse::Design, map: &dyn Fn(&str) -> String) -> String {
     parts.join("; ")
 }
 
-/// §7 Task 9e: consistently renaming the inputs keeps the gate count, the
+/// Consistently renaming the inputs keeps the gate count, the
 /// size of the factory test and the verdict. I reverse the alphabetical
 /// order (a→h, b→g, c→f, d→e), which moves every input to a different pin
 /// row, so the layout really changes while the circuit doesn't.
@@ -137,7 +137,7 @@ fn prop_rename_vars() {
     }
 }
 
-/// §7 Task 9e: whitespace between tokens never changes a byte of the
+/// Whitespace between tokens never changes a byte of the
 /// output. Each formula gets a space after every operator and bracket and
 /// a tab in front; spaces can't split a name, since none is added inside
 /// one.
@@ -159,7 +159,7 @@ fn prop_whitespace_invariant() {
     }
 }
 
-/// §7 Task 9e: De Morgan's law, an oracle from outside the code: `~(x&y)`
+/// De Morgan's law, an oracle from outside the code: `~(x&y)`
 /// and `~x|~y` are the same function for any x and y, so tapeout must
 /// accept or reject both alike and, when it accepts, draw two chips with
 /// the same truth table.
@@ -187,7 +187,7 @@ fn prop_demorgan_equivalent() {
     assert!(compared > 200, "only {compared} pairs compared");
 }
 
-/// §6.2 oracle 4, on every fault of 300 designs: forcing each stuck wire in
+/// The scalar fault simulator, on every fault of 300 designs: forcing each stuck wire in
 /// the scalar simulator, row by row, changes the output on exactly the rows
 /// the bit-parallel fault simulator said it would.
 #[test]
@@ -203,7 +203,7 @@ fn prop_fault_sim_matches_literal_injection() {
     }
 }
 
-/// §7 Task 9e: the generator reaches every feature the checks need to see:
+/// The generator reaches every feature the checks need to see:
 /// all four gate kinds, a net with fan-out, a redundant stuck wire, a
 /// design of the full 8 gates, `!` as well as `~`, named outputs, and two
 /// outputs. A generator that quietly stopped making one of these would
@@ -285,7 +285,7 @@ fn run_all(formulas: &[String], allowed: fn(&Error) -> bool) -> (usize, usize) {
 }
 
 // ANCHOR: bounded_exhaustive
-/// §7 Task 9e: every expression with at most 2 operators over `a, b, c, 0,
+/// Every expression with at most 2 operators over `a, b, c, 0,
 /// 1`. There are 2,565 (5 leaves, 80 with one operator, 2,480 with two),
 /// and each one either passes every check or is a clean user error: a
 /// constant or a bare wire, which this alphabet makes often (`a & 0`, `~~b`).
@@ -300,7 +300,7 @@ fn all_exprs_up_to_2_ops() {
     assert_eq!(ok + rejected, 2565);
 }
 
-/// §7 Task 9e, tier 2: every expression with at most 3 operators over `a,
+/// Tier 2: every expression with at most 3 operators over `a,
 /// b, c` (no constants), 14,133 of them. Exactly 6 are rejected, the
 /// formulas that are only a wire (`a`, `b`, `c`, `~~a`, `~~b`, `~~c`); the
 /// other 14,127 are drawn, routed and pass every check.

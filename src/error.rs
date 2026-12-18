@@ -13,8 +13,8 @@
 //! - **tapeout is wrong** (exit code 2): the layout I drew fails my own design
 //!   rule check ([`Error::Drc`]), or it doesn't compute the formula
 //!   ([`Error::Lvs`]). That's a bug in my code, never in yours, and the CLI
-//!   says so, with a line to reproduce it. `verify` and `--break` add their
-//!   own exit-2 variants when they land.
+//!   says so, with a line to reproduce it. A failed `verify` and a
+//!   `--break` fault that no check caught are exit 2 for the same reason.
 //!
 //! # One enum for the whole crate
 //!
@@ -37,7 +37,7 @@
 //! the CLI decides how a line starts, and the tests compare messages
 //! directly.
 //!
-//! The wording is fixed by the spec (§5.3 of my build plan) and quoted word
+//! The wording is fixed by my build plan and quoted word
 //! for word in the README, so the tests pin every text exactly. If I change a
 //! message, a test fails, and that's how I remember the README.
 //!
@@ -56,7 +56,7 @@ use crate::synth::MAX_GATES;
 use std::fmt;
 
 /// The start of every message that says tapeout refused its own work, the
-/// first line of the CLI's exit-2 block (spec §5.4).
+/// first line of the CLI's exit-2 block.
 const REJECTED: &str = "tapeout rejected its own layout:";
 
 /// Everything that can go wrong, from a typo in the formula to a bug in my
@@ -82,8 +82,7 @@ pub enum Error {
     /// This one variant covers every "the text isn't a formula" case: a
     /// missing operand, an unbalanced parenthesis, a stray character, an
     /// operator from another language (`&&`, `!=`), the naming rules for
-    /// designs with several outputs, and the guard that refuses a second
-    /// output for now. They differ only in their wording, so I keep the
+    /// designs with several outputs. They differ only in their wording, so I keep the
     /// wording in the variant rather than inventing a variant for each text.
     Parse {
         /// The 1-based character column the caret points at.
@@ -197,7 +196,7 @@ pub enum Error {
     /// factory test nothing to do. So I refuse it here, with the value, rather
     /// than draw an empty die. Synthesis only notices constants that folding
     /// finds (`a & 0`, `1`); a tautology such as `a | ~a` is not detected and
-    /// becomes 2 real gates (spec §1.3).
+    /// becomes 2 real gates.
     Constant {
         /// The output's name when the design has two or more outputs, so the
         /// message can say which one; `None` for a single output, where the
@@ -230,7 +229,7 @@ pub enum Error {
         /// was the bare name. Only the hint depends on it: the shell-quoting
         /// advice fits a bare name, and would only confuse someone who typed
         /// `~~a` on purpose. This is the one field I added to the spec's
-        /// variant (§5.4), because the hint (§5.3 item 22) can't be chosen
+        /// variant, because the hint can't be chosen
         /// without it.
         simplified: bool,
     },
@@ -264,7 +263,7 @@ pub enum Error {
     },
     /// `--break KIND` found no place in this formula's chip to plant that
     /// kind of fault: a one-input formula has no two inputs to short, a lone
-    /// inverter no two-input gate to swap (spec §5.3 items 34 to 37). The
+    /// inverter no two-input gate to swap. The
     /// user's to fix by picking another formula, so it exits 1.
     BreakNotApplicable {
         /// The `--break` kind, one of `plant::KINDS`.
@@ -536,8 +535,8 @@ fn drc_summary(found: &[Violation]) -> String {
     text
 }
 
-/// The hint for `--break KIND` on a formula with no site for it (spec §5.3
-/// items 34 to 37): a formula that has one, or the command that shows it.
+/// The hint for `--break KIND` on a formula with no site for it: a formula
+/// that has one, or the command that shows it.
 fn break_hint(kind: &str) -> &'static str {
     match kind {
         "swap" => "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
@@ -549,8 +548,7 @@ fn break_hint(kind: &str) -> &'static str {
 }
 
 /// The message for `--break KIND` on a formula with nowhere to plant that
-/// kind of fault (spec §5.3 items 34 to 37), and item 33's for a kind that
-/// doesn't exist.
+/// kind of fault, and the message for a kind that doesn't exist.
 fn no_site(kind: &str) -> String {
     match kind {
         "swap" => "--break swap: no two-input cell with two different inputs to swap".to_owned(),
@@ -613,7 +611,7 @@ pub(crate) fn quote_char(c: char) -> String {
 mod tests {
     use super::*;
 
-    /// §5.3 items 16 to 19, 23 and 24: the error line (after `error: `) and
+    /// The error line (after `error: `) and
     /// the hint of every parse-time variant that builds its own text. The
     /// README quotes these lines, so they are pinned word for word.
     #[test]
@@ -664,8 +662,8 @@ mod tests {
         }
     }
 
-    /// §5.3 items 20 to 22: synthesis's three errors, each in its
-    /// one-output and its named-output form, with both of item 22's hints.
+    /// Synthesis's three errors, each in its
+    /// one-output and its named-output form, with both of the bare-wire hints.
     /// The shell-quoting hint is for a bare name; the "simplifies to" hint is
     /// for a formula that only folded down to a wire.
     #[test]
@@ -725,7 +723,7 @@ mod tests {
         }
     }
 
-    /// §5.4: the checkers' errors are tapeout's bugs, so they exit 2 and give
+    /// The checkers' errors are tapeout's bugs, so they exit 2 and give
     /// no hint. The first line names the check and what it found: DRC's
     /// count and first violation (singular for one, and a true sentence even
     /// for an empty list), LVS's own line after `LVS `.
@@ -774,7 +772,7 @@ mod tests {
     }
 
     /// A `Parse` error prints its message as is (the parser already placed
-    /// the column where §5.3 wants it) and hands back its own hint.
+    /// the column the message points at) and hands back its own hint.
     #[test]
     fn parse_error_prints_its_message_and_hint() {
         let e = Error::Parse {
@@ -789,7 +787,7 @@ mod tests {
         );
     }
 
-    /// §5.4: every parse-time error is the user's to fix, so each exits 1.
+    /// Every parse-time error is the user's to fix, so each exits 1.
     #[test]
     fn parse_time_errors_exit_1() {
         let all = [
@@ -812,7 +810,7 @@ mod tests {
         }
     }
 
-    /// §5.3's rule for characters in messages: printable ones in single
+    /// The rule for characters in messages: printable ones in single
     /// quotes, `'` itself in double quotes, and anything a terminal would
     /// act on or hide as a code point, so the quoted character in a message
     /// can't clear the screen or flip the text direction.

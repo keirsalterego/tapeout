@@ -472,7 +472,7 @@ mod tests {
         }
     }
 
-    /// Task 6: every example, parsed, synthesised and laid out the way `run`
+    /// Every example, parsed, synthesised and laid out the way `run`
     /// does it, passes DRC and LVS, and the netlist LVS rebuilds from the
     /// metal is the synthesised one, field for field.
     #[test]
@@ -501,7 +501,7 @@ mod tests {
         }
     }
 
-    /// Task 6: the half adder, `s = a^b; co = a&b`, passes with both outputs
+    /// The half adder, `s = a^b; co = a&b`, passes with both outputs
     /// compared on every row, and its extracted netlist names both.
     #[test]
     fn lvs_two_outputs() {
@@ -512,7 +512,7 @@ mod tests {
         assert_eq!(ext.net_name(NetId(4)), "co");
     }
 
-    /// Task 6: with the `--break short` bridge, `signoff` reports DRC and
+    /// With the `--break short` bridge, `signoff` reports DRC and
     /// never gets to LVS. LVS alone would have objected too, but with a line
     /// that says only that input `b` sits on `a`'s metal; DRC's SHORT names
     /// the tile where the two nets touch. That difference is why DRC goes

@@ -79,7 +79,7 @@
 //! differs", which is true and useless, where DRC can say which net touches
 //! which, and where.
 //!
-//! Every violation carries a tile and a fixed text (BUILD.md §4.7), and the
+//! Every violation carries a tile and a fixed text, and the
 //! list is sorted by row, then column, then rule in [`Rule`] order. So the
 //! first violation is the one nearest the top-left corner of the die, and
 //! the same layout always gives the same list.
@@ -134,7 +134,7 @@ pub struct Violation {
     pub x: usize,
     /// Row of the tile it's reported at.
     pub y: usize,
-    /// What's wrong, in the words of BUILD.md §4.7, with nets by display
+    /// What's wrong, in fixed words, with nets by display
     /// name: `one piece of metal touches nets a and b`.
     pub detail: String,
 }

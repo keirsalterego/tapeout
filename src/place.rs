@@ -138,7 +138,7 @@ const OUTPUT_ROW: usize = 1;
 ///
 /// Every pin is on the lower metal layer (M1) and is entered only from its
 /// outward side: from the west for a cell input or a die output, from the
-/// east for a cell output or a die input (spec §4.5, the pin contract).
+/// east for a cell output or a die input (the pin contract in the router's docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pin {
     /// Column of the pin's tile, counted from the die's west edge.
@@ -482,14 +482,14 @@ fn sink_rows(n: &Netlist, stacks: &[Vec<usize>], top: usize) -> Vec<Vec<usize>> 
 /// Netlists built by hand, so placement and routing can be tested before
 /// synthesis exists.
 ///
-/// Each one follows the synthesis rules of BUILD.md §4.3 exactly: inputs are
+/// Each one follows the synthesis rules exactly: inputs are
 /// the sorted variable names, nets `0..k`; gate `i` drives net `k + i`; gates
 /// come out in post-order, left operand first, roots in the order the formula
 /// names the outputs; and every polarity choice comes from the dual-polarity
 /// costs with the spec's tie rules. The derivation sits on each function, so a
 /// reader can redo it. Once synthesis merges, it should build exactly these
 /// netlists from the formulas named here; if it doesn't, one of us misread
-/// §4.3, and a test comparing the two will say which.
+/// the rules, and a test comparing the two will say which.
 #[cfg(test)]
 pub(crate) mod fixtures {
     use crate::rng::Rng;
@@ -725,7 +725,7 @@ mod tests {
         assert!(!cell.contains(9, 4) && !cell.contains(4, 6) && !cell.contains(3, 3));
     }
 
-    /// §7 Task 3: a gate sits in the column after the gates it reads. In the
+    /// A gate sits in the column after the gates it reads. In the
     /// hero, the root NAND reads the first NAND's output, so it is further east.
     #[test]
     fn columns_follow_depth() {
@@ -795,7 +795,7 @@ mod tests {
         assert_eq!(outs, [(p.width - 1, s.y + 1), (p.width - 1, co.y + 1)]);
     }
 
-    /// The die sizes the pre-kickoff Python model of §4.4 and §4.5 measured
+    /// The die sizes my plan predicted before kickoff, from the placement and routing rules,
     /// (`reviews/2026-12-15-router-check.md`). Agreeing with an independent
     /// model on five designs pins the demand count and the height rule.
     #[test]
@@ -820,7 +820,7 @@ mod tests {
         }
     }
 
-    /// The hero placed by hand from §4.4. Four top-routed nets (`a b c n3`)
+    /// The hero placed by hand from the rules above. Four top-routed nets (`a b c n3`)
     /// make `top` 5. Gap 0 carries a, b, c out and a, b in (demand 5, 6
     /// wide); gap 1 carries n3 out and n3, c in (demand 3, 4 wide); the last
     /// gap only passes the root's output (1 wide).

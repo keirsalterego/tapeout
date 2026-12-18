@@ -226,10 +226,10 @@ pub enum Expr {
 
 /// A parsed design: the outputs of the chip, each with its name and formula.
 ///
-/// I made `outputs` a `Vec` from the start, even though this parser accepts
-/// only one output for now. That way the stages after this one loop over the
-/// outputs from day one instead of reaching for "the" output, and when
-/// several outputs arrive nothing downstream has to change.
+/// `outputs` was a `Vec` from the first commit, even while the parser still
+/// refused a second output: the stages after this one loop over the outputs
+/// instead of reaching for "the" output, so several outputs needed no change
+/// downstream when they arrived.
 // ANCHOR: design
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Design {
@@ -320,8 +320,8 @@ struct Assignment {
     expr: Expr,
 }
 
-/// The naming rules for a design with two or more outputs (§5.3 items 26
-/// and 27): every output has a name, and no name is used twice.
+/// The naming rules for a design with two or more outputs: every output
+/// has a name, and no name is used twice.
 ///
 /// With one output neither rule applies: an unnamed single output is simply
 /// `out`. The checks run in the order the spec lists them, so a design that
@@ -884,21 +884,21 @@ impl<'s> Parser<'s> {
     /// which mistake it is decides the message:
     ///
     /// - the end of the input, or the `;` that ends an output, with a `(`
-    ///   still open: §5.3 item 5, naming the `(`.
-    /// - `)` with nothing open: item 6.
-    /// - `=`: item 8, unless another `=` follows right after it, which
-    ///   makes it `==` and item 44. (Nothing to check before it: here the
+    ///   still open, naming the `(`.
+    /// - `)` with nothing open: "unexpected ')'".
+    /// - `=`: "write one 'name = formula' per output", unless another `=`
+    ///   follows right after it, which makes it the programmer's `==`. (Nothing to check before it: here the
     ///   character before is always the end of an operand.)
-    /// - `!` followed by `=`: the programmer's `!=`, item 45, with the caret
+    /// - `!` followed by `=`: the programmer's `!=`, with the caret
     ///   on the `!`.
     /// - a name, constant, `(`, `~` or a lone `!`: two operands in a row,
-    ///   item 7 (an operator is missing).
+    ///   "expected an operator".
     /// - an error token from the lexer: its own message.
     ///
-    /// The spec puts item 44's column on the *second* `=` of `==`, which is
-    /// what `a == b` gives (the first `=` names an output). In `y = a == b`
-    /// the first `=` is already wrong, and I report item 44 on it rather
-    /// than item 8, because the user clearly typed a comparison.
+    /// The `==` error's column is on the *second* `=`, which is what
+    /// `a == b` gives (the first `=` names an output). In `y = a == b` the
+    /// first `=` is already wrong, and I report the `==` error on it rather
+    /// than the stray-`=` one, because the user clearly typed a comparison.
     // ANCHOR: end_operand
     fn end_operand(&self, open: Option<usize>) -> Result<(), Error> {
         let t = self.peek(0);
@@ -937,24 +937,22 @@ impl<'s> Parser<'s> {
     ///
     /// Usually that's "expected operand", and the hint depends on the token
     /// *before* the gap, because that token is what's missing its partner
-    /// (§5.3):
+    ///:
     ///
     /// - nothing (start of input), `(`, or the `;` that starts another
-    ///   output: item 1, "type a formula". The spec names only the first
-    ///   two; a `;` starts a fresh formula just as the start of the input
-    ///   does, so I treat it the same.
-    /// - `&`, `|` or `^`: item 2, "needs a signal on each side", quoting
+    ///   output: "type a formula". A `;` starts a fresh formula just as
+    ///   the start of the input does, so it's treated the same.
+    /// - `&`, `|` or `^`: "needs a signal on each side", quoting
     ///   whichever operator it was.
-    /// - `~` or `!`: item 3, "needs a signal after it". The spec's example
-    ///   is `~`; for `!` I quote `!` back, the same way item 2 quotes the
-    ///   operator that was typed.
-    /// - `=`: item 4, "put a formula after '='".
+    /// - `~` or `!`: "needs a signal after it", quoting whichever one was
+    ///   typed.
+    /// - `=`: "put a formula after '='".
     ///
     /// Some cases come before that rule. An error token from the lexer gets
     /// its own message. A `&`, `|` or `=` touching the same character just
     /// before it is the second half of `&&`, `||` or `==`: a programmer's
-    /// operator (items 42 to 44), so the hint names the one to use instead.
-    /// Where an output starts, a `)` that closes nothing gets item 6's
+    /// operator, so the hint names the one to use instead.
+    /// Where an output starts, a `)` that closes nothing gets the
     /// "unexpected ')'" (`()` is an empty group, and after an operator the
     /// operator's hint says more), and an `=` is a missing output name, not
     /// a missing operand.
@@ -1024,8 +1022,8 @@ fn unexpected(c: char, col: usize, hint: &str) -> Error {
     )
 }
 
-/// The error for an operator borrowed from C-like languages: §5.3 items 42
-/// to 45.
+/// The error for an operator borrowed from C-like languages: `&&`, `||`,
+/// `==` and `!=`.
 ///
 /// `op` is the character the caret points at: `&` for `&&`, `|` for `||`,
 /// `=` for `==`, `!` for `!=`. These come up because people who write code
@@ -1048,13 +1046,13 @@ fn programmer_op(op: char, col: usize) -> Error {
 /// The error for a character the language doesn't use at all.
 ///
 /// The message always says which character it was; the hint guesses what
-/// the user meant (§5.3 items 9 to 15):
+/// the user meant:
 ///
 /// - Uppercase letters: names are lowercase. I also give this hint for a
 ///   digit from 2 to 9 or an `_` where a name would start: those characters
-///   are allowed *inside* names, so item 15's hint ("formulas use a-z 0-9
-///   _ ...") would contradict the error, while item 9's says what's wrong:
-///   a name starts with a-z.
+///   are allowed *inside* names, so the general hint ("formulas use a-z
+///   0-9 _ ...") would contradict the error, while the lowercase one says
+///   what's wrong: a name starts with a-z.
 /// - `+`, `*` and `'`: OR, AND and NOT in other notations.
 /// - Typographic quotes and the non-breaking space: what copy-paste from a
 ///   document brings in. The non-breaking space gets named in words, since
@@ -1139,19 +1137,19 @@ mod tests {
         }
     }
 
-    /// The column alone, for the rows of §7 that only pin the caret.
+    /// The column alone, for the tests that only pin the caret.
     fn col(src: &str) -> usize {
         err(src).0
     }
 
-    /// §7 Task 1: `~` binds tightest, then `&`, then `^`, then `|`, as in C
+    /// `~` binds tightest, then `&`, then `^`, then `|`, as in C
     /// and Rust. A judge's first "ambiguous" probe is `a | b & c`.
     #[test]
     fn parses_precedence() {
         assert_eq!(expr("a | b & ~c"), or(v("a"), and(v("b"), not(v("c")))));
     }
 
-    /// §7 Task 1: `y = ...` names the output; without a name it is `out`.
+    /// `y = ...` names the output; without a name it is `out`.
     #[test]
     fn parses_named_output() {
         let d = parse("y = a ^ b").unwrap();
@@ -1160,14 +1158,14 @@ mod tests {
         assert_eq!(parse("a ^ b").unwrap().outputs[0].0, "out");
     }
 
-    /// §7 Task 1: `!` is a second spelling of `~`, so C programmers are not
+    /// `!` is a second spelling of `~`, so C programmers are not
     /// punished for habit.
     #[test]
     fn bang_is_not() {
         assert_eq!(expr("!a"), expr("~a"));
     }
 
-    /// §7 Task 1: nothing to parse is an `expected operand` error whose caret
+    /// Nothing to parse is an `expected operand` error whose caret
     /// sits at the end of the input, after any spaces.
     #[test]
     fn rejects_empty() {
@@ -1176,13 +1174,13 @@ mod tests {
         assert_eq!(col("y ="), 4);
     }
 
-    /// §7 Task 1: a dangling operator points just past itself.
+    /// A dangling operator points just past itself.
     #[test]
     fn rejects_trailing_op() {
         assert_eq!(col("a &"), 4);
     }
 
-    /// §7 Task 1: uppercase and non-ASCII letters are refused at their own
+    /// Uppercase and non-ASCII letters are refused at their own
     /// character column (`é` is 2 bytes but 1 column).
     #[test]
     fn rejects_uppercase_and_unicode() {
@@ -1190,7 +1188,7 @@ mod tests {
         assert_eq!(col("a & é"), 5);
     }
 
-    /// §7 Task 1 and §5.3 items 5 and 6: a missing `)` names the `(` it
+    /// A missing `)` names the `(` it
     /// should close; a stray `)` is pointed at directly.
     #[test]
     fn rejects_unbalanced() {
@@ -1201,14 +1199,14 @@ mod tests {
         assert_eq!(col("a)"), 2);
     }
 
-    /// §7 Task 1: 258 bytes is over the 256-byte limit, and the error says
+    /// 258 bytes is over the 256-byte limit, and the error says
     /// how long the input was.
     #[test]
     fn rejects_too_long() {
         assert_eq!(parse(&"a|".repeat(129)), Err(Error::TooLong { len: 258 }));
     }
 
-    /// §7 Task 1: the limit is inclusive: exactly 256 bytes parses.
+    /// The limit is inclusive: exactly 256 bytes parses.
     #[test]
     fn len_256_accepted_257_rejected() {
         let hero = "(a&b)|~c";
@@ -1217,7 +1215,7 @@ mod tests {
         assert_eq!(parse(&at(257)), Err(Error::TooLong { len: 257 }));
     }
 
-    /// §7 Task 1: the length limit counts bytes (what the shell hands us),
+    /// The length limit counts bytes (what the shell hands us),
     /// while columns count characters.
     #[test]
     fn len_counts_bytes_not_chars() {
@@ -1225,7 +1223,7 @@ mod tests {
         assert_eq!(parse(&"é".repeat(129)), Err(Error::TooLong { len: 258 }));
     }
 
-    /// §7 Task 1: 33 levels of `(` is too deep, and 100,000 `(` is refused
+    /// 33 levels of `(` is too deep, and 100,000 `(` is refused
     /// by the length check before the parser ever sees it.
     #[test]
     fn rejects_too_deep() {
@@ -1237,7 +1235,7 @@ mod tests {
         );
     }
 
-    /// §7 Task 1: a 256-byte chain of `~` is `TooDeep`, not a stack overflow.
+    /// A 256-byte chain of `~` is `TooDeep`, not a stack overflow.
     /// The parser counts depth before it nests, so this holds on Windows's
     /// 1 MB main-thread stack too.
     #[test]
@@ -1246,7 +1244,7 @@ mod tests {
         assert_eq!(parse(&src), Err(Error::TooDeep));
     }
 
-    /// §7 Task 1: a fifth input is refused, and the error lists all of them
+    /// A fifth input is refused, and the error lists all of them
     /// in sorted order.
     #[test]
     fn rejects_five_inputs() {
@@ -1254,7 +1252,7 @@ mod tests {
         assert_eq!(parse("a&b&c&d&e"), Err(Error::TooManyInputs { names }));
     }
 
-    /// §7 Task 1: an output may not share its name with an input, or the
+    /// An output may not share its name with an input, or the
     /// layout would have two pins called the same thing.
     #[test]
     fn rejects_name_clash() {
@@ -1269,7 +1267,7 @@ mod tests {
         }
     }
 
-    /// §7 Task 1: an input called `out` clashes only with the default output
+    /// An input called `out` clashes only with the default output
     /// name; naming the output makes it fine.
     #[test]
     fn input_named_out() {
@@ -1283,7 +1281,7 @@ mod tests {
         assert!(parse("y = out & a").is_ok());
     }
 
-    /// §7 Task 1: the places `=` can go wrong, each with its own column.
+    /// The places `=` can go wrong, each with its own column.
     #[test]
     fn grammar_edge_cases() {
         assert_eq!(col("y = = a"), 5);
@@ -1292,7 +1290,7 @@ mod tests {
         assert_eq!(col("1 = a"), 3);
     }
 
-    /// §7 Task 1: names stop at 8 characters; the 9th is refused with the
+    /// Names stop at 8 characters; the 9th is refused with the
     /// name's column and length.
     #[test]
     fn ident_9_chars_rejected() {
@@ -1303,7 +1301,7 @@ mod tests {
         assert!(parse("abcdefgh & b").is_ok());
     }
 
-    /// §7 Task 1: digits after the first letter are fine, and inputs sort as
+    /// Digits after the first letter are fine, and inputs sort as
     /// strings.
     #[test]
     fn digits_in_names_ok() {
@@ -1311,14 +1309,14 @@ mod tests {
         assert_eq!(d.inputs(), ["a0", "a1", "b0", "b1"]);
     }
 
-    /// §7 Task 1: tab, CR and LF are whitespace, so a formula pasted from a
+    /// Tab, CR and LF are whitespace, so a formula pasted from a
     /// Windows file parses like the typed one.
     #[test]
     fn tabs_crlf_are_whitespace() {
         assert_eq!(parse("a\t&\r\nb"), parse("a & b"));
     }
 
-    /// §7 Task 1, §5.3 items 14 and 13: the two invisible copy-paste traps
+    /// The two invisible copy-paste traps
     /// get messages that say what they are.
     #[test]
     fn nbsp_and_smart_quotes_clear_error() {
@@ -1340,7 +1338,7 @@ mod tests {
         );
     }
 
-    /// §7 Task 1, §5.3 items 10, 11, 12 and 42 to 45: operators from other
+    /// Operators from other
     /// notations get a hint naming the one to use. The column of `&&`, `||`
     /// and `==` is their second character; for `!=` it is the `!`.
     #[test]
@@ -1389,7 +1387,7 @@ mod tests {
         }
     }
 
-    /// §7 Task 1: printing then parsing gives the same tree back, and these
+    /// Printing then parsing gives the same tree back, and these
     /// inputs, already minimal, print exactly as written.
     #[test]
     fn printer_roundtrip_examples() {
@@ -1400,7 +1398,7 @@ mod tests {
         }
     }
 
-    /// §7 Task 1: `vars[i]` reads bit `i` of the row, so row 1 is a=1 b=0.
+    /// `vars[i]` reads bit `i` of the row, so row 1 is a=1 b=0.
     #[test]
     fn eval_truth_table() {
         let e = expr("a & ~b");
@@ -1409,7 +1407,7 @@ mod tests {
         assert_eq!(rows, [false, true, false, false]);
     }
 
-    /// §7 Task 1: a variable missing from `vars` reads as 0. Synthesis folds
+    /// A variable missing from `vars` reads as 0. Synthesis folds
     /// `a & 0` away, and the comparison with the folded netlist relies on it.
     #[test]
     fn eval_unknown_var_is_false() {
@@ -1424,7 +1422,7 @@ mod tests {
         d.outputs.iter().map(|(n, _)| n.as_str()).collect()
     }
 
-    /// §7 Task 12, §5.3 item 26: with two or more outputs every one needs a
+    /// With two or more outputs every one needs a
     /// name, or the chip would have two pins called `out`. The caret goes
     /// on the first token of the unnamed formula.
     #[test]
@@ -1439,7 +1437,7 @@ mod tests {
         );
     }
 
-    /// §7 Task 12, §5.3 item 27: a name used twice points at its second
+    /// A name used twice points at its second
     /// definition.
     #[test]
     fn duplicate_output_rejected() {
@@ -1453,7 +1451,7 @@ mod tests {
         );
     }
 
-    /// §7 Task 12: one output can't read another. `s` is an output, so `co`
+    /// One output can't read another. `s` is an output, so `co`
     /// can't use it as an input; outputs are separate formulas over shared
     /// inputs, not a chain.
     #[test]
@@ -1467,7 +1465,7 @@ mod tests {
         );
     }
 
-    /// §7 Task 12: a `;` after the last output is allowed, as in most
+    /// A `;` after the last output is allowed, as in most
     /// languages that use it as a separator.
     #[test]
     fn trailing_semicolon_ok() {
@@ -1475,7 +1473,7 @@ mod tests {
         assert_eq!(names(&parse("s = a^b; co = a&b;").unwrap()), ["s", "co"]);
     }
 
-    /// §7 Task 12: an empty output between two `;`, or before the first, is
+    /// An empty output between two `;`, or before the first, is
     /// a missing formula, reported where the formula should start.
     #[test]
     fn empty_segment_rejected() {
@@ -1483,7 +1481,7 @@ mod tests {
         assert_eq!(err(";a").0, 1);
     }
 
-    /// §7 Task 12: a CRLF line break between outputs is whitespace, and the
+    /// A CRLF line break between outputs is whitespace, and the
     /// column after it counts the CR and the LF as one character each.
     #[test]
     fn crlf_between_assignments() {
@@ -1491,7 +1489,7 @@ mod tests {
         assert_eq!(err("s = a^b;\r\nco = a&").0, 18);
     }
 
-    /// §7 Task 12: a full adder parses as two named outputs over three
+    /// A full adder parses as two named outputs over three
     /// shared inputs, in source order.
     #[test]
     fn full_adder_parses_as_two_outputs() {
@@ -1501,7 +1499,7 @@ mod tests {
         assert_eq!(d.inputs(), ["a", "b", "c"]);
     }
 
-    /// §5.3's rule for `expected operand`: the hint is about the token
+    /// The rule for `expected operand`: the hint is about the token
     /// before the gap, quoting the operator that was actually typed.
     #[test]
     fn expected_operand_hint_follows_the_token_before_the_gap() {
@@ -1538,7 +1536,7 @@ mod tests {
         assert_eq!(parse(&nots(33, "a")), Err(Error::TooDeep));
     }
 
-    /// §5.3 item 5 names the innermost `(` still open, and a `;` inside
+    /// The missing-`)` error names the innermost `(` still open, and a `;` inside
     /// parentheses ends the output too early, so it's the same error.
     #[test]
     fn unclosed_paren_names_the_innermost_open_one() {
@@ -1594,7 +1592,7 @@ mod tests {
         assert_eq!(err("10").1, "expected an operator at column 2");
     }
 
-    /// `==` after an operand is the comparison too (§5.3 item 44), with the
+    /// `==` after an operand is the comparison too, with the
     /// caret on its first `=`, while `!` and `=` apart are not `!=`.
     #[test]
     fn comparisons_anywhere_get_the_programmer_hint() {
@@ -1625,7 +1623,7 @@ mod tests {
         assert_eq!(err(&format!("é{}", "(".repeat(33))).0, 1);
     }
 
-    /// The check order of §4.2, one pair at a time: each input breaks two
+    /// The check order, one pair at a time: each input breaks two
     /// rules, and the earlier rule must be the one reported.
     #[test]
     fn checks_run_in_spec_order() {

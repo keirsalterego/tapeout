@@ -6,7 +6,7 @@
 //! two are the same layout, tile for tile; running on both keeps the
 //! checker's tests independent of the router (the hand-drawn one) while
 //! also covering exactly what `layout()` produces (the routed one). The
-//! exact locations below are the hero's; §5.6 quotes the SHORT line.
+//! exact locations below are the hero's; the README quotes the SHORT line.
 
 use super::tests::{check, details, far_from_metal};
 use super::*;
@@ -35,7 +35,7 @@ fn hand_drawn_layouts_match_the_router() {
 }
 // ANCHOR_END: hand_drawn_layouts_match_the_router
 
-/// The `--break open` cut lands on net `a`'s top-row wire, as §5.6 says,
+/// The `--break open` cut lands on net `a`'s top-row wire, as `--break open` says,
 /// with the marker on its west tile. The source is the die input, so the
 /// break shows at the cell pin it no longer reaches.
 #[test]
@@ -65,7 +65,7 @@ fn cut_wire_is_open() {
 }
 
 /// The `--break short` bridge is exactly one SHORT, at the merged piece's
-/// first tile, with the line §5.6 shows; its marker is in column 0, strictly
+/// first tile, with the line `--break short` shows; its marker is in column 0, strictly
 /// between the first two input pins.
 #[test]
 fn bridge_is_short() {

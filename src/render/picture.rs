@@ -15,11 +15,11 @@ use crate::place::{Pin, fixtures};
 use crate::rng::Rng;
 use crate::route::Layer;
 
-/// Every glyph the drawing may use besides ASCII: spec §4.10's set, plus
+/// Every glyph the drawing may use besides ASCII: box-drawing lines, the via and shade glyphs, plus
 /// the double lines of the die's outline.
 const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗╚╝═║";
 
-/// The key line, exactly as spec §4.10 prints it (75 columns).
+/// The key line, exactly as printed (75 columns).
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
 /// The fixtures plus 300 random netlists of every shape synthesis makes:
@@ -71,7 +71,7 @@ fn assert_fits(text: &str, rows: usize, cols: usize) {
 }
 
 /// The README's claim that the picture *is* the checked geometry (spec
-/// §7 Task 10, r7 P7). For every tile of every layout, the character
+/// the README's claim). For every tile of every layout, the character
 /// drawn there, decoded by [`decode`], equals that tile's M1, M2 and via
 /// occupancy, everywhere except the cell bodies; a body tile shows cell
 /// art only while it holds no metal. Pin tiles count as outside the
@@ -136,8 +136,8 @@ fn render_matches_grid() {
     }
 }
 
-/// Spec row `render_uses_allowed_glyphs`: every non-ASCII character of
-/// the full report is one of the §4.10 glyphs, so the picture looks the same
+/// Every non-ASCII character of
+/// the full report is one of the allowed glyphs, so the picture looks the same
 /// in any font with the box-drawing block.
 #[test]
 fn render_uses_allowed_glyphs() {
@@ -150,7 +150,7 @@ fn render_uses_allowed_glyphs() {
     }
 }
 
-/// Spec row `key_line_under_die`: the line right after the die's last
+/// The line right after the die's last
 /// row is the exact key line, and nothing above it has a `:` (the notes,
 /// tests and verdicts all do, so none of them crept above the key).
 #[test]
@@ -166,10 +166,10 @@ fn key_line_under_die() {
     assert!(lines[..h].iter().all(|s| !s.contains(':')));
 }
 
-/// Spec row `color_spans_reset`: with colour on, every line that opens
+/// With colour on, every line that opens
 /// an SGR span closes it before its end, so a Ctrl-C between two lines
 /// never leaves the terminal coloured. It runs with an `X` marker too,
-/// and checks that each colour of §4.10 really appears.
+/// and checks that each colour really appears.
 #[test]
 fn color_spans_reset() {
     let mut all = String::new();
@@ -201,7 +201,7 @@ fn color_spans_reset() {
     }
 }
 
-/// Spec row `hero_fits_one_screen`: the hero's whole exit-0 output fits
+/// The hero's whole exit-0 output fits
 /// 80 × 24: the 11-row die inside its outline, the key, the tests line and
 /// the three verdicts.
 #[test]
@@ -211,7 +211,7 @@ fn hero_fits_one_screen() {
     assert_fits(&text, 24, 80);
 }
 
-/// Spec row `showcase_fits_80x40`: the designs the README and the GIF
+/// The designs the README and the GIF
 /// show, the full adder included, fit 80 × 40 with everything printed.
 #[test]
 fn showcase_fits_80x40() {

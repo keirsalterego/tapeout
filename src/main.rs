@@ -24,7 +24,7 @@
 //! rules, and each has a test:
 //!
 //! 1. **Every mistake gets its exact text, a hint and exit code 1.** The
-//!    texts are fixed by my spec (§5.3) and quoted in the README, so the
+//!    texts are fixed by my spec and quoted in the README, so the
 //!    tests compare them byte for byte.
 //! 2. **No Rust panic message ever reaches the user.** A `panicked at` line
 //!    and a backtrace hint tell a judge "this program fell over". A panic
@@ -37,15 +37,12 @@
 //!    operating system's reason. Nothing is written with `println!`, which
 //!    panics in both cases (see [`emit`]).
 //!
-//! # What isn't wired up yet
+//! # Two more commands
 //!
-//! `--break` and the `verify` subcommand arrive with their own stages. Until
-//! then `--break` is an unknown option like any other and `verify` is just a
-//! word in a formula. The help and the usage don't offer either one as a
-//! command, so tapeout never suggests something it would then refuse. (The
-//! help's exit-code line keeps the spec's "or --break was caught" as it is,
-//! since that sentence is about exit code 0 and stays true once `--break`
-//! lands.)
+//! `tapeout verify` runs the self-checks built into the binary (see
+//! `tapeout::verify`); it's a command only as the very first word, so no
+//! formula is ever shadowed. `--break KIND` plants a fault and shows which
+//! check catches it (see `tapeout::plant`).
 
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
@@ -57,7 +54,7 @@ use tapeout::plant::{KINDS, kinds_list, plant};
 use tapeout::render::{render, render_break};
 use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
 
-/// The help text (spec §5.2), printed to stdout by `-h` or `--help`.
+/// The help text, printed to stdout by `-h` or `--help`.
 ///
 /// I keep it as one literal rather than building it line by line: the spec
 /// fixes every character, including the column the example descriptions
@@ -106,7 +103,7 @@ examples:
 );
 // ANCHOR_END: help
 
-/// The short usage (spec §5.2), printed to stderr when there's no formula
+/// The short usage, printed to stderr when there's no formula
 /// and after an unknown option.
 ///
 /// No trailing newline: it's used both as a whole message and in the middle
@@ -114,7 +111,7 @@ examples:
 const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
        tapeout verify  ·  tapeout --help";
 
-/// The first line of the block my panic hook prints (spec §5.4).
+/// The first line of the block my panic hook prints.
 ///
 /// It says plainly whose fault it is. Someone who just watched a tool fall
 /// over usually assumes they typed something wrong; this line tells them
@@ -122,7 +119,7 @@ const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
 const CRASHED: &str = "internal error: tapeout crashed (a bug in tapeout, not in your formula)";
 
 /// The second line of the block for an error with exit code 2, when tapeout
-/// refused a layout it drew itself (spec §5.4).
+/// refused a layout it drew itself.
 ///
 /// The first line (from the error's own `Display`) says what the check
 /// found, in chip terms a user may not know. This one says what it means
@@ -181,7 +178,7 @@ enum Cmd {
 /// - **`catch_unwind`** decides how the process *ends*. Without it, a panic
 ///   in `main` exits with code 101, which nobody's script expects. With it,
 ///   the unwinding stops here and I return 2, the code my spec reserves for
-///   "tapeout rejected its own work" (§5.4).
+///   "tapeout rejected its own work".
 ///
 /// Neither can catch everything. A stack overflow or an out-of-memory abort
 /// ends the process without unwinding. The one of those an input could
@@ -284,7 +281,7 @@ fn cli() -> i32 {
     }
 }
 
-/// Turns the raw arguments into a [`Cmd`], following spec §5.1.
+/// Turns the raw arguments into a [`Cmd`].
 ///
 /// The rules, in the order I apply them:
 ///
@@ -372,7 +369,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
 // ANCHOR_END: parse_args
 
 /// Reads the arguments after `verify`: `[N] [--seed S] [--no-color]`, in
-/// any order (spec §5.1, and §5.3 items 38 to 40 for the errors).
+/// any order.
 ///
 /// `N` is a whole number from 1 to [`MAX_N`]; the seed is decimal or `0x`
 /// hex, as the reports print it, so a seed copied from a failure message
@@ -432,7 +429,7 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     Ok(text)
 }
 
-/// Checks the word after `--break` against [`KINDS`] (spec §5.3 items 32
+/// Checks the word after `--break` against [`KINDS`] (the errors for a missing or unknown kind
 /// and 33). The kind comes back as the `&'static str` from the list, so the
 /// rest of the program never holds a kind that isn't one.
 fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
@@ -461,7 +458,7 @@ fn usage(msg: String, hint: &str) -> Error {
 }
 
 /// The error for an argument that looks like a flag but isn't one of mine
-/// (spec §5.3 items 28 and 29).
+///.
 ///
 /// Two kinds of typo land here, and they need different advice:
 ///
@@ -488,7 +485,7 @@ fn unknown_option(arg: &str) -> Error {
     )
 }
 
-/// Prints an error to `w` the way spec §5.3 lays it out, and returns its
+/// Prints an error to `w` in the standard layout, and returns its
 /// exit code.
 ///
 /// The layout is:
@@ -510,7 +507,7 @@ fn unknown_option(arg: &str) -> Error {
 /// usage already says everything.
 ///
 /// An error with exit code 2 is tapeout refusing its own layout, a bug in my
-/// code, and gets the spec's bug block instead (§5.4):
+/// code, and gets the spec's bug block instead:
 ///
 /// ```text
 /// error: tapeout rejected its own layout: DRC found 2 violations; first: SHORT at x=2 y=0: ...
@@ -526,7 +523,7 @@ fn unknown_option(arg: &str) -> Error {
 /// buffered, so line-by-line writes would be one system call each, and a
 /// write that fails halfway would leave half a message.
 ///
-/// A failed write to stderr is ignored on purpose (spec §5.8): there's
+/// A failed write to stderr is ignored on purpose: there's
 /// nowhere left to report it, and the exit code I return still tells the
 /// caller what happened (`tapeout '' 2>/dev/full` still exits 1).
 // ANCHOR: report
@@ -574,7 +571,7 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
 // ANCHOR_END: report
 
 /// Writes `text` to stdout and returns the exit code that goes with how it
-/// went (spec §5.8).
+/// went.
 ///
 /// I write through a locked handle with `write_all`, never `println!`.
 /// `println!` panics when the write fails, and two failures are ordinary
@@ -586,7 +583,7 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
 ///   The reader has everything it wanted; that's success, exit 0, silently.
 /// - **A full disk**, or any other failing device (`> /dev/full`). That's a
 ///   real failure: the user asked for output and didn't get it. It becomes
-///   [`Error::Io`] with the OS's own reason (spec §5.3 item 41), exit 1.
+///   [`Error::Io`] with the OS's own reason, exit 1.
 ///
 /// The explicit `flush` matters. Rust buffers stdout, and the flush it does
 /// at process exit ignores errors, so without mine a failure on the last
@@ -607,7 +604,7 @@ fn emit(text: &str) -> i32 {
 // ANCHOR_END: emit
 
 /// Decides whether to colour the output, from everything that has a say
-/// (spec §5.8).
+///.
 ///
 /// Colour is on only when all of these hold:
 ///
@@ -679,7 +676,7 @@ fn printable(s: &str) -> String {
 }
 // ANCHOR_END: printable
 
-/// The block my panic hook prints (spec §5.4), built as a pure function so
+/// The block my panic hook prints, built as a pure function so
 /// a test can check it without a real panic.
 ///
 /// ```text
@@ -818,7 +815,7 @@ mod tests {
         assert!(line.ends_with(')'), "{line}");
     }
 
-    /// Spec §5.1's precedence rules, the ones `tests/cli.rs` doesn't spawn
+    /// The precedence rules, the ones `tests/cli.rs` doesn't spawn
     /// a process for: help beats version and every bad argument, but only
     /// before `--`; only the first `--` is special; flags with no formula
     /// are the bare usage; an empty argument is an (empty) formula.
@@ -854,11 +851,9 @@ mod tests {
         }
     }
 
-    /// The spec §5.3 hint of every formula error the library can raise
-    /// today, as (formula, hint) pairs: items 1 to 16, 19, 23 to 25 and
-    /// 42 to 45 (17 and 18 need long inputs, built in [`formula_hints`]).
-    /// Items 20 to 22 (synthesis), 26 and 27 (several outputs) join when
-    /// their stages merge.
+    /// The hint of every formula error the library can raise, as (formula,
+    /// hint) pairs. The two that need long inputs are built in
+    /// [`formula_hints`].
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
     #[rustfmt::skip]
@@ -905,7 +900,7 @@ mod tests {
         ("a != b", "'!=' is not an operator here: for not-equal write a ^ b"),
     ];
 
-    /// [`FORMULA_HINTS`] plus items 17 and 18, whose inputs are too long to
+    /// [`FORMULA_HINTS`] plus the length and depth errors, whose inputs are too long to
     /// write out: 300 bytes, and 33 nested parentheses.
     fn formula_hints() -> Vec<(String, &'static str)> {
         let mut all: Vec<_> = FORMULA_HINTS
@@ -930,9 +925,8 @@ mod tests {
         assert!(text.ends_with(&format!("\nhint: {hint}\n")), "{text}");
     }
 
-    /// The command-line errors of spec §5.3 with their hints: items 28 to
-    /// 31 (options and text), 38 to 40 (`verify`), and 32, 33 and 46
-    /// (`--break`).
+    /// The command-line errors with their hints: options and text,
+    /// `verify`'s arguments, and `--break`'s.
     fn arg_hints() -> Vec<(Vec<OsString>, &'static str)> {
         vec![
             (os(&["--frobnicate"]), "tapeout --help lists every option"),
@@ -973,10 +967,10 @@ mod tests {
         ]
     }
 
-    /// Every exit-1 error prints its exact spec §5.3 hint as its last line,
+    /// Every exit-1 error prints its exact hint as its last line,
     /// through the real code path: the library for formula errors,
     /// `parse_args` for command-line ones, `plant` for a `--break` with no
-    /// site (items 34 and 35). The two exceptions the spec allows, the bare
+    /// site. The two exceptions, the bare
     /// usage and a write failure, are checked to have no hint at all.
     #[test]
     fn every_user_error_has_hint() {
@@ -1007,7 +1001,7 @@ mod tests {
         }
     }
 
-    /// Spec §5.4's table, through `report`: every user error exits 1 (the
+    /// The exit codes, through `report`: every user error exits 1 (the
     /// user's input or the user's disk), and the two checkers' errors exit 2
     /// (a layout tapeout drew wrong). When a stage adds a variant, it gets a
     /// row here.
@@ -1033,7 +1027,7 @@ mod tests {
         }
     }
 
-    /// The exit-2 block for `Drc` and `Lvs` (spec §5.4), line for line: the
+    /// The exit-2 block for `Drc` and `Lvs`, line for line: the
     /// error line, the "bug in tapeout" line, the repro line, the report
     /// link, and exit code 2. For a formula outside the safe set (`a'b`,
     /// whose quote would end the shell quoting early) the repro line is left
@@ -1083,7 +1077,7 @@ mod tests {
         }
     }
 
-    /// The panic hook's block (spec §5.4), line for line: the crash line,
+    /// The panic hook's block, line for line: the crash line,
     /// where it happened, the repro line for a safe formula, the report
     /// link. A formula outside the safe set, or none at all, drops only the
     /// repro line, and a multi-line panic message stays on its one line.
@@ -1126,7 +1120,7 @@ mod tests {
         }
     }
 
-    /// Spec §5.8's colour rule over every combination of its six inputs
+    /// The colour rule over every combination of its six inputs
     /// (2^5 switches times three `TERM` values: unset, `dumb`, a real
     /// terminal). Exactly seven of the 96 turn colour on, all with a TTY, no
     /// `NO_COLOR` and no flag; I list them by hand rather than restating the

@@ -70,7 +70,7 @@
 //! ([`Netlist::net_name`]: `a/0`, `n3/1`, `out/0`), a branch by its cell and
 //! pin (`c1.A/0` is pin A of cell 1 stuck at 0; cell `i` is gate `i`).
 //!
-//! The limits (BUILD.md §1.2) bound the list. At most 4 inputs and 8 gates
+//! The limits bound the list. At most 4 inputs and 8 gates
 //! make at most 12 nets, so 24 stem faults, and at most 16 gate input pins,
 //! so 32 branch faults: 56 faults in all.
 //!
@@ -526,7 +526,7 @@ mod tests {
     use crate::rng::Rng;
     use crate::synth::{simulate, synth};
 
-    /// The two-output designs of the Task 8 table: the half adder, and the
+    /// The two-output designs: the half adder, and the
     /// full adder in its 6-gate and 8-gate forms.
     const ADDERS: [&str; 3] = [
         "s = a^b; co = a&b",
@@ -534,9 +534,9 @@ mod tests {
         "s = a^b^c; co = a&b | a&c | b&c",
     ];
 
-    // The formulas the Task 8 table needs that have no placement fixture,
+    // The formulas these tests need that have no placement fixture,
     // each with the netlist I derived by hand from synthesis's rules (BUILD.md
-    // §4.3: the dual-polarity costs, the INV fallback, a direct gate winning
+    // the rules: the dual-polarity costs, the INV fallback, a direct gate winning
     // a tie, post-order emission with the left operand first), in the
     // fixtures' notation:
     //
@@ -657,7 +657,7 @@ mod tests {
         );
     }
 
-    /// Fault names follow §4.9 (`a/0`, `out/1`, `c0.A/1`), and the whole
+    /// Fault names read like `a/0`, , `out/1`, `c0.A/1`), and the whole
     /// list, in order, pins the fault-list order the render and `--break
     /// stuck` rely on: stems in net order, then branches, `/0` before `/1`.
     #[test]
@@ -707,7 +707,7 @@ mod tests {
     }
 
     /// `a | ~a` is 1 on every row, so 6 of its 10 faults can never show:
-    /// exactly the example redundant line of BUILD.md §4.10, in its order.
+    /// exactly the redundant line the README shows, in its order.
     /// The 4 left are the ones that pull the output to 0 somewhere.
     #[test]
     fn tautology_note() {
@@ -736,7 +736,7 @@ mod tests {
         }
     }
 
-    /// Oracle 4 of BUILD.md §6.2: the scalar simulator, one row at a time
+    /// An oracle: the scalar simulator, one row at a time
     /// through `GateKind::eval` and compared with synthesis's `simulate`,
     /// must find exactly the detect set the bit-parallel simulator found, for
     /// every fault (stems and branches) of every netlist in [`every`].
@@ -753,7 +753,7 @@ mod tests {
         assert!(branches > 100, "only {branches} branch faults checked");
     }
 
-    /// Oracle 6 of BUILD.md §6.2, from outside this project: a 2-input NAND
+    /// An oracle from outside this project: a 2-input NAND
     /// has 6 stuck-at faults, all catchable, and needs exactly the tests 01,
     /// 10 and 11. Each is forced: 01 is the only row that catches `a/1`, 10
     /// the only one for `b/1`, 11 the only one for `a/0`; 00 catches nothing
@@ -826,7 +826,7 @@ mod tests {
         }
     }
 
-    /// Oracle 5 of BUILD.md §6.2, minimality by brute force, without the
+    /// An oracle for minimality: brute force, without the
     /// table the search uses: the k test rows catch every catchable fault,
     /// and no set of k − 1 rows does. Adding a row never uncovers a fault, so
     /// if no k − 1 rows are enough, no smaller set is either.
@@ -848,7 +848,7 @@ mod tests {
     /// Detection counts a difference on any output, not just the first. In
     /// the half adder, `co/0` shows only on the carry pin (at a=1 b=1 the sum
     /// is 0 either way), so a check of output 0 alone would call it
-    /// redundant. The sizes are the Task 8 table's: half adder 18 faults and
+    /// redundant. The sizes are the ones I worked out before kickoff: half adder 18 faults and
     /// 3 tests of 4 rows; the 6-gate adder 34 faults, all catchable, and 6
     /// tests, every row but 000 and 111; the 8-gate adder 40 faults and 6
     /// tests.

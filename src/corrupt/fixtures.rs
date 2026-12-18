@@ -3,7 +3,7 @@
 //! The checkers must be tested without the router: if both were wrong in the
 //! same way, a test that routes a layout and then checks it would pass. So
 //! the layouts here are drawn by hand, tile by tile, from the placement and
-//! routing rules in the spec (BUILD.md §4.4 and §4.5), and every piece of
+//! routing rules, and every piece of
 //! metal goes through [`apply`], the same injector the negative tests use to
 //! damage them.
 
@@ -79,7 +79,7 @@ pub(crate) fn wire(l: &mut Layout, corners: &[(usize, usize)]) {
 }
 
 /// A two-input cell with its top-left tile at `(x, y)` and its pins where
-/// §4.4 puts them: `A` at `(x, y)`, `B` at `(x, y + 2)`, `Y` at
+/// placement puts them: `A` at `(x, y)`, `B` at `(x, y + 2)`, `Y` at
 /// `(x + 4, y + 1)`, labelled with `nets` in that order.
 fn cell(gate: usize, kind: GateKind, x: usize, y: usize, nets: [usize; 3]) -> Cell {
     Cell {

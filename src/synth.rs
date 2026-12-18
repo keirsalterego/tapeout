@@ -86,7 +86,7 @@
 //!   output pin is its input pin.
 //! - Folding only knows about constants. `a | ~a` is always 1, but no rule
 //!   above sees that, so it becomes two real gates. Tautology detection is
-//!   out of scope (BUILD.md §1.3).
+//!   out of scope.
 //!
 //! # Step 2: pick the gates with a dual-polarity dynamic program
 //!
@@ -156,7 +156,7 @@
 //!
 //! ## Ties
 //!
-//! When two choices cost the same, the spec (BUILD.md §4.3) fixes the winner,
+//! When two choices cost the same, my rules fix the winner,
 //! so a formula always gives the same gates and the same drawing on every
 //! machine. A direct gate beats the INV fallback. A positive XOR keeps both
 //! operands as written. A negative XOR inverts the right operand. `~(a^b)`
@@ -170,7 +170,7 @@
 //!
 //! In `~a&b | ~a&c` the subformula `~a` appears twice, and I emit INV(a)
 //! twice. One shared inverter would save a gate. I don't share, on purpose
-//! (common-subexpression elimination, CSE, is a non-goal in BUILD.md §1.3):
+//! (common-subexpression elimination, CSE, is a non-goal):
 //!
 //! - The DP is exact because the formula is a tree: a node's cost is its own
 //!   gate plus its children's costs, and no two subtrees compete for a gate.
@@ -247,7 +247,7 @@ pub struct NetId(pub usize);
 ///
 /// The order of the variants is also the tie-break order synthesis uses when
 /// two choices cost the same number of gates (NAND, then NOR, then XOR, then
-/// INV; spec §4.3), so it is part of the deterministic output, not decoration.
+/// INV), so it is part of the deterministic output, not decoration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GateKind {
     /// An inverter: one input, output `NOT a`.
@@ -341,7 +341,7 @@ pub struct Netlist {
 impl Netlist {
     // ANCHOR: net_name
     /// The name a person reads for a net in every message: DRC, LVS and the
-    /// factory test all print nets this way (spec §4.7).
+    /// factory test all print nets this way.
     ///
     /// - an input net is called by the input's name (`a`);
     /// - a net that drives an output is called by the output's name (`out`,
@@ -492,7 +492,7 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
 ///
 /// This doesn't simplify anything else: `a & ~a` stays two gates' worth of
 /// formula, because spotting that needs reasoning about values, not just
-/// about constants (spec §1.3 rules tautology detection out).
+/// about constants (tautology detection is out of scope).
 fn fold(e: &Expr) -> Expr {
     match e {
         Expr::Var(_) | Expr::Const(_) => e.clone(),
@@ -647,7 +647,7 @@ fn gate_over<'e>(l: &'e Expr, r: &'e Expr) -> impl Fn(GateKind, bool, bool) -> C
 // ANCHOR: cheaper
 /// The cheaper of two choices, and the `first` one on a tie.
 ///
-/// Every tie rule in the spec (§4.3) is an argument order at a call site of
+/// Every tie rule in the spec is an argument order at a call site of
 /// this one function: the direct gate goes first against the INV fallback,
 /// and the preferred XOR form first against the other. Keeping the tie
 /// decision here, with a strict `<`, means the same input always gives the
@@ -877,7 +877,7 @@ mod tests {
         assert!(n.outputs.iter().all(|(_, net)| driven(net)), "{context}");
     }
 
-    /// §7 Task 2: the gate counts the dual-polarity DP must reach, and the
+    /// The gate counts the dual-polarity DP must reach, and the
     /// first formula past the 8-gate limit. Each count is the cheapest
     /// NAND/NOR/XOR/INV tree for its formula, so one gate too many means a
     /// polarity choice went wrong somewhere.
@@ -920,7 +920,7 @@ mod tests {
         assert_eq!(netlist("(a&b)|~c"), expected);
     }
 
-    /// The netlist computes the formula on every row (§6.2 oracle 1), for
+    /// The netlist computes the formula on every row (the first oracle), for
     /// an XOR, a NOR, a 4-input mix of every cell, and the six examples.
     #[test]
     fn preserves_function_examples() {
@@ -950,7 +950,7 @@ mod tests {
 
     /// A formula that folds to a constant is refused, but only folding finds
     /// constants: `a | ~a` is always 1, and still becomes 2 real gates,
-    /// because tautology detection is out of scope (§1.3).
+    /// because tautology detection is out of scope.
     #[test]
     fn rejects_constant() {
         assert_eq!(
@@ -986,7 +986,7 @@ mod tests {
         }
     }
 
-    /// The `simplified` flag picks item 22's hint: a bare name, with or
+    /// The `simplified` flag picks the bare-wire hint: a bare name, with or
     /// without parentheses, is the shell-quoting case; anything that needed
     /// folding is not.
     #[test]
@@ -1029,7 +1029,7 @@ mod tests {
         );
     }
 
-    /// §4.3's XOR `neg` tie: `~(a^b)` costs 2 as XR2(a, INV(b)), as
+    /// The XOR `neg` tie: `~(a^b)` costs 2 as XR2(a, INV(b)), as
     /// XR2(INV(a), b), or as INV(XR2(a, b)). A direct gate beats the INV
     /// fallback, and between the two direct forms the right operand is the
     /// one inverted.
@@ -1039,7 +1039,7 @@ mod tests {
         assert_eq!(netlist("~(a^b)").gates, expected);
     }
 
-    /// §4.3's XOR `pos` tie: `a^~b` costs 2 as XR2(a, INV(b)) or as
+    /// The XOR `pos` tie: `a^~b` costs 2 as XR2(a, INV(b)) or as
     /// XR2(INV(a), b), and the rule keeps both operands as written.
     #[test]
     fn xor_tie_keeps_operands_positive() {
@@ -1067,7 +1067,7 @@ mod tests {
     }
 
     /// Synthesis builds exactly the netlists the placement fixtures derive by
-    /// hand from §4.3: the six examples in order, then the half adder and
+    /// hand from the rules: the six examples in order, then the half adder and
     /// both full adders. Two independent readings of the spec agreeing net
     /// for net is what lets the layout tests use either; if they ever
     /// disagree, one of us misread a tie rule.
@@ -1127,7 +1127,7 @@ mod tests {
     }
 
     /// The property every later check rests on, over 500 generated formulas
-    /// of 1 to 8 operators (seeds and sizes as in §6.3): an accepted design
+    /// of 1 to 8 operators (seeds and sizes as in the property tests): an accepted design
     /// keeps the netlist invariants and computes its formula on every row,
     /// and a refused one really is the constant or the wire the error names.
     /// A failure prints the seed and the formula, so the case can be

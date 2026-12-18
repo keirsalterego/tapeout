@@ -248,7 +248,7 @@ fn injection_agrees(n: &Netlist, a: &Atpg) -> bool {
     })
 }
 
-/// The report `tapeout verify` prints (spec §5.7): a header, one line per
+/// The report `tapeout verify` prints: a header, one line per
 /// check, the skipped count, and the verdict line, always last. On a failure
 /// the check lines give way to the `failed:` line. Every line ends in `\n`.
 #[must_use]

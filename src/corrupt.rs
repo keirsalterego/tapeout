@@ -200,7 +200,7 @@ pub fn apply(l: &mut Layout, e: &Edit) {
 
 // ANCHOR: short_edits
 /// The `--break short` fault: the edits that tie the first two die inputs
-/// together, and the tile §5.6 marks with an `X`.
+/// together, and the tile `--break` marks with an `X`.
 ///
 /// The bridge is M2 down column 0 from one input pin's row to the other's,
 /// with a via on both pin tiles, so the two inputs become one piece of
@@ -230,7 +230,7 @@ pub fn short_edits(l: &Layout) -> Option<(Vec<Edit>, (usize, usize))> {
 // ANCHOR_END: short_edits
 
 // ANCHOR: open_edit
-/// The `--break open` fault: the edit that cuts one wire, and the tile §5.6
+/// The `--break open` fault: the edit that cuts one wire, and the tile `--break`
 /// marks (the west tile of an M1 link, the north tile of an M2 link, which
 /// is the edit's own `(x, y)` in both cases).
 ///
@@ -284,7 +284,7 @@ pub fn open_edit(l: &Layout) -> Option<(Edit, (usize, usize))> {
 /// learns whether there is a site before laying anything out. `None` when no
 /// cell has two different inputs, as for `~a` (one inverter) or `a&a` (a NAND
 /// that reads `a` twice, then an inverter): swapping a net with itself
-/// changes nothing (spec §5.3 item 34).
+/// changes nothing.
 pub fn swap_edit(n: &Netlist) -> Option<(usize, impl Fn(&mut Placement))> {
     let cell = (n.gates.iter()).position(|g| matches!(g.inputs[..], [a, b] if a != b))?;
     let edit = move |p: &mut Placement| {
@@ -688,7 +688,7 @@ mod tests {
     /// The site is the first cell with two different inputs, wherever it
     /// is: in `a&~b|c^d` cell 0 is an inverter, so the site is cell 1. With
     /// no such cell at all, `~a` (one inverter) and `a&a` (a NAND reading
-    /// `a` twice), there is nothing to swap (spec §5.3 item 34).
+    /// `a` twice), there is nothing to swap.
     #[test]
     fn swap_needs_two_different_inputs() {
         let built = |src| crate::synth::synth(&crate::parse::parse(src).unwrap()).unwrap();
@@ -755,7 +755,7 @@ mod tests {
     /// Clearing one half of a link, on one tile only, always leaves a bit
     /// that no neighbour answers: DRC must report DANGLING (or BOUNDS at the
     /// edge). This is why the sweep never needs single-bit edits: the
-    /// half-edge rule catches them by construction (spec §4.11, §7 Task 9b).
+    /// half-edge rule catches them by construction.
     /// I check the first 20 metal tiles of the routed hero, each on its own.
     #[test]
     fn half_edge_rule_catches_bit_toggles() {

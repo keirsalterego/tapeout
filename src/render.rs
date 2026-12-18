@@ -98,11 +98,11 @@
 //! same-coloured tiles shares one span, which keeps the bytes down. Colour
 //! is off unless the CLI asks for it, which it does only when stdout is a
 //! terminal and nothing asks for plain text (`--no-color`, `NO_COLOR`,
-//! `TERM=dumb`; spec §5.8), so anything piped to a file is plain text.
+//! `TERM=dumb`), so anything piped to a file is plain text.
 //!
 //! # The report under the die
 //!
-//! Top to bottom (spec §4.10): the die; the key line; the notes; the tests
+//! Top to bottom: the die; the key line; the notes; the tests
 //! line; the redundant line, only if there is one; the verdict lines, always
 //! last. Each line's wording is fixed by the spec, and each lives in one
 //! function here with a test that compares it character for character.
@@ -141,7 +141,7 @@ use crate::route::{Layout, Tile};
 use crate::synth::{GateKind, Netlist};
 
 // ANCHOR: render
-/// Draws a report as the text tapeout prints on success, in spec §4.10's
+/// Draws a report as the text tapeout prints on success, in this
 /// order: the die, the key line, the notes, the tests line, the redundant
 /// line (only if some stuck wire can never change an output), and the three
 /// verdict lines, always last. Every line ends in `\n`, so the CLI prints
@@ -153,7 +153,7 @@ use crate::synth::{GateKind, Netlist};
 /// the chip as drawn.
 ///
 /// `color` switches ANSI colour on; the CLI decides it from the terminal and
-/// `NO_COLOR` (spec §5.8), so this function never looks at the environment.
+/// `NO_COLOR`, so this function never looks at the environment.
 #[must_use]
 pub fn render(report: &Report, color: bool) -> String {
     let (n, a) = (&report.extracted, &report.atpg);
@@ -179,7 +179,7 @@ pub fn render(report: &Report, color: bool) -> String {
 // ANCHOR_END: render
 
 // ANCHOR: render_break
-/// Draws the result of `--break` (spec §5.6): the damaged chip with an `X`
+/// Draws the result of `--break`: the damaged chip with an `X`
 /// on the tile where the fault was planted, then the `planted:` line, the
 /// three check lines and the `caught:` line (for `stuck`, the test rows come
 /// first). Every line ends in `\n`.
@@ -213,7 +213,7 @@ const BODY: char = '▒';
 // ANCHOR: glyph
 /// The glyph and colour of one tile, from its metal alone.
 ///
-/// The mapping is spec §4.10's: a via is `●`, both layers without a via
+/// The mapping: a via is `●`, both layers without a via
 /// cross as `┼`, M1 alone is `─`, M2 alone is `│`, and nothing is a space.
 /// It looks only at *whether* each layer holds metal, never at which sides
 /// it reaches, so a wire's end tile draws the same as its middle. I
@@ -383,7 +383,7 @@ fn span(out: &mut String, text: impl Iterator<Item = char>, style: &str, color: 
 // ANCHOR_END: span
 
 // ANCHOR: key
-/// The key line under the die (spec §4.10), 75 columns: what each glyph and
+/// The key line under the die, 75 columns: what each glyph and
 /// each cell name means. In colour, the three glyphs take the colours they
 /// have in the drawing, so the key also explains the colours.
 #[must_use]
@@ -405,7 +405,7 @@ pub fn key(color: bool) -> String {
 // ANCHOR: notes
 /// The notes under the die: every input that can't change an output, and
 /// every output that never changes at all, worked out from the formula's
-/// truth table (BUILD.md §4.1).
+/// truth table.
 ///
 /// A user who types `a & 0 | b & c` gets a chip with two input pins, not
 /// three, and deserves to know why. Synthesis folded `a` away, so the
@@ -495,7 +495,7 @@ fn row_count(k: usize) -> Option<u32> {
 }
 
 /// The widest line the report wraps to: the classic 80-column terminal the
-/// hero must fit (spec §4.10, §7 `hero_fits_one_screen`).
+/// hero must fit (the test `hero_fits_one_screen`).
 const WIDTH: usize = 80;
 
 // ANCHOR: verdicts
@@ -566,7 +566,7 @@ pub fn lvs_pass(n: &Netlist) -> String {
     }
 }
 
-/// One exit-0 verdict line (spec §5.5): the check name padded to 6 columns,
+/// One exit-0 verdict line: the check name padded to 6 columns,
 /// `pass`, two spaces, the message.
 ///
 /// The verdict is a word, never a `✓`: a word survives every font, a pipe
@@ -576,7 +576,7 @@ pub fn verdict(check: &str, msg: &str) -> String {
     format!("{check:<6}pass  {msg}")
 }
 
-/// One status line of a `--break` run (spec §5.6): the check name padded to
+/// One status line of a `--break` run: the check name padded to
 /// 6 columns, the status padded to 7 plus 2 spaces, the message.
 ///
 /// The extra padding is there because a `--break` block mixes `pass`,
@@ -681,7 +681,7 @@ pub fn bits(row: u32, n: usize) -> String {
         .collect()
 }
 
-/// The factory-test line (spec §4.10): the chip's input names, then each
+/// The factory-test line: the chip's input names, then each
 /// test pattern, in ascending row order, wrapped at 80 columns.
 ///
 /// ATPG (automatic test pattern generation) picks the smallest set of input
@@ -700,7 +700,7 @@ pub fn tests_line(n: &Netlist, rows: &[u32]) -> String {
     wrap(&format!("tests ({}):", names.join(" ")), patterns)
 }
 
-/// The redundant line (spec §4.10): how many stuck wires no test can ever
+/// The redundant line: how many stuck wires no test can ever
 /// see, out of all of them, and their names, wrapped like the tests line.
 /// `None` when there are none, because the line appears only if any.
 ///
@@ -757,9 +757,7 @@ mod tests {
     use crate::parse::parse;
     use crate::place::fixtures;
 
-    /// Joins single-output parses into one design, the way the `;` grammar
-    /// will once the one-output guard lifts. `parse` still refuses a second
-    /// output, and the two-output wording needs a test now.
+    /// Joins single-output parses into one design, as the `;` grammar does.
     fn design(outputs: &[&str]) -> Design {
         let outputs = outputs.iter().flat_map(|s| parse(s).unwrap().outputs);
         Design {
@@ -767,7 +765,7 @@ mod tests {
         }
     }
 
-    /// Spec row `unused_input_note`: a constant switched `a` off, so the
+    /// A constant switched `a` off, so the
     /// chip has no pin for it, and the note says why.
     #[test]
     fn folded_input_note() {
@@ -775,7 +773,7 @@ mod tests {
         assert_eq!(notes(&d), ["note: input a does not affect the output"]);
     }
 
-    /// Spec row `semantic_dont_care_note`: `b | ~b` is always 1, so `b` has a
+    /// `b | ~b` is always 1, so `b` has a
     /// pin but can't change the answer. No constant appears in the formula,
     /// so only the truth table can find this.
     #[test]
@@ -822,7 +820,7 @@ mod tests {
         assert!(notes(&design(&["s = a ^ c", "co = a & b"])).is_empty());
     }
 
-    /// The exit-0 verdict lines of spec §5.5, word for word: the check name
+    /// The exit-0 verdict lines, word for word: the check name
     /// padded to 6 columns, `pass`, two spaces, the message. LVS counts
     /// rows over the *drawn* inputs, and switches to the k-output wording.
     #[test]
@@ -845,7 +843,7 @@ mod tests {
         );
     }
 
-    /// The ATPG verdict of spec §5.5 in all its grammatical forms, plus the
+    /// The ATPG verdict in all its grammatical forms, plus the
     /// two widths the spec pins: the full adder's line is 78 columns, and the
     /// worst case (16 tests, 56 faults) is exactly 80.
     #[test]
@@ -871,7 +869,7 @@ mod tests {
         assert_eq!(verdict("ATPG", &atpg_pass(16, 56)).chars().count(), 80);
     }
 
-    /// The `--break` blocks of spec §5.6: the status padded to 7 columns
+    /// The `--break` blocks: the status padded to 7 columns
     /// plus 2 spaces, so `pass`, `FAIL` and `not run` line up, and the DRC
     /// message built from the first violation.
     #[test]
@@ -904,7 +902,7 @@ mod tests {
         );
     }
 
-    /// The `planted:` and `caught:` lines of spec §5.6, one per kind, and
+    /// The `planted:` and `caught:` lines, one per kind, and
     /// the line for a fault no check caught.
     #[test]
     fn planted_and_caught_lines_match_the_spec() {
@@ -945,7 +943,7 @@ mod tests {
         );
     }
 
-    /// Spec §4.10: a line that would pass 80 columns breaks between words,
+    /// A line that would pass 80 columns breaks between words,
     /// and the rest continues on lines indented by 2 spaces. All 16 rows of
     /// a 4-input design take 96 columns, so they wrap after 12 patterns.
     #[test]
