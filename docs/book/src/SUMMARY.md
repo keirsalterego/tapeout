@@ -27,7 +27,7 @@
 - [The corruption sweep](sweep.md)
 - [Planting a fault on purpose: --break](break.md)
 - [Self-checks without Rust: verify](verify.md)
-- [What a pass does not mean]()
+- [What a pass does not mean](limits.md)
 
 # Part IV: Shipping
 
