@@ -22,8 +22,6 @@ const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗�
 /// The key line, exactly as printed (75 columns).
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
-/// The fixtures plus 300 random netlists of every shape synthesis makes:
-/// the same population the router's own tests run on.
 /// The designs the README, the GIF and the launch video show.
 const SHOWCASE: [&str; 5] = [
     "~(a&b)",
@@ -38,9 +36,29 @@ fn rendered(src: &str, color: bool) -> String {
     render(&crate::run(src).unwrap(), color)
 }
 
+/// The fixtures plus 300 random netlists of every shape synthesis makes:
+/// the same population the router's own tests run on.
+///
+/// Every third random netlist gets long names, up to the 8-character limit
+/// and of mixed lengths, so the label column, the outline's offset and the
+/// output labels are checked with names wider than one letter. Names are
+/// only labels: the layout is the same, the drawing must just make room.
 fn netlists() -> Vec<Netlist> {
+    const INPUTS: [&str; 4] = ["alpha_01", "b2", "carry_in", "dat"];
+    const OUTPUTS: [&str; 2] = ["result_1", "co"];
     let mut rng = Rng::new(DEFAULT_SEED);
-    let random = (0..300).map(|_| fixtures::random(&mut rng));
+    let random = (0..300).map(|i| {
+        let mut n = fixtures::random(&mut rng);
+        if i % 3 == 0 {
+            for ((name, _), long) in n.inputs.iter_mut().zip(INPUTS) {
+                *name = long.to_owned();
+            }
+            for ((name, _), long) in n.outputs.iter_mut().zip(OUTPUTS) {
+                *name = long.to_owned();
+            }
+        }
+        n
+    });
     fixtures::all().into_iter().chain(random).collect()
 }
 
