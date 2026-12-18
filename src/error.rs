@@ -155,6 +155,10 @@ pub enum Error {
         /// The message and hint differ in that case: the fix is to name the
         /// output, not to rename it.
         default_output: bool,
+        /// The column of the output's name, for the caret under it; `None`
+        /// exactly when `default_output` is set, since the default name
+        /// isn't anywhere in the formula.
+        col: Option<usize>,
     },
     /// The command line itself is wrong: an unknown option, a flag with a
     /// value it doesn't take, no formula at all.
@@ -449,13 +453,16 @@ impl fmt::Display for Error {
                 names.len(),
                 names.join(" ")
             ),
+            // A named output always has a column and the default name never
+            // does, so the column alone says which clash it is.
             Error::NameClash {
                 name,
-                default_output,
-            } => match default_output {
-                false => write!(f, "output name '{name}' is also an input"),
-                true => write!(f, "input '{name}' clashes with the default output name"),
-            },
+                col: Some(col),
+                ..
+            } => write!(f, "output name '{name}' at column {col} is also an input"),
+            Error::NameClash { name, .. } => {
+                write!(f, "input '{name}' clashes with the default output name")
+            }
             Error::Io(reason) => write!(f, "could not write output: {reason}"),
             Error::TooLarge { gates } => {
                 write!(f, "too large: {gates} gates (max {MAX_GATES})")
@@ -681,14 +688,16 @@ mod tests {
                 Error::NameClash {
                     name: "a".to_owned(),
                     default_output: false,
+                    col: Some(1),
                 },
-                "output name 'a' is also an input",
+                "output name 'a' at column 1 is also an input",
                 "rename the output: inputs and outputs need different names, and outputs can't feed each other",
             ),
             (
                 Error::NameClash {
                     name: "out".to_owned(),
                     default_output: true,
+                    col: None,
                 },
                 "input 'out' clashes with the default output name",
                 "name the output, e.g. 'y = out & a'",
@@ -841,6 +850,7 @@ mod tests {
             Error::NameClash {
                 name: "a".to_owned(),
                 default_output: false,
+                col: Some(1),
             },
         ];
         for e in all {

@@ -385,6 +385,7 @@ fn finish(outputs: Vec<Assignment>) -> Result<Design, Error> {
             return Err(Error::NameClash {
                 name: name.to_owned(),
                 default_output: a.name.is_none(),
+                col: a.name.as_ref().map(|(_, col)| *col),
             });
         }
     }
@@ -1314,12 +1315,17 @@ mod tests {
     /// layout would have two pins called the same thing.
     #[test]
     fn rejects_name_clash() {
-        for (src, name) in [("a = a & b", "a"), ("y = y", "y")] {
+        for (src, name, col) in [
+            ("a = a & b", "a", 1),
+            ("y = y", "y", 1),
+            ("p = a; y = y", "y", 8),
+        ] {
             assert_eq!(
                 parse(src),
                 Err(Error::NameClash {
                     name: name.to_owned(),
-                    default_output: false
+                    default_output: false,
+                    col: Some(col),
                 })
             );
         }
@@ -1333,7 +1339,8 @@ mod tests {
             parse("out & a"),
             Err(Error::NameClash {
                 name: "out".to_owned(),
-                default_output: true
+                default_output: true,
+                col: None,
             })
         );
         assert!(parse("y = out & a").is_ok());
@@ -1532,7 +1539,8 @@ mod tests {
             parse("s = a^b; co = s&c"),
             Err(Error::NameClash {
                 name: "s".to_owned(),
-                default_output: false
+                default_output: false,
+                col: Some(1),
             })
         );
     }
@@ -1783,7 +1791,8 @@ mod tests {
             parse("out = out & a"),
             Err(Error::NameClash {
                 name: "out".to_owned(),
-                default_output: false
+                default_output: false,
+                col: Some(1),
             })
         );
     }

@@ -193,7 +193,7 @@ A hostile input can hold characters a terminal would act on: an escape that clea
 | too deep | `nesting deeper than 32 (parentheses and ~ both count)` | `remove redundant ( ) or ~~ pairs` |
 | long name | `name at column 1 is 9 characters long; the limit is 8` | `use a shorter name, e.g. 'a1'` |
 | five inputs | `5 inputs (a b c d e); the limit is 4` | `at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see "Why the limits"` |
-| name clash | `output name 'a' is also an input` | `rename the output: inputs and outputs need different names, and outputs can't feed each other` |
+| name clash | `output name 'a' at column 1 is also an input` | `rename the output: inputs and outputs need different names, and outputs can't feed each other` |
 | `out` clash | `input 'out' clashes with the default output name` | `name the output, e.g. 'y = out & a'` |
 
 The numbers in the messages come from the same constants the checks use, so a message can't drift from its limit. The hints are fixed text from my spec.

@@ -639,8 +639,12 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
         }
         _ => {
             let mut text = format!("error: {err}\n");
-            if let (Some(f), Error::Parse { col, .. } | Error::IdentTooLong { col, .. }) =
-                (formula, err)
+            if let (
+                Some(f),
+                Error::Parse { col, .. }
+                | Error::IdentTooLong { col, .. }
+                | Error::NameClash { col: Some(col), .. },
+            ) = (formula, err)
             {
                 // Columns start at 1; `saturating_sub` keeps a column of 0,
                 // which the parser never produces, from panicking.
@@ -918,6 +922,16 @@ mod tests {
         assert!(line.ends_with(')'), "{line}");
     }
 
+    /// A name clash points at the output's name with a caret, like a syntax
+    /// error, so in a long formula with several outputs it's clear which.
+    #[test]
+    fn name_clash_has_a_caret() {
+        let f = "p = a; y = y";
+        let (code, text) = reported(&tapeout::run(f).unwrap_err(), Some(f));
+        assert_eq!(code, 1);
+        assert!(text.contains("\np = a; y = y\n       ^\n"), "{text}");
+    }
+
     /// A flag after `--` or inside the quotes stays formula text, but the
     /// hint for its `-` says where flags go; a `-` that isn't a flag keeps
     /// the parser's NOT hint, and the message and column never change.
@@ -1165,7 +1179,7 @@ mod tests {
             (Error::TooDeep, 1),
             (Error::IdentTooLong { col: 1, len: 9 }, 1),
             (Error::TooManyInputs { names: ["a", "b", "c", "d", "e"].map(s).to_vec() }, 1),
-            (Error::NameClash { name: s("a"), default_output: false }, 1),
+            (Error::NameClash { name: s("a"), default_output: false, col: Some(1) }, 1),
             (Error::Usage { msg: s(USAGE), hint: None }, 1),
             (Error::Usage { msg: s("--no-color takes no value"), hint: Some(s("use --no-color")) }, 1),
             (Error::Io(s("No space left on device (os error 28)")), 1),
