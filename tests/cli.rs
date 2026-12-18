@@ -8,7 +8,7 @@
 //! bytes that aren't UTF-8, a closed pipe, a full disk.
 //!
 //! Most error texts are compared whole, not with `contains`, because the
-//! spec fixes every line, and a stray extra line (a second hint, a
+//! README fixes every line, and a stray extra line (a second hint, a
 //! Rust panic message, an escape character) is exactly the kind of thing a
 //! `contains` check would miss.
 
@@ -530,7 +530,7 @@ fn break_verdict_lines() {
     }
 }
 
-/// The drawing marks the fault with an `X` on the tile spec
+/// The drawing marks the fault with an `X` on the tile
 /// `--break` names, so the picture shows the damage itself: the middle of the
 /// bridge on the west edge for a short, the cut wire for an open, the
 /// swapped pin for a swap. Rows count from the top of the die, columns
@@ -648,7 +648,7 @@ fn assert_fits(r: &Run, rows: usize, cols: usize) {
     }
 }
 
-/// The MVP: the hero passes, and the DRC and LVS verdict lines of spec
+/// The MVP: the hero passes, and the DRC and LVS verdict lines
 /// appear exactly, one after the other. No check mark anywhere: the
 /// verdict is in words.
 #[test]

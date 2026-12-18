@@ -324,7 +324,7 @@ struct Assignment {
 /// has a name, and no name is used twice.
 ///
 /// With one output neither rule applies: an unnamed single output is simply
-/// `out`. The checks run in the order the spec lists them, so a design that
+/// `out`. The checks run in a fixed order, so a design that
 /// breaks both rules gets the unnamed-output error, whatever their columns.
 ///
 /// # Errors
@@ -697,7 +697,7 @@ impl<'s> Parser<'s> {
     ///
     /// Everything before an error is ASCII (the lexer stops at the first
     /// character it can't use, and it can't use any non-ASCII one), so this
-    /// is `at + 1` in practice. I count characters anyway, because the spec
+    /// is `at + 1` in practice. I count characters anyway, because every error
     /// promises character columns, and this keeps that promise even if a
     /// non-ASCII token is ever allowed. It counts at most [`MAX_LEN`]
     /// characters, and runs only for an error or a position an output
@@ -831,7 +831,7 @@ impl<'s> Parser<'s> {
     /// any number of NOTs, then one atom. So I count the NOTs, read the
     /// atom, and wrap it that many times. Each NOT still counts one level of
     /// depth, and is refused past [`MAX_DEPTH`] before anything else is
-    /// read, as the spec asks; the loop just means a long chain of `~` costs
+    /// read; the loop just means a long chain of `~` costs
     /// no stack at all.
     // ANCHOR: parse_unary
     fn unary(&mut self) -> Result<Expr, Error> {
@@ -1041,8 +1041,8 @@ fn reserved(name: &str, col: usize) -> Result<(), Error> {
     ))
 }
 
-/// "unexpected 'X' at column N", with `X` quoted by the spec's rule (see
-/// [`quote_char`]).
+/// "unexpected 'X' at column N", with `X` quoted by the rule in
+/// [`quote_char`].
 fn unexpected(c: char, col: usize, hint: &str) -> Error {
     syntax(
         col,
@@ -1777,7 +1777,7 @@ mod tests {
         );
     }
 
-    /// The two arms of `eval` that the spec's tables leave out: XOR and the
+    /// The two arms of `eval` that my test plan's tables leave out: XOR and the
     /// constants.
     #[test]
     fn eval_xor_and_constants() {

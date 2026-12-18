@@ -101,8 +101,8 @@ pub enum Error {
         /// The hint line after `hint: `.
         ///
         /// Every `Parse` error the parser builds carries `Some` hint; the
-        /// spec asks that every user error says how to fix it. It's an
-        /// `Option` only because the spec's error table declares it that way.
+        /// README promises that every user error says how to fix it. It's an
+        /// `Option` only because my design's error table declares it that way.
         hint: Option<String>,
     },
     /// The formula is longer than [`MAX_LEN`] bytes.
@@ -227,7 +227,7 @@ pub enum Error {
         /// and only folded down to the wire (`~~a`, `a&1`); `false` when it
         /// was the bare name. Only the hint depends on it: the shell-quoting
         /// advice fits a bare name, and would only confuse someone who typed
-        /// `~~a` on purpose. This is the one field I added to the spec's
+        /// `~~a` on purpose. This is the one field I added to my design's
         /// variant, because the hint can't be chosen
         /// without it.
         simplified: bool,
@@ -321,7 +321,7 @@ impl Error {
     /// The text of the `hint:` line: one sentence saying how to fix the
     /// input, or `None` if there's nothing useful to say.
     ///
-    /// The texts are fixed by the spec and quoted in the README. A `Parse`
+    /// The texts are fixed and quoted in the README. A `Parse`
     /// error carries its own hint, because the parser is the only place that
     /// knows which of a dozen mistakes it saw; every other variant's hint
     /// depends only on the variant's fields, so it lives here.
@@ -600,7 +600,7 @@ fn no_site(kind: &str) -> String {
 
 impl std::error::Error for Error {}
 
-/// Quotes one character for an error message, following the spec's rule.
+/// Quotes one character for an error message, following the rule below.
 ///
 /// - A printable character goes in single quotes: `'A'`, `'é'`, `'😀'`.
 /// - The single quote itself goes in double quotes, `"'"`, because `'''`
@@ -608,7 +608,7 @@ impl std::error::Error for Error {}
 /// - A character the terminal would act on or wouldn't show is written as
 ///   its code point, `U+001B`, never as itself.
 ///
-/// The spec names control characters for the last case: C0 (U+0000 to
+/// My design names control characters for the last case: C0 (U+0000 to
 /// U+001F), DEL and C1 (U+0080 to U+009F), exactly what
 /// [`char::is_control`] tests. I widen "not printable" to two more groups,
 /// because the reason for the rule applies to them just as much:

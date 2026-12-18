@@ -466,7 +466,7 @@ fn simulate_rows(n: &Netlist, fault: Option<&Fault>) -> Vec<u16> {
 /// apart from the bit-parallel simulator on purpose: `bool`s instead of
 /// words, one row instead of sixteen, [`GateKind::eval`] instead of word
 /// operators. Only the rule for where a fault goes is shared, because that
-/// rule is the spec; the hand-worked tests pin it down separately.
+/// rule is the definition; the hand-worked tests pin it down separately.
 ///
 /// Like [`simulate`], it reports at most 8 outputs, the most the limits
 /// allow.

@@ -24,7 +24,7 @@ pub mod place;
 pub mod route;
 pub mod synth;
 // Seedable randomness and the formula generator, for the self-checks. The
-// spec calls generate.rs gen.rs, but `gen` is reserved in Rust 2024.
+// module is `generate`, not `gen`, because `gen` is reserved in Rust 2024.
 pub mod generate;
 pub mod rng;
 // The terminal drawing and the report lines under it.
@@ -135,7 +135,7 @@ pub fn run(src: &str) -> Result<Report, Error> {
 ///
 /// With two or more outputs, an input gets a note only when it changes
 /// *none* of them. My first version wrote one line per (input, output)
-/// pair, as the spec said, and a reviewer counted 24 notes for eight
+/// pair, as my design said, and a reviewer counted 24 notes for eight
 /// inverters: it's normal for one output of several to ignore some inputs,
 /// so those lines were noise around the one fact worth telling, an input
 /// nothing uses.

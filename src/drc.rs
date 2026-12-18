@@ -455,7 +455,7 @@ fn edges(g: &Grid) -> Vec<Violation> {
 }
 // ANCHOR_END: rule_edges
 
-// The negative tests from the spec's table, over the hand-drawn and the
+// The negative tests from my test plan's table, over the hand-drawn and the
 // routed hero.
 #[cfg(test)]
 mod negative;

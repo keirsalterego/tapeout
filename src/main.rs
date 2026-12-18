@@ -24,7 +24,7 @@
 //! rules, and each has a test:
 //!
 //! 1. **Every mistake gets its exact text, a hint and exit code 1.** The
-//!    texts are fixed by my spec and quoted in the README, so the
+//!    texts are fixed and quoted in the README, so the
 //!    tests compare them byte for byte.
 //! 2. **No Rust panic message ever reaches the user.** A `panicked at` line
 //!    and a backtrace hint tell a judge "this program fell over". A panic
@@ -56,7 +56,7 @@ use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
 
 /// The help text, printed to stdout by `-h` or `--help`.
 ///
-/// I keep it as one literal rather than building it line by line: the spec
+/// I keep it as one literal rather than building it line by line: my design
 /// fixes every character, including the column the example descriptions
 /// start at, and a literal is the only form where what I read in the source
 /// is exactly what the user gets. `tests/cli.rs` holds an independent copy
@@ -166,13 +166,13 @@ enum Cmd {
 /// - **The panic hook** decides what a panic *prints*. Rust's default hook
 ///   writes `thread 'main' panicked at src/route.rs:123:9:` plus a note
 ///   about `RUST_BACKTRACE`, which is noise to a user and looks like a
-///   crash, because it is one. Mine prints the spec's block instead: what
+///   crash, because it is one. Mine prints the bug block instead: what
 ///   happened, where in my code, a command that reproduces it and where to
 ///   report it. The hook runs at the moment of the panic, before anything
 ///   unwinds, which is the only time the panic's location is still known.
 /// - **`catch_unwind`** decides how the process *ends*. Without it, a panic
 ///   in `main` exits with code 101, which nobody's script expects. With it,
-///   the unwinding stops here and I return 2, the code my spec reserves for
+///   the unwinding stops here and I return 2, the code the help reserves for
 ///   "tapeout rejected its own work".
 ///
 /// Neither can catch everything. A stack overflow or an out-of-memory abort
@@ -499,7 +499,7 @@ fn usage(msg: String, hint: &str) -> Error {
 ///   write `-a` for "not a" in maths. The hint says how to write NOT, and
 ///   how to pass a formula that really starts with `-` (after `--`).
 ///
-/// The spec prints the usage between the error and the hint. I put it in
+/// My design prints the usage between the error and the hint. I put it in
 /// the message itself, after a newline, so [`report`] needs no special case:
 /// it prints the message, then the hint, as for every other error.
 ///
@@ -539,7 +539,7 @@ fn unknown_option(arg: &str) -> Error {
 /// usage already says everything.
 ///
 /// An error with exit code 2 is tapeout refusing its own layout, a bug in my
-/// code, and gets the spec's bug block instead:
+/// code, and gets the bug block instead:
 ///
 /// ```text
 /// error: tapeout rejected its own layout: DRC found 2 violations; first: SHORT at x=2 y=0: ...

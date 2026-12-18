@@ -1,7 +1,7 @@
 //! The negative tests: damage the hero on purpose, through the injector, and
 //! check that DRC names the damage.
 //!
-//! Each test runs twice, on the hero I drew by hand from the spec and on the
+//! Each test runs twice, on the hero I drew by hand from the rules and on the
 //! hero the router draws. [`hand_drawn_layouts_match_the_router`] shows the
 //! two are the same layout, tile for tile; running on both keeps the
 //! checker's tests independent of the router (the hand-drawn one) while
@@ -25,7 +25,7 @@ fn heroes() -> [(Layout, Netlist); 2] {
 
 /// The router draws exactly the hero and `~(a|b)` I derived by hand from
 /// the placement and routing rules: same placement, same metal on every
-/// tile. Two derivations of one spec that agree are worth more than either.
+/// tile. Two derivations of one set of rules that agree are worth more than either.
 // ANCHOR: hand_drawn_layouts_match_the_router
 #[test]
 fn hand_drawn_layouts_match_the_router() {

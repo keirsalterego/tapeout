@@ -287,7 +287,7 @@ pub fn report(v: &Verification) -> String {
 mod tests {
     use super::*;
 
-    /// A small run passes every check, and its report has the spec's
+    /// A small run passes every check, and its report has its fixed
     /// shape: header, six check lines, the skipped line, then the verdict.
     #[test]
     fn small_run_passes_with_the_spec_layout() {

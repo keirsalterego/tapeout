@@ -161,7 +161,7 @@
 //! machine. A direct gate beats the INV fallback. A positive XOR keeps both
 //! operands as written. A negative XOR inverts the right operand. `~(a^b)`
 //! costs 2 three ways, and comes out as INV(b), then XR2(a, INV(b)). Each
-//! node and polarity has exactly one kind of direct gate, so the spec's
+//! node and polarity has exactly one kind of direct gate, so my design's
 //! order "NAND, then NOR, then XOR, then INV" only ever decides direct
 //! against INV. All of the rules come down to argument order in one small
 //! function, `cheaper`.
@@ -647,7 +647,7 @@ fn gate_over<'e>(l: &'e Expr, r: &'e Expr) -> impl Fn(GateKind, bool, bool) -> C
 // ANCHOR: cheaper
 /// The cheaper of two choices, and the `first` one on a tie.
 ///
-/// Every tie rule in the spec is an argument order at a call site of
+/// Every tie rule in my design is an argument order at a call site of
 /// this one function: the direct gate goes first against the INV fallback,
 /// and the preferred XOR form first against the other. Keeping the tie
 /// decision here, with a strict `<`, means the same input always gives the
@@ -1068,7 +1068,7 @@ mod tests {
 
     /// Synthesis builds exactly the netlists the placement fixtures derive by
     /// hand from the rules: the six examples in order, then the half adder and
-    /// both full adders. Two independent readings of the spec agreeing net
+    /// both full adders. Two independent readings of the rules agreeing net
     /// for net is what lets the layout tests use either; if they ever
     /// disagree, one of us misread a tie rule.
     #[test]
@@ -1186,7 +1186,7 @@ mod tests {
         }
     }
 
-    /// Net names follow the spec's three cases: input names, output names,
+    /// Net names follow three cases: input names, output names,
     /// and `n<id>` for the internal wires. The netlist is the hero's,
     /// `(a&b)|~c` = ND2(ND2(a, b), c), built by hand.
     #[test]

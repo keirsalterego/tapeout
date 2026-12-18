@@ -48,7 +48,7 @@
 //! cell and 1 empty row. The die inputs sit on the west edge from row `top`,
 //! 2 rows apart, in name order. Electrically the spare rows aren't needed:
 //! wires on the lower layer only join east and west, never across rows. They
-//! keep the drawing readable, and every die size the spec quotes assumes them.
+//! keep the drawing readable, and every die size the tests pin assumes them.
 //!
 //! Which cell goes on top of a column changes neither whether routing works
 //! nor how big the die is: the router's argument never looks at rows.
@@ -428,7 +428,7 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 /// the die inputs are in name order, and the roots are in output order.
 ///
 /// Why one backward sweep and not the four alternating sweeps the classic
-/// method (and my spec) describes: my first version ran all four, and while
+/// method (and my first design) describes: my first version ran all four, and while
 /// writing it up I worked out that the first three could never change the
 /// result. They can't, for a simple reason. A backward sweep keys column c
 /// only by rows in
@@ -485,7 +485,7 @@ fn sink_rows(n: &Netlist, stacks: &[Vec<usize>], top: usize) -> Vec<Vec<usize>> 
 /// the sorted variable names, nets `0..k`; gate `i` drives net `k + i`; gates
 /// come out in post-order, left operand first, roots in the order the formula
 /// names the outputs; and every polarity choice comes from the dual-polarity
-/// costs with the spec's tie rules. The derivation sits on each function, so a
+/// costs with synthesis's tie rules. The derivation sits on each function, so a
 /// reader can redo it. Synthesis builds exactly these netlists from the
 /// formulas named here, and `synth_matches_hand_fixtures` checks that it
 /// does: if the two ever differ, one of them misread the rules.

@@ -99,7 +99,7 @@ fn cell(gate: usize, kind: GateKind, x: usize, y: usize, nets: [usize; 3]) -> Ce
 /// ND2(n3, c) drives `out`, on a 23 × 11 die. The netlist is the placement
 /// tests' hand-derived one; the layout is mine.
 ///
-/// I derived every tile from the spec, not from the router. Four nets need
+/// I derived every tile from the placement and routing rules, not from the router. Four nets need
 /// a top row (all but the root's output), so `top = 5`: rows 0–3 carry
 /// `a`, `b`, `c` and `n3` in net-id order, and row 4, just above the cells,
 /// carries no top-row wire. The routing gaps are 6, 4 and 1 tiles wide,

@@ -104,7 +104,7 @@
 //!
 //! Top to bottom: the die; the key line; the notes; the tests
 //! line; the redundant line, only if there is one; the verdict lines, always
-//! last. Each line's wording is fixed by the spec, and each lives in one
+//! last. Each line's wording is fixed in the README, and each lives in one
 //! function here with a test that compares it character for character.
 //! [`render`] puts them together.
 //!
@@ -688,7 +688,7 @@ mod tests {
     }
 
     /// The ATPG verdict in all its grammatical forms, plus the
-    /// two widths the spec pins: the full adder's line is 78 columns, and the
+    /// two widths my design pins: the full adder's line is 78 columns, and the
     /// worst case (16 tests, 56 faults) is exactly 80.
     #[test]
     fn atpg_verdict_matches_the_spec() {
@@ -774,7 +774,7 @@ mod tests {
         );
     }
 
-    /// Spec rows `hero_atpg_vectors` and `atpg_prints_inputs_in_order`: a
+    /// The test-plan rows `hero_atpg_vectors` and `atpg_prints_inputs_in_order`: a
     /// test pattern prints `inputs[0]` leftmost, and the patterns come in
     /// ascending row order whatever order they arrive in.
     #[test]
