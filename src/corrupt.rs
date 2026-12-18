@@ -307,6 +307,27 @@ mod tests {
     use super::fixtures::{blank, hero, pin, wire};
     use super::*;
 
+    /// Adding a link that's already there, or removing one that isn't,
+    /// changes nothing: an edit sets or clears its bits, it never toggles
+    /// them. The sweep only proposes adds where a link is missing, so only
+    /// this test sees the difference.
+    #[test]
+    fn link_edits_are_idempotent() {
+        for add in [true, false] {
+            let mut l = blank(3, 3);
+            let link = Edit::Link {
+                x: 0,
+                y: 1,
+                layer: Layer::M1,
+                add,
+            };
+            apply(&mut l, &link);
+            let once = l.grid.clone();
+            apply(&mut l, &link);
+            assert_eq!(l.grid, once, "add: {add}");
+        }
+    }
+
     /// A link edit writes both halves of the link, east on M1 and south on
     /// M2, and removing it clears both; nothing else on the grid changes.
     #[test]
