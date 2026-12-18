@@ -14,7 +14,7 @@
 //!   rule check, or it doesn't compute the formula. That's a bug in my code,
 //!   never in yours, and the CLI says so. Those variants arrive with the
 //!   stages that can produce them (DRC, LVS, `verify`, `--break`); this file
-//!   only holds the parse-time ones for now.
+//!   holds the parse-time and synthesis ones for now.
 //!
 //! # One enum for the whole crate
 //!
@@ -51,15 +51,15 @@
 //! code point (`U+202E`), never as the raw character.
 
 use crate::parse::{MAX_DEPTH, MAX_INPUTS, MAX_LEN, MAX_NAME};
+use crate::synth::MAX_GATES;
 use std::fmt;
 
 /// Everything that can go wrong, from a typo in the formula to a bug in my
 /// own layout.
 ///
-/// For now the enum holds only what the parser can report. Later stages add
-/// their variants here (synthesis adds `TooLarge`, `Constant` and `JustWire`;
-/// the checkers add `Drc` and `Lvs`), each with its exit code in
-/// [`Error::exit_code`].
+/// For now the enum holds what the parser, synthesis and the command line
+/// can report. Later stages add their variants here (the checkers add `Drc`
+/// and `Lvs`), each with its exit code in [`Error::exit_code`].
 ///
 /// Columns, wherever a variant has one, are 1-based **character** columns
 /// counted from the start of the whole input, newlines included. The CLI
@@ -171,15 +171,70 @@ pub enum Error {
     /// description. A closed pipe is not an error at all: the reader has
     /// everything it wanted, so tapeout exits 0.
     Io(String),
+    /// The formula needs more than [`MAX_GATES`] gates after synthesis.
+    ///
+    /// I count the gates synthesis really emits, after constant folding and
+    /// after the dynamic program has picked the cheapest mix of NAND, NOR,
+    /// XOR and INV, summed over every output. So the number in the message is
+    /// the size the chip would have had, not a guess from the formula's
+    /// length: `a&b|c&d|a&c|b&d|a&d|b&c` reads as 11 operators and needs 13
+    /// gates.
+    TooLarge {
+        /// How many gates the design needed, always above [`MAX_GATES`].
+        gates: usize,
+    },
+    /// An output folds to a constant 0 or 1, so the chip would have no gate
+    /// to build for it.
+    ///
+    /// A constant output is a wire tied to the supply or to ground. Real
+    /// chips do that with "tie cells", which my four-cell library doesn't
+    /// have, and a chip with nothing on it gives placement, routing and the
+    /// factory test nothing to do. So I refuse it here, with the value, rather
+    /// than draw an empty die. Synthesis only notices constants that folding
+    /// finds (`a & 0`, `1`); a tautology such as `a | ~a` is not detected and
+    /// becomes 2 real gates (spec §1.3).
+    Constant {
+        /// The output's name when the design has two or more outputs, so the
+        /// message can say which one; `None` for a single output, where the
+        /// name (often the default `out`) would only be noise.
+        output: Option<String>,
+        /// The value the output is stuck at.
+        value: bool,
+    },
+    /// An output is just one of the inputs, passed straight through, so the
+    /// chip would have no gate to build for it.
+    ///
+    /// That happens for a bare name (`a`) and for anything that folds down to
+    /// one (`~~a`, `a & 1`, `a ^ 0`). A bare name is often a shell accident:
+    /// typed unquoted, `(a&b)|~c` loses everything after the `a` to the shell,
+    /// which reads `&` and `|` as its own operators. The two cases get
+    /// different hints, which is what `simplified` is for.
+    JustWire {
+        /// The output's name when the design has two or more outputs, `None`
+        /// for a single output (as in [`Error::Constant`]).
+        output: Option<String>,
+        /// The input the output reduces to.
+        input: String,
+        /// `true` when the output's formula held an operator or a constant
+        /// and only folded down to the wire (`~~a`, `a&1`); `false` when it
+        /// was the bare name. Only the hint depends on it: the shell-quoting
+        /// advice fits a bare name, and would only confuse someone who typed
+        /// `~~a` on purpose. This is the one field I added to the spec's
+        /// variant (§5.4), because the hint (§5.3 item 22) can't be chosen
+        /// without it.
+        simplified: bool,
+    },
 }
 
 impl Error {
     /// The process exit code for this error: 1 for a problem in the user's
     /// input, 2 for a bug in tapeout itself.
     ///
-    /// Every variant so far is the user's to fix, so every one returns 1. I
-    /// match each variant by name, with no `_` arm, so adding a variant
-    /// without deciding its exit code doesn't compile.
+    /// Every variant so far is the user's to fix, so every one returns 1.
+    /// That includes synthesis's three: a formula that needs too many gates,
+    /// or that leaves nothing to build, is a property of the formula, not a
+    /// fault in tapeout. I match each variant by name, with no `_` arm, so
+    /// adding a variant without deciding its exit code doesn't compile.
     pub fn exit_code(&self) -> i32 {
         match self {
             Error::Parse { .. }
@@ -189,7 +244,10 @@ impl Error {
             | Error::TooManyInputs { .. }
             | Error::NameClash { .. }
             | Error::Usage { .. }
-            | Error::Io(_) => 1,
+            | Error::Io(_)
+            | Error::TooLarge { .. }
+            | Error::Constant { .. }
+            | Error::JustWire { .. } => 1,
         }
     }
 
@@ -199,13 +257,31 @@ impl Error {
     /// The texts are fixed by the spec and quoted in the README. A `Parse`
     /// error carries its own hint, because the parser is the only place that
     /// knows which of a dozen mistakes it saw; every other variant's hint
-    /// depends only on the variant, so it lives here.
+    /// depends only on the variant's fields, so it lives here.
     pub fn hint(&self) -> Option<String> {
         let hint = match self {
             Error::Parse { hint, .. } | Error::Usage { hint, .. } => return hint.clone(),
             // There's nothing a user can change in the formula to fix a full
             // disk, so a write failure gets no hint.
             Error::Io(_) => return None,
+            // The only hint that quotes a name: it tells someone who typed
+            // `~~a` on purpose what their formula became.
+            Error::JustWire {
+                input,
+                simplified: true,
+                ..
+            } => {
+                return Some(format!(
+                    "it simplifies to just input {input}; use a formula with a gate, e.g. 'a & b'"
+                ));
+            }
+            Error::JustWire {
+                simplified: false, ..
+            } => {
+                "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"
+            }
+            Error::TooLarge { .. } => "drop a term; majority 'a&b | a&c | b&c' is 6 gates",
+            Error::Constant { .. } => "give it at least one input, e.g. 'a & b'",
             Error::TooLong { .. } => {
                 "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms"
             }
@@ -232,8 +308,8 @@ impl fmt::Display for Error {
     /// docs for why the prefix belongs to the CLI).
     ///
     /// Where a message names a limit, I format the limit from its constant
-    /// in `parse`, so the number in the message is the number the check
-    /// used.
+    /// in `parse` or `synth`, so the number in the message is the number the
+    /// check used.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Parse { msg, .. } => f.write_str(msg),
@@ -264,6 +340,27 @@ impl fmt::Display for Error {
             } => write!(f, "input '{name}' clashes with the default output name"),
             Error::Usage { msg, .. } => f.write_str(msg),
             Error::Io(reason) => write!(f, "could not write output: {reason}"),
+            Error::TooLarge { gates } => {
+                write!(f, "too large: {gates} gates (max {MAX_GATES})")
+            }
+            // A constant prints as the digit the formula would use for it,
+            // 0 or 1, not as `false`/`true`: the user wrote formulas, not
+            // Rust. With one output there's no name worth printing (it's
+            // usually the default `out`), so the sentence changes shape.
+            Error::Constant { output, value } => {
+                let bit = u8::from(*value);
+                match output {
+                    None => write!(f, "constant output (always {bit}): nothing to fabricate"),
+                    Some(name) => write!(f, "output {name} is always {bit}: nothing to fabricate"),
+                }
+            }
+            Error::JustWire { output, input, .. } => match output {
+                None => write!(f, "output is just input {input}: nothing to fabricate"),
+                Some(name) => write!(
+                    f,
+                    "output {name} is just input {input}: nothing to fabricate"
+                ),
+            },
         }
     }
 }
@@ -385,6 +482,65 @@ mod tests {
         for (e, line, hint) in cases {
             assert_eq!(e.to_string(), line);
             assert_eq!(e.hint().as_deref(), Some(hint), "{line}");
+        }
+    }
+
+    /// §5.3 items 20 to 22: synthesis's three errors, each in its
+    /// one-output and its named-output form, with both of item 22's hints.
+    /// The shell-quoting hint is for a bare name; the "simplifies to" hint is
+    /// for a formula that only folded down to a wire.
+    #[test]
+    fn synthesis_error_texts_match_spec() {
+        let wire = |output: Option<&str>, simplified| Error::JustWire {
+            output: output.map(String::from),
+            input: "a".to_owned(),
+            simplified,
+        };
+        let shell =
+            "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'";
+        let gate = "give it at least one input, e.g. 'a & b'";
+        let cases = [
+            (
+                Error::TooLarge { gates: 13 },
+                "too large: 13 gates (max 8)",
+                "drop a term; majority 'a&b | a&c | b&c' is 6 gates",
+            ),
+            (
+                Error::Constant {
+                    output: None,
+                    value: true,
+                },
+                "constant output (always 1): nothing to fabricate",
+                gate,
+            ),
+            (
+                Error::Constant {
+                    output: Some("co".to_owned()),
+                    value: false,
+                },
+                "output co is always 0: nothing to fabricate",
+                gate,
+            ),
+            (
+                wire(None, false),
+                "output is just input a: nothing to fabricate",
+                shell,
+            ),
+            (
+                wire(Some("co"), false),
+                "output co is just input a: nothing to fabricate",
+                shell,
+            ),
+            (
+                wire(None, true),
+                "output is just input a: nothing to fabricate",
+                "it simplifies to just input a; use a formula with a gate, e.g. 'a & b'",
+            ),
+        ];
+        for (e, line, hint) in cases {
+            assert_eq!(e.to_string(), line);
+            assert_eq!(e.hint().as_deref(), Some(hint), "{line}");
+            assert_eq!(e.exit_code(), 1, "{line}");
         }
     }
 

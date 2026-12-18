@@ -529,10 +529,11 @@ fn via(grid: &mut Grid, x: usize, y: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generate::DEFAULT_SEED;
+    use crate::generate::{DEFAULT_SEED, EXAMPLES};
+    use crate::parse::parse;
     use crate::place::{CELL_H, CELL_W, Cell, Pin, fixtures, place};
     use crate::rng::Rng;
-    use crate::synth::NetId;
+    use crate::synth::{NetId, synth};
     use crate::{layout, layout_with};
 
     /// The side bits are four distinct single bits, M1 uses only E and W, M2
@@ -575,9 +576,9 @@ mod tests {
     type Check = fn(&Netlist, &Layout) -> Option<String>;
 
     /// Lays out every netlist in `netlists` and runs `check` on it. This is
-    /// the reusable form of each test below: once synthesis merges,
-    /// `routes_examples` swaps `fixtures::all()` for the six `EXAMPLES`
-    /// through `synth`, and nothing else changes.
+    /// the reusable form of each test below: `routes_examples` feeds it the
+    /// six `EXAMPLES` through `synth`, the rest the hand-derived fixtures
+    /// (which synthesis is tested to match).
     fn assert_all(netlists: &[Netlist], check: Check) {
         for (i, n) in netlists.iter().enumerate() {
             assert_eq!(check(n, &layout(n)), None, "netlist {i}: {n:?}");
@@ -722,12 +723,13 @@ mod tests {
         })
     }
 
-    /// §7 Task 4: on every fixture, each net's walk reaches exactly the pins
-    /// labelled with it. This is the router's whole job, read back from the
-    /// geometry.
+    /// §7 Task 4: on each of the six examples, parsed and synthesised the
+    /// way `run` does it, each net's walk reaches exactly the pins labelled
+    /// with it. This is the router's whole job, read back from the geometry.
     #[test]
     fn routes_examples() {
-        assert_all(&fixtures::all(), walk_reaches_exactly_its_pins);
+        let examples = EXAMPLES.map(|src| synth(&parse(src).unwrap()).unwrap());
+        assert_all(&examples, walk_reaches_exactly_its_pins);
     }
 
     /// §7 Task 4: M1 runs only east–west and M2 only north–south.
