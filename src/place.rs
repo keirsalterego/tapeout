@@ -58,9 +58,11 @@
 //! layered graphs (Sugiyama, Tagawa and Toda, 1981;
 //! <https://en.wikipedia.org/wiki/Layered_graph_drawing>): sort each column by
 //! the **barycenter**, the mean row, of the pins the gate connects to in the
-//! neighbouring columns, so that connected pins end up close in height. I
-//! start from gate order and run four sweeps, alternating forward over the
-//! pins that drive each gate and backward over the pins each gate drives.
+//! neighbouring columns, so that connected pins end up close in height. The
+//! classic method alternates sweeps forward (over the pins that drive each
+//! gate) and backward (over the pins each gate drives). Here one backward
+//! sweep gives the same answer as any number of them, because the last column
+//! never moves; the docs on `barycenter` say why.
 //!
 //! # Gaps exactly as wide as the router needs
 //!
@@ -130,10 +132,6 @@ const INPUT_PITCH: usize = 2;
 
 /// The row of a cell's output pin Y below its top edge: the middle row.
 const OUTPUT_ROW: usize = 1;
-
-/// How many barycenter sweeps [`place`] runs (spec §4.4): forward, backward,
-/// forward, backward.
-const SWEEPS: usize = 4;
 
 /// One connection point on the die: a tile position plus the net that is
 /// supposed to arrive there.
@@ -422,80 +420,54 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 // ANCHOR_END: gap_demand
 
 // ANCHOR: barycenter
-/// Reorders the gates in columns 1 to L − 1 with four barycenter sweeps.
+/// Reorders the gates in columns L − 1 down to 1 by the barycenter of their
+/// sinks: the mean row of the input pins each gate's output drives.
 ///
-/// The sweeps alternate: forward (columns 1 to L − 1, west to east), each gate
-/// keyed by the mean row of the pins that drive its inputs; then backward
-/// (L − 1 down to 1), each gate keyed by the mean row of the pins its output
-/// drives. A column is re-stacked as soon as it is sorted, so the next column
-/// in the sweep sees the new rows. Equal means go to the lower gate index.
-/// Columns 0 and L never move: the die inputs are in name order, and the
-/// roots are in output order.
+/// The sweep runs east to west, and a column is re-stacked as soon as it is
+/// sorted, so the column to its west is keyed by rows that are already
+/// final. Equal means go to the lower gate index. Columns 0 and L never move:
+/// the die inputs are in name order, and the roots are in output order.
+///
+/// Why one backward sweep and not the four alternating sweeps the classic
+/// method (and my spec) describes: my first version ran all four, and its
+/// tests showed the first three could never change the result. They can't,
+/// for a simple reason. A backward sweep keys column c only by rows in
+/// columns east of it, which this same sweep has already fixed, all the way
+/// back to the roots' column, which never moves; and ties go to the gate
+/// index, not to the previous order. So the last backward sweep reaches the
+/// same order from any starting order, and the earlier sweeps were dead work.
 ///
 /// Means are compared exactly, as fractions, by cross-multiplying
 /// (a/b < c/d ⇔ a·d < c·b), so there is no floating point and no rounding
 /// to make two platforms disagree.
-///
-/// One consequence worth knowing: because the last column is fixed and ties
-/// go to the gate index rather than to the previous order, the final backward
-/// sweep decides the order on its own, whatever the first three did. I run
-/// all four because the spec fixes the count, and at 8 gates they cost
-/// nothing.
 fn barycenter(n: &Netlist, stacks: &mut [Vec<usize>], top: usize) {
     let last = stacks.len().saturating_sub(1);
-    for sweep in 0..SWEEPS {
-        let forward = sweep % 2 == 0;
-        for step in 1..last {
-            let c = if forward { step } else { last - step };
-            let (drive, sink) = pin_rows(n, stacks, top);
-            // (sum of rows, number of rows, gate). A gate always has at least
-            // one input and, outside the last column, exactly one sink, so
-            // the count is never 0; `max(1)` keeps the comparison a total
-            // order even if it were.
-            let mut keyed: Vec<(usize, usize, usize)> = stacks[c]
-                .iter()
-                .map(|&g| {
-                    let gate = &n.gates[g];
-                    let rows: Vec<usize> = if forward {
-                        gate.inputs
-                            .iter()
-                            .filter_map(|m| drive.get(m.0).copied().flatten())
-                            .collect()
-                    } else {
-                        sink.get(gate.output.0).cloned().unwrap_or_default()
-                    };
-                    (rows.iter().sum(), rows.len().max(1), g)
-                })
-                .collect();
-            keyed.sort_by(|a, b| (a.0 * b.1).cmp(&(b.0 * a.1)).then(a.2.cmp(&b.2)));
-            stacks[c] = keyed.into_iter().map(|(.., g)| g).collect();
-        }
+    for c in (1..last).rev() {
+        let sink = sink_rows(n, stacks, top);
+        // (sum of rows, number of rows, gate). Outside the last column every
+        // gate drives exactly one sink (there is no gate sharing), so the
+        // count is never 0; `max(1)` keeps the order total even if it were.
+        let mut keyed: Vec<(usize, usize, usize)> = stacks[c]
+            .iter()
+            .map(|&g| {
+                let rows = sink.get(n.gates[g].output.0).map_or(&[][..], Vec::as_slice);
+                (rows.iter().sum(), rows.len().max(1), g)
+            })
+            .collect();
+        keyed.sort_by(|a, b| (a.0 * b.1).cmp(&(b.0 * a.1)).then(a.2.cmp(&b.2)));
+        stacks[c] = keyed.into_iter().map(|(.., g)| g).collect();
     }
 }
 // ANCHOR_END: barycenter
 
-/// For the current stacking, the row of the pin that drives each net (a die
-/// input or a cell's Y) and the rows of the cell pins each net drives,
-/// indexed by net id.
-fn pin_rows(
-    n: &Netlist,
-    stacks: &[Vec<usize>],
-    top: usize,
-) -> (Vec<Option<usize>>, Vec<Vec<usize>>) {
-    let mut drive = vec![None; n.net_count];
+/// For the current stacking, the rows of the cell input pins each net
+/// drives, indexed by net id.
+fn sink_rows(n: &Netlist, stacks: &[Vec<usize>], top: usize) -> Vec<Vec<usize>> {
     let mut sink = vec![Vec::new(); n.net_count];
-    for (i, (_, m)) in n.inputs.iter().enumerate() {
-        if let Some(d) = drive.get_mut(m.0) {
-            *d = Some(top + INPUT_PITCH * i);
-        }
-    }
     for stack in stacks {
         for (slot, &g) in stack.iter().enumerate() {
             let gate = &n.gates[g];
             let y = top + CELL_PITCH * slot;
-            if let Some(d) = drive.get_mut(gate.output.0) {
-                *d = Some(y + OUTPUT_ROW);
-            }
             for (m, dy) in gate.inputs.iter().zip(input_rows(gate.kind)) {
                 if let Some(s) = sink.get_mut(m.0) {
                     s.push(y + dy);
@@ -503,7 +475,7 @@ fn pin_rows(
             }
         }
     }
-    (drive, sink)
+    sink
 }
 
 /// Netlists built by hand, so placement and routing can be tested before
