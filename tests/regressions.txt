@@ -1,0 +1,24 @@
+# Formulas the property suite checks first, on every run (tests/properties.rs).
+# One formula per line; blank lines and lines starting with # are skipped.
+# When a property test finds a failing formula, it goes here with a note:
+# the date, the seed and what broke.
+#
+# Edge cases checked from the start (18 Dec 2026, not past failures):
+# a tautology: built, not rejected (no tautology detection)
+a | ~a
+# an input that folds away, and one that cancels out
+a & 0 | b & c
+a & (b | ~b)
+# a double negation inside a gate, and one that folds to a wire under a gate
+~~a & b
+0 | ~~b & a
+# two vias of different nets end up side by side in this layout
+~(a&a)^b
+# XOR's tie rule inverts the right operand
+~(a^b)
+# the widest single-output design in 8 gates, and the deepest
+a^b^c^d^a^b^c^d^a
+y = a&b | a&c | b&c
+# digits and underscores in names
+eq = ~(a1^b1) & ~(a0^b0)
+x_1 = x_1b & ~q9

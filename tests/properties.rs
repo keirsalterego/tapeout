@@ -1,0 +1,389 @@
+//! Property tests and fuzzing: the pipeline on thousands of formulas nobody
+//! picked by hand.
+//!
+//! # What a property test is
+//!
+//! A unit test checks one input against one expected output that I worked
+//! out myself. A property test states something that must hold for *every*
+//! input ("printing a formula and parsing it back gives the same formula",
+//! "the gates compute the formula on every row") and then checks it on as
+//! many generated inputs as the time budget allows. It finds the cases I
+//! didn't think to write down, which in a parser and a chip flow are most
+//! of the interesting ones.
+//!
+//! # How the corpus is built
+//!
+//! Every property here runs over one shared corpus, built once per test run
+//! and kept in a `OnceLock`, so each formula goes through the pipeline once,
+//! however many properties look at it:
+//!
+//! 1. First every line of `tests/regressions.txt`: formulas that once broke
+//!    something, or edge cases I want checked on every run. They come first
+//!    so a known bug fails on its own, readable formula before anything
+//!    random runs.
+//! 2. Then `TAPEOUT_CASES` generated formulas (500 by default). Case `i` uses
+//!    seed `splitmix64(base ^ i)` and size `1 + i * 8 / cases` operators, so
+//!    small formulas come first. The base is `TAPEOUT_SEED` (decimal or `0x`
+//!    hex) or `0x5EED`.
+//!
+//! A formula `run` rejects with a user error (constant, just a wire, too
+//! large) is skipped by the properties and counted; `prop_at_least_half_accepted`
+//! makes sure those skips never quietly swallow the corpus.
+//!
+//! # Reproducing a failure
+//!
+//! Every failure message ends with the case, the formula and the exact
+//! command that reruns it, e.g.
+//! `TAPEOUT_SEED=0x5EED TAPEOUT_CASES=500 cargo test --test properties prop_synth_preserves_function`.
+//! A formula that fails goes into `tests/regressions.txt`, and a unit test
+//! for it goes into the module that owns the bug.
+
+// The helpers here aren't `#[test]` functions, so clippy's "allow unwrap in
+// tests" setting doesn't reach them; a failed unwrap is a failed test, which
+// is what I want.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::panic::catch_unwind;
+use std::sync::OnceLock;
+
+use tapeout::error::Error;
+use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_expr};
+use tapeout::parse::{Expr, eval, parse};
+use tapeout::rng::Rng;
+use tapeout::synth::simulate;
+use tapeout::{Report, run};
+
+/// The default number of generated cases: enough to reach every operator
+/// count many times over, small enough for the 20-second budget of
+/// `cargo test` (spec §6.1). CI's tier-2 job runs 10,000.
+const DEFAULT_CASES: u64 = 500;
+
+/// One formula and what the pipeline made of it.
+struct Case {
+    /// The generator's case number, or `None` for a line of the regression
+    /// file.
+    index: Option<u64>,
+    /// The formula text, exactly as `run` received it.
+    formula: String,
+    /// `run`'s result. An `Err` with exit code 1 is a rejected input, which
+    /// the properties skip; anything else is checked.
+    result: Result<Report, Error>,
+}
+
+/// The corpus settings for this run: the case count and the base seed.
+///
+/// A malformed `TAPEOUT_CASES` or `TAPEOUT_SEED` fails the test at once with
+/// a message saying what was wrong, never a silent fallback to the default:
+/// a judge who mistypes the variable should not see a green run of the
+/// wrong size.
+fn settings() -> (u64, u64) {
+    let cases = env_count("TAPEOUT_CASES", DEFAULT_CASES).unwrap_or_else(|e| panic!("{e}"));
+    let seed = env_seed("TAPEOUT_SEED", DEFAULT_SEED).unwrap_or_else(|e| panic!("{e}"));
+    (cases, seed)
+}
+
+/// The shared corpus: the regression file, then the generated cases.
+fn corpus() -> &'static [Case] {
+    static CORPUS: OnceLock<Vec<Case>> = OnceLock::new();
+    CORPUS.get_or_init(|| {
+        let (cases, base) = settings();
+        let regressions = regressions().into_iter().map(|formula| Case {
+            index: None,
+            result: run(&formula),
+            formula,
+        });
+        let generated = (0..cases).map(|i| {
+            let mut rng = Rng::new(case_seed(base, i));
+            let formula = gen_expr(&mut rng, case_size(i, cases));
+            Case {
+                index: Some(i),
+                result: run(&formula),
+                formula,
+            }
+        });
+        regressions.chain(generated).collect()
+    })
+}
+
+/// The formulas in `tests/regressions.txt`: one per line, skipping blank
+/// lines and lines starting with `#` (`#` can never start a formula, so the
+/// comment marker can't hide one).
+fn regressions() -> Vec<String> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/regressions.txt");
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("reading {path}: {e}"));
+    text.lines()
+        .map(str::trim_end)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The failure message every property ends with: which case, which formula,
+/// and the command that reruns exactly this test on exactly this corpus.
+fn repro(case: &Case, test: &str, what: &str) -> String {
+    let (cases, base) = settings();
+    let which = case
+        .index
+        .map_or_else(|| "regression file".to_owned(), |i| format!("case {i}"));
+    format!(
+        "{what}\n  {which}: '{}'\n  rerun: TAPEOUT_SEED={base:#X} TAPEOUT_CASES={cases} cargo test --test properties {test}",
+        case.formula
+    )
+}
+
+/// The accepted cases: those `run` turned into a report.
+fn accepted() -> impl Iterator<Item = (&'static Case, &'static Report)> {
+    corpus()
+        .iter()
+        .filter_map(|c| c.result.as_ref().ok().map(|r| (c, r)))
+}
+
+// ---------------------------------------------------------------------------
+// The properties. Each is a plain function over one accepted case, so the
+// named tests below and `regressions_corpus_passes` share one definition.
+// ---------------------------------------------------------------------------
+
+/// Printing a parsed formula and parsing the text back gives the same tree.
+/// This pins the printer's parenthesis rule against the parser's precedence:
+/// if either drifts, some generated formula will round-trip to a different
+/// tree.
+fn print_parse_roundtrip(r: &Report) -> Result<(), String> {
+    for (name, e) in &r.design.outputs {
+        let printed = e.to_string();
+        let back = parse(&printed).map_err(|err| format!("'{printed}' no longer parses: {err}"))?;
+        let again: Option<&Expr> = back.outputs.first().map(|(_, e)| e);
+        if again != Some(e) {
+            return Err(format!(
+                "output {name}: '{printed}' parses back as {again:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The gates compute the formula: `simulate` on the synthesized netlist
+/// equals `eval` on the parsed formula, on every row and every output.
+///
+/// The variable list passed to `eval` is the netlist's input list, after
+/// constant folding, not the formula's own variables: an input that folded
+/// away (`a & 0 | b & c`) is not a pin, so it can't take a bit of the row
+/// number, and `eval` reads it as false, which is what folding assumed.
+fn synth_preserves_function(r: &Report) -> Result<(), String> {
+    let vars: Vec<String> = r.netlist.inputs.iter().map(|(n, _)| n.clone()).collect();
+    for row in 0..(1u32 << vars.len()) {
+        let got = simulate(&r.netlist, row);
+        for (k, (name, e)) in r.design.outputs.iter().enumerate() {
+            let want = eval(e, &vars, row);
+            if ((got >> k) & 1 == 1) != want {
+                return Err(format!(
+                    "output {name} differs at row {row:b}: gates {}, formula {want}",
+                    !want
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A property: a check over one accepted case, `Err` saying what broke.
+type Property = fn(&Report) -> Result<(), String>;
+
+/// Runs one property over every accepted case, failing with the repro line.
+fn check_all(test: &str, property: Property) {
+    for (case, report) in accepted() {
+        if let Err(what) = property(report) {
+            panic!("{}", repro(case, test, &what));
+        }
+    }
+}
+
+/// Every line of the regression file is accepted or cleanly rejected, and
+/// every accepted one passes every property. It's the first thing to read
+/// when a property fails: if a regression broke again, this names it.
+#[test]
+fn regressions_corpus_passes() {
+    let properties: [(&str, Property); 2] = [
+        ("prop_print_parse_roundtrip", print_parse_roundtrip),
+        ("prop_synth_preserves_function", synth_preserves_function),
+    ];
+    let mut checked = 0;
+    for case in corpus().iter().filter(|c| c.index.is_none()) {
+        match &case.result {
+            Ok(report) => {
+                for (name, property) in properties {
+                    if let Err(what) = property(report) {
+                        panic!("{}", repro(case, name, &what));
+                    }
+                }
+            }
+            Err(e) => assert_eq!(
+                e.exit_code(),
+                1,
+                "{}",
+                repro(case, "regressions_corpus_passes", &e.to_string())
+            ),
+        }
+        checked += 1;
+    }
+    assert!(checked > 0, "tests/regressions.txt has no formulas");
+}
+
+/// Printing and parsing round-trip on every accepted case.
+#[test]
+fn prop_print_parse_roundtrip() {
+    check_all("prop_print_parse_roundtrip", print_parse_roundtrip);
+}
+
+/// Synthesis preserves the function on every accepted case.
+#[test]
+fn prop_synth_preserves_function() {
+    check_all("prop_synth_preserves_function", synth_preserves_function);
+}
+
+/// Running the same formula twice gives the same report. Output determinism
+/// starts here: if the pipeline depended on hash order or on the clock, two
+/// runs would differ.
+#[test]
+fn prop_deterministic() {
+    for (case, report) in accepted().take(200) {
+        let again = run(&case.formula);
+        assert_eq!(
+            again.as_ref(),
+            Ok(report),
+            "{}",
+            repro(case, "prop_deterministic", "second run differs")
+        );
+    }
+}
+
+/// At least half of the generated cases are accepted. Rejections are normal
+/// (`a & 0` is a constant, `~~a` is a wire, nine gates is too many), but if a
+/// change made most formulas rejected, every other property would pass while
+/// checking almost nothing. This makes that failure loud.
+#[test]
+fn prop_at_least_half_accepted() {
+    let generated: Vec<&Case> = corpus().iter().filter(|c| c.index.is_some()).collect();
+    let ok = generated.iter().filter(|c| c.result.is_ok()).count();
+    let rejected_by_user_error = generated
+        .iter()
+        .filter(|c| c.result.as_ref().is_err_and(|e| e.exit_code() == 1))
+        .count();
+    assert_eq!(
+        ok + rejected_by_user_error,
+        generated.len(),
+        "some case failed with exit 2"
+    );
+    assert!(
+        ok * 2 >= generated.len(),
+        "only {ok} of {} cases accepted",
+        generated.len()
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Fuzzing: input that is mostly garbage, to prove that nothing panics.
+// ---------------------------------------------------------------------------
+
+/// The characters the random-string fuzzer draws from: every printable
+/// ASCII character, the operators again so they're common, a NUL, and three
+/// multi-byte characters (two bytes, three bytes, four bytes), because UTF-8
+/// boundaries are where column arithmetic goes wrong.
+fn fuzz_alphabet() -> Vec<char> {
+    let mut chars: Vec<char> = (' '..='~').collect();
+    chars.extend("&|^~!()=;abcd01".chars());
+    chars.extend(['\0', 'é', '→', '😀']);
+    chars
+}
+
+/// The edits the mutation fuzzer applies: insert, delete or replace one
+/// character with something drawn from this set, which mixes the grammar's
+/// own characters with the ones most likely to confuse it (NBSP, a combining
+/// accent's base letter, an emoji, C0 controls, `-` and `;`).
+fn mutation_alphabet() -> Vec<char> {
+    let mut chars: Vec<char> = "&|^~!()= \t\r\nabcdxyz0123456789=-;".chars().collect();
+    chars.extend(['\u{a0}', 'é', '😀', '\0', '\x07', '\x1b']);
+    chars
+}
+
+/// Runs `run` on `input` inside `catch_unwind`, returning a description of
+/// the panic if there was one. `run` must return `Ok` or `Err` for every
+/// string; a panic is always a bug.
+fn panics(input: &str) -> Option<String> {
+    catch_unwind(|| run(input)).err().map(|payload| {
+        payload
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+            .unwrap_or_else(|| "a non-string panic".to_owned())
+    })
+}
+
+/// Random strings of 0 to 300 characters: most are rejected at once, which
+/// is the point; this hunts for the one string that panics instead.
+fn random_string(rng: &mut Rng, alphabet: &[char]) -> String {
+    let len = rng.below(301);
+    (0..len)
+        .map(|_| alphabet[usize::try_from(rng.below(alphabet.len() as u64)).unwrap()])
+        .collect()
+}
+
+/// A generated formula with 1 to 3 random single-character edits: nearly
+/// valid input, which reaches much deeper into the parser and synthesis
+/// than random noise does.
+fn mutated_formula(rng: &mut Rng, alphabet: &[char]) -> String {
+    let size = u32::try_from(1 + rng.below(8)).unwrap();
+    let mut chars: Vec<char> = gen_expr(rng, size).chars().collect();
+    for _ in 0..=rng.below(3) {
+        let at = usize::try_from(rng.below(chars.len() as u64 + 1)).unwrap();
+        let c = alphabet[usize::try_from(rng.below(alphabet.len() as u64)).unwrap()];
+        match rng.below(3) {
+            0 => chars.insert(at, c),
+            1 if at < chars.len() => {
+                chars.remove(at);
+            }
+            _ if at < chars.len() => chars[at] = c,
+            _ => chars.push(c),
+        }
+    }
+    chars.into_iter().collect()
+}
+
+/// Feeds `count` inputs from `make` to `run`, failing on the first panic
+/// with the input that caused it.
+fn fuzz(count: u64, seed: u64, make: fn(&mut Rng, &[char]) -> String, alphabet: &[char]) {
+    let mut rng = Rng::new(seed);
+    for i in 0..count {
+        let input = make(&mut rng, alphabet);
+        if let Some(msg) = panics(&input) {
+            panic!("input {i} (seed {seed:#X}) panicked: {msg}\n  input: {input:?}");
+        }
+    }
+}
+
+/// 5,000 random strings through `run`, none of which may panic.
+#[test]
+fn fuzz_run_never_panics() {
+    fuzz(5_000, DEFAULT_SEED, random_string, &fuzz_alphabet());
+}
+
+/// 5,000 nearly valid formulas through `run`, none of which may panic.
+#[test]
+fn fuzz_mutated_valid_exprs() {
+    fuzz(
+        5_000,
+        DEFAULT_SEED ^ 1,
+        mutated_formula,
+        &mutation_alphabet(),
+    );
+}
+
+/// Both fuzzers at `TAPEOUT_CASES` scale (100,000 each by default), for the
+/// README's soak number. Too slow for the default run.
+#[test]
+#[ignore = "soak: 100,000+ inputs per fuzzer; CI tier 2 and the README soak run it"]
+fn fuzz_soak() {
+    let count = env_count("TAPEOUT_CASES", 100_000).unwrap_or_else(|e| panic!("{e}"));
+    let seed = env_seed("TAPEOUT_SEED", DEFAULT_SEED).unwrap_or_else(|e| panic!("{e}"));
+    fuzz(count, seed, random_string, &fuzz_alphabet());
+    fuzz(count, seed ^ 1, mutated_formula, &mutation_alphabet());
+}
