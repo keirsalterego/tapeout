@@ -1,0 +1,167 @@
+//! The negative tests: layouts that are wrong in a known way, and the exact
+//! line LVS gives for each.
+//!
+//! Two kinds of damage reach LVS. A relabelled placement (`--break swap`,
+//! through [`layout_with`]) is drawn perfectly by the router, passes DRC, and
+//! is LVS's to catch: that's the path a user can see. Damage to the metal
+//! (through [`apply`]) never gets past DRC to LVS inside `signoff`; the
+//! module docs explain why, and `drc_clean_edits_never_fail_lvs` checks it.
+//! So the metal-edit cases here call [`lvs`] on its own, to pin down what
+//! each of its error lines says when it does run on a broken layout.
+
+use super::tests::built;
+use super::*;
+use crate::corrupt::fixtures::wire;
+use crate::corrupt::{Edit, apply, open_edit, swap_edit};
+use crate::drc::drc;
+use crate::extract::extract;
+use crate::parse::parse;
+use crate::place::Placement;
+use crate::{layout, layout_with, signoff};
+
+/// LVS's line for `src` laid out after `edit` changed the placement, through
+/// `signoff`, so DRC has passed first whenever this returns an LVS line.
+fn relabelled(src: &str, edit: impl Fn(&mut Placement)) -> Result<Netlist, Error> {
+    let (d, n) = built(src);
+    let l = layout_with(&n, edit);
+    signoff(&d, &n, &l)
+}
+
+/// Task 6: `--break swap` on the hero exchanges the nets of cell 0's pins A
+/// and B before routing. The geometry is legal, so DRC passes, and LVS
+/// names the first pin that is wrong, in the user's names, with §5.6's exact
+/// line. A NAND doesn't care which input is which, so the chip still
+/// computes the formula, and the message says so.
+#[test]
+fn swapped_pins_caught() {
+    let (_, n) = built("(a&b)|~c");
+    let (cell, swap) = swap_edit(&n).unwrap();
+    assert_eq!(cell, 0);
+    let l = layout_with(&n, &swap);
+    assert_eq!(drc(&l, &n, &extract(&l)), []);
+    assert_eq!(
+        relabelled("(a&b)|~c", swap),
+        Err(Error::Lvs(
+            "structural: cell 0 (ND2) pin A: expected net a, found net b \
+             (functional check passes: NAND is symmetric)"
+                .into()
+        ))
+    );
+}
+
+/// Task 6: the hero's layout checked against a different formula,
+/// `(a|b)|~c`. Every pin is where the netlist puts it, so the structural
+/// check passes, and only the functional check can see that the netlist
+/// doesn't compute this formula: on row a=1 b=0 c=1 the chip gives 0 and
+/// the formula 1. That's the §4.8 line, word for word.
+#[test]
+fn functional_mismatch_caught() {
+    let (_, n) = built("(a&b)|~c");
+    let other = parse("(a|b)|~c").unwrap();
+    assert_eq!(
+        signoff(&other, &n, &layout(&n)),
+        Err(Error::Lvs(
+            "functional: output out differs at a=1 b=0 c=1: layout 0, formula 1".into()
+        ))
+    );
+}
+
+/// A netlist that lost a live input: `~a & (b^c)` built as a lone
+/// `XR2(b, c)`, laid out and checked against the formula. The chip has no
+/// pin for `a`, and on every row where `a` is 0 it agrees with the formula,
+/// so a check whose rows ran over the chip's own inputs (reading `a` as 0)
+/// would pass it. The rows run over the formula's inputs, so the first row
+/// with `a` = 1 where the XOR is 1 catches it. Every pin is where this
+/// netlist puts it, so it's the functional check that fires.
+#[test]
+fn missing_live_input_caught() {
+    let d = parse("~a & (b^c)").unwrap();
+    let n = crate::place::fixtures::netlist("b c", "XR2 0 1", "out 2");
+    assert_eq!(
+        signoff(&d, &n, &layout(&n)),
+        Err(Error::Lvs(
+            "functional: output out differs at a=1 b=1 c=0: layout 1, formula 0".into()
+        ))
+    );
+}
+
+/// The suffix names the swapped cell's kind for every two-input kind, not
+/// just NAND: NOR on `~(a|b)` and XOR on `a^b`.
+#[test]
+fn swap_names_the_symmetric_gate() {
+    for (src, label, word) in [("~(a|b)", "NR2", "NOR"), ("a^b", "XR2", "XOR")] {
+        let (_, n) = built(src);
+        let (_, swap) = swap_edit(&n).unwrap();
+        assert_eq!(
+            relabelled(src, swap),
+            Err(Error::Lvs(format!(
+                "structural: cell 0 ({label}) pin A: expected net a, found net b \
+                 (functional check passes: {word} is symmetric)"
+            )))
+        );
+    }
+}
+
+/// Two swaps at once on the mux, on cells 0 and 2 (both NANDs). The chip
+/// still computes the formula, but no single swap explains the difference,
+/// so the suffix says only that the functional check passes. Cell 0 is
+/// `ND2(s, a)`, so its pin A expects `s` and now sits on `a`.
+#[test]
+fn two_swaps_still_compute_the_formula() {
+    let swap_both = |p: &mut Placement| {
+        for c in [0, 2] {
+            let [a, b, _] = &mut p.cells[c].pins[..] else {
+                panic!("cell {c} is not a two-input cell");
+            };
+            std::mem::swap(&mut a.net, &mut b.net);
+        }
+    };
+    assert_eq!(
+        relabelled("y = s&a | ~s&b", swap_both),
+        Err(Error::Lvs(
+            "structural: cell 0 (ND2) pin A: expected net s, found net a \
+             (functional check passes)"
+                .into()
+        ))
+    );
+}
+
+/// The `--break open` cut on the hero, given to LVS alone: cell 0's pin A
+/// now sits on a piece of metal that no die pin and no earlier cell pin
+/// reaches, so it is on no net at all. The A input floats, the NAND reads
+/// it as 0, and the chip computes `~c` alone, so there is no suffix.
+#[test]
+fn lvs_alone_catches_an_open() {
+    let (d, n) = built("(a&b)|~c");
+    let mut l = layout(&n);
+    let (cut, _) = open_edit(&l).unwrap();
+    apply(&mut l, &cut);
+    assert_eq!(
+        lvs(&d, &n, &l, &extract(&l)),
+        Err(Error::Lvs(
+            "structural: cell 0 (ND2) pin A: expected net a, found no connection to it".into()
+        ))
+    );
+}
+
+/// The two die outputs of the half adder bridged on the east edge (M2 down
+/// the last column, a via on each output pin: the `--break short` bridge,
+/// mirrored), given to LVS alone. The outputs are seeded before any cell, so
+/// the second one is caught at the die pin, in the output's own name.
+#[test]
+fn shorted_outputs_name_the_output_pin() {
+    let (d, n) = built("s = a^b; co = a&b");
+    let mut l = layout(&n);
+    let [s, co] = [l.placement.io[2], l.placement.io[3]];
+    let x = s.x;
+    wire(&mut l, &[(x, s.y), (x, co.y)]);
+    for y in [s.y, co.y] {
+        apply(&mut l, &Edit::Via { x, y, add: true });
+    }
+    assert_eq!(
+        lvs(&d, &n, &l, &extract(&l)),
+        Err(Error::Lvs(
+            "structural: output co: expected net co, found net s".into()
+        ))
+    );
+}
