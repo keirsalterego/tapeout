@@ -11,12 +11,18 @@
 //! spec (§5.3) fixes every line, and a stray extra line (a second hint, a
 //! Rust panic message, an escape character) is exactly the kind of thing a
 //! `contains` check would miss.
+//!
+//! Some tests need stages that haven't merged yet (synthesis, layout, the
+//! checkers, the drawing). They're written now, word for word from the
+//! spec's table, and marked `#[ignore = "waits for ..."]`, so `cargo test`
+//! says why it skipped each one. Each `ignore` comes off when its stage
+//! lands.
 
 mod support;
 
 use std::io::Write;
 use std::process::Stdio;
-use support::{finish, tapeout, tapeout_cmd};
+use support::{Run, finish, tapeout, tapeout_cmd};
 
 /// The usage block (spec §5.2), as printed on stderr with no arguments and
 /// after an unknown option.
@@ -26,6 +32,12 @@ use support::{finish, tapeout, tapeout_cmd};
 /// that would fail.
 const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
        tapeout --help";
+
+/// The hero formula, the one the README and the book lead with.
+const HERO: &str = "(a&b)|~c";
+
+/// The key line printed directly under the drawing (spec §4.10).
+const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
 /// The help text for what has merged so far (spec §5.2): no `verify` lines,
 /// no `--break` option, usage part or examples, no two-output `;` line.
@@ -328,4 +340,238 @@ fn semicolon_rejected_until_merged() {
 fn flags_anywhere() {
     let r = tapeout(["a&b", "--no-color"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
+}
+
+// From here on, the tests wait for stages that haven't merged into `run`
+// and `render` yet. Each one is the spec's row, word for word.
+
+/// Fails unless every line of `stdout` fits in `cols` columns and there are
+/// at most `rows` lines. Box-drawing characters are one column wide, so
+/// counting characters counts columns.
+fn assert_fits(r: &Run, rows: usize, cols: usize) {
+    let lines: Vec<&str> = r.stdout.lines().collect();
+    assert!(lines.len() <= rows, "{} lines:\n{}", lines.len(), r.stdout);
+    for l in lines {
+        assert!(l.chars().count() <= cols, "too wide: {l}");
+    }
+}
+
+/// The MVP: the hero passes, and the DRC and LVS verdict lines of spec
+/// §5.5 appear exactly, one after the other. No check mark anywhere: the
+/// verdict is in words.
+#[test]
+#[ignore = "waits for DRC, LVS and the report block in render (Tasks 5-7)"]
+fn mvp_example_passes() {
+    let r = tapeout(["--no-color", HERO]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let lines: Vec<&str> = r.stdout.lines().collect();
+    assert!(
+        lines.windows(2).any(|w| w
+            == [
+                "DRC   pass  wiring rules: 0 violations",
+                "LVS   pass  the drawn chip computes your formula (pins + 8/8 rows)",
+            ]),
+        "{}",
+        r.stdout
+    );
+    assert!(!r.stdout.contains('✓'));
+}
+
+/// The hero's whole output fits a classic 80 × 24 terminal.
+#[test]
+#[ignore = "waits for the drawing in render (Task 7)"]
+fn hero_fits_one_screen() {
+    let r = tapeout(["--no-color", HERO]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert_fits(&r, 24, 80);
+}
+
+/// The showcase designs fit 80 × 40, the size the README and GIF use.
+#[test]
+#[ignore = "waits for the drawing in render (Task 7)"]
+fn showcase_fits_80x40() {
+    for f in ["~(a&b)", "y = s&a | ~s&b", "a^b^c", "y = a&b | a&c | b&c"] {
+        let r = tapeout(["--no-color", f]);
+        assert_eq!(r.code, 0, "{f}: {}", r.stderr);
+        assert_fits(&r, 40, 80);
+    }
+}
+
+/// A verdict line is a promise that the checks ran and passed, so a run
+/// that exits 1 (a constant output, a syntax error) prints none.
+#[test]
+#[ignore = "waits for synthesis (Task 2) and the verdict lines (Task 7)"]
+fn verdict_only_on_exit_0() {
+    for f in ["1", "a &"] {
+        let r = tapeout([f]);
+        assert_eq!(r.code, 1, "{f}");
+        assert!(
+            !r.stdout.lines().any(|l| l.starts_with("DRC   ")),
+            "{f}: {}",
+            r.stdout
+        );
+    }
+}
+
+/// Every non-ASCII character in the drawing is one of the glyphs spec §4.10
+/// allows, so the picture looks the same in any terminal font that has the
+/// box-drawing block.
+#[test]
+#[ignore = "waits for the drawing in render (Task 7)"]
+fn render_uses_allowed_glyphs() {
+    const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█";
+    for f in tapeout::generate::EXAMPLES {
+        let r = tapeout(["--no-color", f]);
+        assert_eq!(r.code, 0, "{f}: {}", r.stderr);
+        for c in r.stdout.chars().filter(|c| !c.is_ascii()) {
+            assert!(GLYPHS.contains(c), "{f}: {c:?} is not an allowed glyph");
+        }
+    }
+}
+
+/// The key line sits directly under the die: everything above it is the
+/// drawing (which has no `:` anywhere; notes, tests and verdicts all do).
+#[test]
+#[ignore = "waits for the drawing in render (Task 7)"]
+fn key_line_under_die() {
+    let r = tapeout(["--no-color", HERO]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let lines: Vec<&str> = r.stdout.lines().collect();
+    let k = lines.iter().position(|l| *l == KEY).expect("no key line");
+    assert!(k > 0, "the key line is above the die");
+    assert!(
+        lines[..k].iter().all(|l| !l.contains(':')),
+        "something other than the die sits above the key line:\n{}",
+        r.stdout
+    );
+}
+
+/// An input that a constant switched off is named in a note, so the user
+/// knows why the chip has fewer pins than their formula has names.
+#[test]
+#[ignore = "waits for synthesis (Task 2) and the notes (Task 7)"]
+fn unused_input_note() {
+    let r = tapeout(["--no-color", "a & 0 | b & c"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stdout
+            .lines()
+            .any(|l| l == "note: input a does not affect the output"),
+        "{}",
+        r.stdout
+    );
+}
+
+/// The same note when the input drops out by logic rather than by a
+/// constant: `b | ~b` is always 1, so `b` can't change the output.
+#[test]
+#[ignore = "waits for synthesis (Task 2) and the notes (Task 7)"]
+fn semantic_dont_care_note() {
+    let r = tapeout(["--no-color", "a & (b|~b)"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stdout
+            .lines()
+            .any(|l| l == "note: input b does not affect the output"),
+        "{}",
+        r.stdout
+    );
+}
+
+/// Spec §5.3 item 21: a constant output has nothing to build, exit 1.
+#[test]
+#[ignore = "waits for synthesis (Task 2: Constant)"]
+fn constant_exit_1() {
+    let r = tapeout(["1"]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.stderr
+            .starts_with("error: constant output (always 1): nothing to fabricate\n"),
+        "{}",
+        r.stderr
+    );
+}
+
+/// `tapeout a&b|~c` unquoted in bash runs `tapeout a` in the background;
+/// all tapeout sees is `a`. Spec §5.3 item 22's hint says so and shows the
+/// quoting.
+#[test]
+#[ignore = "waits for synthesis (Task 2: JustWire)"]
+fn bare_wire_hints_quoting() {
+    let r = tapeout(["a"]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.stderr.ends_with(
+            "hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'\n"
+        ),
+        "{}",
+        r.stderr
+    );
+}
+
+/// After `--`, `verify` is a formula with one input named `verify`, never
+/// the subcommand.
+#[test]
+#[ignore = "waits for synthesis (Task 2: JustWire)"]
+fn verify_word_after_double_dash_is_expression() {
+    let r = tapeout(["--", "verify"]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.stderr
+            .starts_with("error: output is just input verify: nothing to fabricate\n"),
+        "{}",
+        r.stderr
+    );
+}
+
+/// `tapeout y = a ^ b` with no quotes arrives as five arguments; they're
+/// joined with single spaces into one formula. (Until synthesis merges,
+/// running only the first word, `y`, would also exit 0, so this test can't
+/// tell the difference yet.)
+#[test]
+#[ignore = "waits for synthesis (Task 2: JustWire)"]
+fn multiple_args_are_joined() {
+    let r = tapeout(["y", "=", "a", "^", "b"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+}
+
+/// `NO_COLOR=1` (no-color.org) keeps escape codes out of stdout.
+#[test]
+#[ignore = "waits for colour in render (Task 7)"]
+fn no_color_env() {
+    let r = finish(
+        tapeout_cmd()
+            .env("NO_COLOR", "1")
+            .arg(HERO)
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(!r.stdout.contains("\x1b["), "{:?}", r.stdout);
+}
+
+/// Output going to a pipe or a file has no escape codes, even without
+/// `--no-color`, so `tapeout ... > chip.txt` gives a clean file.
+#[test]
+#[ignore = "waits for colour in render (Task 7)"]
+fn piped_output_has_no_color() {
+    let r = tapeout([HERO]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(!r.stdout.contains("\x1b["), "{:?}", r.stdout);
+}
+
+/// Spec §5.3 item 22 has two hints, and the right one depends on what was
+/// typed: a bare `a` was probably cut short by the shell, while `~~a` and
+/// `a&1` were typed in full and only simplify to a wire.
+#[test]
+#[ignore = "waits for synthesis (Task 2: JustWire)"]
+fn wire_hint_matches_input() {
+    let shell = "hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'\n";
+    let simplifies =
+        "hint: it simplifies to just input a; use a formula with a gate, e.g. 'a & b'\n";
+    for (f, hint) in [("a", shell), ("~~a", simplifies), ("a&1", simplifies)] {
+        let r = tapeout([f]);
+        assert_eq!(r.code, 1, "{f}");
+        assert!(r.stderr.ends_with(hint), "{f}: {}", r.stderr);
+    }
 }

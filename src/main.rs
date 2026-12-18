@@ -759,6 +759,17 @@ mod tests {
         }
     }
 
+    /// The exit-2 block for `Drc` and `Lvs` (spec §5.4): the 4-line block,
+    /// and no repro line for a formula outside the safe set.
+    #[test]
+    #[ignore = "waits for Error::Drc and Error::Lvs (Tasks 5 and 6)"]
+    fn report_exit_2_has_repro_line() {
+        todo!(
+            "report Error::Drc and Error::Lvs for '(a&b)|~c' and expect the §5.4 block; \
+             then once more for \"a'b\" and expect no repro line"
+        );
+    }
+
     /// The panic hook's block (spec §5.4), line for line: the crash line,
     /// where it happened, the repro line for a safe formula, the report
     /// link. A formula outside the safe set, or none at all, drops only the
