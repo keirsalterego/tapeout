@@ -247,6 +247,16 @@ pub enum Error {
     /// (see [`crate::lvs::lvs`] for both forms). Like [`Error::Drc`], it's a
     /// bug in tapeout, so it exits 2.
     Lvs(String),
+    /// `tapeout verify` found a design that failed one of its checks. The
+    /// report on stdout has already named the case, its formula and the
+    /// check; this error carries what the stderr block needs to reproduce the
+    /// run. A failure there is a bug in tapeout, so it exits 2.
+    VerifyFailed {
+        /// The design count the run was asked for.
+        count: u64,
+        /// The seed the run drew its designs from.
+        seed: u64,
+    },
 }
 
 impl Error {
@@ -272,7 +282,7 @@ impl Error {
             | Error::TooLarge { .. }
             | Error::Constant { .. }
             | Error::JustWire { .. } => 1,
-            Error::Drc(_) | Error::Lvs(_) => 2,
+            Error::Drc(_) | Error::Lvs(_) | Error::VerifyFailed { .. } => 2,
         }
     }
 
@@ -290,7 +300,9 @@ impl Error {
             // disk, so a write failure gets no hint. Nor is there for a layout
             // I got wrong: the formula was fine, and a hint would suggest
             // otherwise. The CLI prints a repro line and a report link instead.
-            Error::Io(_) | Error::Drc(_) | Error::Lvs(_) => return None,
+            Error::Io(_) | Error::Drc(_) | Error::Lvs(_) | Error::VerifyFailed { .. } => {
+                return None;
+            }
             // The only hint that quotes a name: it tells someone who typed
             // `~~a` on purpose what their formula became.
             Error::JustWire {
@@ -339,7 +351,7 @@ impl fmt::Display for Error {
     /// check used.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Parse { msg, .. } => f.write_str(msg),
+            Error::Parse { msg, .. } | Error::Usage { msg, .. } => f.write_str(msg),
             Error::TooLong { len } => {
                 write!(f, "formula is {len} bytes; the limit is {MAX_LEN}")
             }
@@ -359,13 +371,11 @@ impl fmt::Display for Error {
             ),
             Error::NameClash {
                 name,
-                default_output: false,
-            } => write!(f, "output name '{name}' is also an input"),
-            Error::NameClash {
-                name,
-                default_output: true,
-            } => write!(f, "input '{name}' clashes with the default output name"),
-            Error::Usage { msg, .. } => f.write_str(msg),
+                default_output,
+            } => match default_output {
+                false => write!(f, "output name '{name}' is also an input"),
+                true => write!(f, "input '{name}' clashes with the default output name"),
+            },
             Error::Io(reason) => write!(f, "could not write output: {reason}"),
             Error::TooLarge { gates } => {
                 write!(f, "too large: {gates} gates (max {MAX_GATES})")
@@ -405,6 +415,9 @@ impl fmt::Display for Error {
                 Ok(())
             }
             Error::Lvs(line) => write!(f, "{REJECTED} LVS {line}"),
+            Error::VerifyFailed { .. } => f.write_str(
+                "verify found a failing design; the lines above give its seed and formula",
+            ),
         }
     }
 }

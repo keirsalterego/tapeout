@@ -106,6 +106,37 @@ pub fn gen_expr(rng: &mut Rng, size: u32) -> String {
 }
 // ANCHOR_END: gen_expr
 
+// ANCHOR: gen_design
+/// Writes a random design: usually one output with `size` operators, but one
+/// time in four two named outputs, `p` and `q`, each with 1 to 4 operators.
+///
+/// Two-output designs are where the shared parts of the pipeline get tested
+/// hardest: both outputs read the same input pins, the outputs' gates share
+/// columns and routing gaps, and LVS and the factory test must compare every
+/// output bit, not just the first. The names `p` and `q` can never clash
+/// with an input, because the generator's inputs are `a` to `d`. Four
+/// operators per output keeps a pair inside the 8-gate limit most of the
+/// time; when it doesn't, the design is rejected cleanly and counted.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::{generate::gen_design, rng::Rng};
+/// let f = gen_design(&mut Rng::new(3), 4);
+/// assert!(!f.is_empty());
+/// ```
+pub fn gen_design(rng: &mut Rng, size: u32) -> String {
+    if rng.below(4) != 0 {
+        return gen_expr(rng, size);
+    }
+    let p_size = 1 + u32::try_from(rng.below(4)).unwrap_or(0);
+    let q_size = 1 + u32::try_from(rng.below(4)).unwrap_or(0);
+    let p = gen_node(rng, p_size);
+    let q = gen_node(rng, q_size);
+    format!("p = {p}; q = {q}")
+}
+// ANCHOR_END: gen_design
+
 /// Writes one subtree with exactly `size` operators, recursively.
 ///
 /// With operators left to place, I pick a unary operator one time in four
@@ -432,5 +463,19 @@ mod tests {
     #[test]
     fn case_seeds_differ() {
         assert_ne!(case_seed(DEFAULT_SEED, 17), case_seed(DEFAULT_SEED, 18));
+    }
+
+    /// About a quarter of generated designs have two named outputs, and
+    /// every one of those parses with exactly two outputs.
+    #[test]
+    fn gen_design_mixes_in_two_output_designs() {
+        let mut rng = Rng::new(DEFAULT_SEED);
+        let designs: Vec<String> = (0..400).map(|i| gen_design(&mut rng, 1 + i % 8)).collect();
+        let two: Vec<&String> = designs.iter().filter(|d| d.starts_with("p = ")).collect();
+        assert!((60..=140).contains(&two.len()), "{} of 400", two.len());
+        for d in two {
+            let parsed = crate::parse::parse(d).unwrap();
+            assert_eq!(parsed.outputs.len(), 2, "{d}");
+        }
     }
 }

@@ -52,7 +52,9 @@ use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::sync::OnceLock;
 use tapeout::error::Error;
+use tapeout::generate::parse_seed;
 use tapeout::render::render;
+use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
 
 /// The help text (spec §5.2), printed to stdout by `-h` or `--help`.
 ///
@@ -74,6 +76,7 @@ const HELP: &str = concat!(
 
 usage:
   tapeout '<formula>' [--no-color]
+  tapeout verify [N] [--seed S]  check N random chips (default 1000, about 2 s)
 
 formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1
@@ -94,6 +97,7 @@ examples:
   tapeout '(a&b)|~c'
   tapeout 's=a^b^c; co=a&b|c&(a^b)'  full adder
   tapeout 'y = s&a | ~s&b'           2-to-1 multiplexer
+  tapeout verify                     run the self-checks without Rust
 "
 );
 // ANCHOR_END: help
@@ -101,11 +105,10 @@ examples:
 /// The short usage (spec §5.2), printed to stderr when there's no formula
 /// and after an unknown option.
 ///
-/// The spec's second line also offers `tapeout verify  ·  `; that part
-/// waits for `verify` to exist. No trailing newline: it's used both as a
-/// whole message and in the middle of one.
+/// No trailing newline: it's used both as a whole message and in the middle
+/// of one.
 const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
-       tapeout --help";
+       tapeout verify  ·  tapeout --help";
 
 /// The first line of the block my panic hook prints (spec §5.4).
 ///
@@ -140,6 +143,13 @@ enum Cmd {
     Help,
     /// `-V` or `--version`: print [`version_line`].
     Version,
+    /// `tapeout verify`: check `count` random designs drawn from `seed`.
+    Verify {
+        /// How many designs to check, `1..=MAX_N`.
+        count: u64,
+        /// The seed the designs are drawn from.
+        seed: u64,
+    },
     /// Run the pipeline on a formula.
     Run {
         /// Every non-flag argument, joined with single spaces.
@@ -212,6 +222,22 @@ fn cli() -> i32 {
     let (formula, no_color) = match parse_args(&args) {
         Ok(Cmd::Help) => return emit(HELP),
         Ok(Cmd::Version) => return emit(&format!("{}\n", version_line())),
+        Ok(Cmd::Verify { count, seed }) => {
+            let v = verify(count, seed);
+            let code = emit(&verify::report(&v));
+            // The report on stdout names the failing case; the bug block on
+            // stderr says how to rerun it. If stdout itself failed, that
+            // error already decided the exit code.
+            return if code == 0 && v.failure.is_some() {
+                report(
+                    &Error::VerifyFailed { count, seed },
+                    None,
+                    &mut io::stderr(),
+                )
+            } else {
+                code
+            };
+        }
         Ok(Cmd::Run { formula, no_color }) => (formula, no_color),
         Err(e) => return report(&e, None, &mut io::stderr()),
     };
@@ -269,9 +295,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     if before_dashes().any(|a| a == "-V" || a == "--version") {
         return Ok(Cmd::Version);
     }
-    let mut words = Vec::new();
-    let mut no_color = false;
-    let mut flags_over = false;
+    let mut text = Vec::with_capacity(args.len());
     for (i, arg) in args.iter().enumerate() {
         let Some(arg) = arg.to_str() else {
             let msg = format!("argument {} is not valid UTF-8", i + 1);
@@ -280,6 +304,17 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
                 "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
             ));
         };
+        text.push(arg);
+    }
+    // `verify` is a command only as the very first word: `tapeout -- verify`
+    // and `tapeout a verify` stay formulas, so no formula is ever shadowed.
+    if let Some((&"verify", rest)) = text.split_first() {
+        return parse_verify(rest);
+    }
+    let mut words = Vec::new();
+    let mut no_color = false;
+    let mut flags_over = false;
+    for arg in text {
         if flags_over || !arg.starts_with('-') {
             words.push(arg);
         } else if arg == "--" {
@@ -307,6 +342,49 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     })
 }
 // ANCHOR_END: parse_args
+
+/// Reads the arguments after `verify`: `[N] [--seed S] [--no-color]`, in
+/// any order (spec §5.1, and §5.3 items 38 to 40 for the errors).
+///
+/// `N` is a whole number from 1 to [`MAX_N`]; the seed is decimal or `0x`
+/// hex, as the reports print it, so a seed copied from a failure message
+/// works as is. `--no-color` is accepted for symmetry with the main command
+/// and changes nothing: the report has no colour. Anything else, including
+/// a second count, is refused with the exact word that didn't fit.
+fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
+    const HINT: &str = "tapeout verify 500 --seed 0x5EED";
+    let mut count = None;
+    let mut seed = SEED;
+    let mut rest = args.iter().copied();
+    while let Some(arg) = rest.next() {
+        let seed_text = match arg {
+            "--no-color" => continue,
+            "--seed" => Some(rest.next().unwrap_or("")),
+            _ => arg.strip_prefix("--seed="),
+        };
+        if let Some(text) = seed_text {
+            let msg = format!(
+                "--seed takes a number (decimal or 0x hex), got '{}'",
+                printable(text)
+            );
+            seed = parse_seed(text).ok_or_else(|| usage(msg, HINT))?;
+        } else if count.is_none() && !arg.starts_with('-') {
+            let msg = format!(
+                "verify takes a count from 1 to {MAX_N}, got '{}'",
+                printable(arg)
+            );
+            let n = arg.parse().ok().filter(|n| (1..=MAX_N).contains(n));
+            count = Some(n.ok_or_else(|| usage(msg, "tapeout verify 500"))?);
+        } else {
+            let msg = format!("verify takes [N] [--seed S], got '{}'", printable(arg));
+            return Err(usage(msg, HINT));
+        }
+    }
+    Ok(Cmd::Verify {
+        count: count.unwrap_or(DEFAULT_N),
+        seed,
+    })
+}
 
 /// Builds an [`Error::Usage`] with a hint; every usage error but the bare
 /// no-formula one has one.
@@ -393,7 +471,17 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
         // Keyed on the exit code rather than on `Drc | Lvs` by name, so any
         // later exit-2 variant gets the bug block too, not the user-error
         // layout with its promise of a hint.
-        _ if err.exit_code() == 2 => format!("error: {err}\n{NOT_YOURS}\n{}", bug_tail(formula)),
+        // A failed `verify` reproduces with its own arguments, not a formula.
+        Error::VerifyFailed { count, seed } => format!(
+            "error: {err}\n{NOT_YOURS}\n{}",
+            bug_tail(Some(format!("tapeout verify {count} --seed {seed:#X}")))
+        ),
+        _ if err.exit_code() == 2 => {
+            format!(
+                "error: {err}\n{NOT_YOURS}\n{}",
+                bug_tail(formula_repro(formula))
+            )
+        }
         _ => {
             let mut text = format!("error: {err}\n");
             if let (Some(f), Error::Parse { col, .. } | Error::IdentTooLong { col, .. }) =
@@ -534,32 +622,20 @@ fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
     format!(
         "{CRASHED}\n  at {at}: {}\n{}",
         printable(msg),
-        bug_tail(formula)
+        bug_tail(formula_repro(formula))
     )
 }
 // ANCHOR_END: internal_error_lines
 
-/// The last lines of every bug block, a crash or a refused layout: the
-/// repro line, when it's safe to print, and where to report the bug.
-///
-/// The repro line is the one a user pastes into a bug report, and into
-/// their own shell to try again, so I print it only when the formula
-/// matches `[a-z0-9_ ~!&^|()=;\t]*`. Inside single quotes, sh-style shells
-/// and PowerShell take every one of those characters literally, and none
-/// of them is a `'` that would end the quoting early. A formula outside that
-/// set (with a quote, a `$`, a newline, a control character), or no formula
-/// at all, gets no repro line, rather than a command that would do something
-/// other than reproduce the bug. The build identity in brackets pins the
-/// exact binary.
+/// The last lines of every bug block (a crash, a refused layout, a failed
+/// `verify`): the repro command, when there is a safe one, and where to
+/// report the bug. The build identity in brackets pins the exact binary.
 // ANCHOR: bug_tail
-fn bug_tail(formula: Option<&str>) -> String {
+fn bug_tail(repro: Option<String>) -> String {
     let mut text = String::new();
-    if let Some(f) = formula.filter(|f| {
-        f.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_ ~!&^|()=;\t".contains(&b))
-    }) {
+    if let Some(cmd) = repro {
         text.push_str(&format!(
-            "  repro: tapeout '{f}'   (tapeout {} {} {}-{})\n",
+            "  repro: {cmd}   (tapeout {} {} {}-{})\n",
             env!("CARGO_PKG_VERSION"),
             commit(),
             std::env::consts::OS,
@@ -572,6 +648,26 @@ fn bug_tail(formula: Option<&str>) -> String {
         "/issues/new\n"
     ));
     text
+}
+
+/// The repro command for a formula, `tapeout '<formula>'`, or `None`.
+///
+/// The repro line is the one a user pastes into a bug report, and into
+/// their own shell to try again, so I build it only when the formula
+/// matches `[a-z0-9_ ~!&^|()=;\t]*`. Inside single quotes, sh-style shells
+/// and PowerShell take every one of those characters literally, and none
+/// of them is a `'` that would end the quoting early. A formula outside that
+/// set (with a quote, a `$`, a newline, a control character), or no formula
+/// at all, gets no repro line, rather than a command that would do something
+/// other than reproduce the bug.
+fn formula_repro(formula: Option<&str>) -> Option<String> {
+    formula
+        .filter(|f| {
+            f.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || b"_ ~!&^|()=;\t".contains(&b)
+            })
+        })
+        .map(|f| format!("tapeout '{f}'"))
 }
 // ANCHOR_END: bug_tail
 
@@ -772,6 +868,25 @@ mod tests {
                 vec![not_utf8()],
                 "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
             ),
+            (os(&["verify", "abc"]), "tapeout verify 500"),
+            (os(&["verify", "0"]), "tapeout verify 500"),
+            (os(&["verify", "100001"]), "tapeout verify 500"),
+            (
+                os(&["verify", "--seed", "zz"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
+            (
+                os(&["verify", "--seed"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
+            (
+                os(&["verify", "--seed", "18446744073709551616"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
+            (
+                os(&["verify", "5", "x"]),
+                "tapeout verify 500 --seed 0x5EED",
+            ),
         ];
         for (a, hint) in args {
             assert_hint(&parse_args(&a).expect_err("a usage error"), None, hint);
@@ -955,5 +1070,34 @@ mod tests {
             "a?b?c?d?e?f?g?h?i"
         );
         assert_eq!(printable("é\u{a0}😀‘’ \u{a1}"), "é\u{a0}😀‘’ \u{a1}");
+    }
+
+    /// `verify` reads its count and seed in any order, in both seed
+    /// spellings, and is a command only as the first word; the help quotes
+    /// the real default count.
+    #[test]
+    fn verify_arguments() {
+        let cmd = |a: &[&str]| parse_args(&os(a)).unwrap();
+        assert_eq!(
+            cmd(&["verify"]),
+            Cmd::Verify {
+                count: DEFAULT_N,
+                seed: SEED
+            }
+        );
+        assert_eq!(
+            cmd(&["verify", "--seed", "0x10", "7", "--no-color"]),
+            Cmd::Verify { count: 7, seed: 16 }
+        );
+        assert_eq!(
+            cmd(&["verify", "--seed=9"]),
+            Cmd::Verify {
+                count: DEFAULT_N,
+                seed: 9
+            }
+        );
+        assert!(matches!(cmd(&["--", "verify"]), Cmd::Run { .. }));
+        assert!(matches!(cmd(&["a", "verify"]), Cmd::Run { .. }));
+        assert!(HELP.contains(&format!("(default {DEFAULT_N}, ")));
     }
 }

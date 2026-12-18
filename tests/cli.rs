@@ -25,7 +25,7 @@ use support::{Run, finish, tapeout, tapeout_cmd};
 /// it stays out until `verify` exists, so the usage never offers a command
 /// that would fail.
 const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
-       tapeout --help";
+       tapeout verify  ·  tapeout --help";
 
 /// The hero formula, the one the README and the book lead with.
 const HERO: &str = "(a&b)|~c";
@@ -43,6 +43,7 @@ const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer ch
 
 usage:
   tapeout '<formula>' [--no-color]
+  tapeout verify [N] [--seed S]  check N random chips (default 1000, about 2 s)
 
 formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1
@@ -63,6 +64,7 @@ examples:
   tapeout '(a&b)|~c'
   tapeout 's=a^b^c; co=a&b|c&(a^b)'  full adder
   tapeout 'y = s&a | ~s&b'           2-to-1 multiplexer
+  tapeout verify                     run the self-checks without Rust
 ";
 
 /// The hint every "formula uses a character it can't" error ends with
@@ -411,6 +413,62 @@ fn two_outputs_4_inputs_8_gates() {
         "{}",
         r.stderr
     );
+}
+
+/// §7 Task 9c: a small `verify` run passes every check, exits 0, and ends
+/// on the PASS line.
+#[test]
+fn verify_small_n() {
+    let r = tapeout(["verify", "3", "--seed", "1"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let last = r.stdout.lines().last().unwrap();
+    assert!(last.starts_with("verify: PASS  3 designs · "), "{last}");
+}
+
+/// §7 Task 9c: bad `verify` arguments exit 1 with §5.3 items 38 to 40.
+#[test]
+fn verify_bad_args_exit_1() {
+    for (args, first) in [
+        (
+            vec!["verify", "abc"],
+            "error: verify takes a count from 1 to 100000, got 'abc'",
+        ),
+        (
+            vec!["verify", "0"],
+            "error: verify takes a count from 1 to 100000, got '0'",
+        ),
+        (
+            vec!["verify", "100001"],
+            "error: verify takes a count from 1 to 100000, got '100001'",
+        ),
+        (
+            vec!["verify", "--seed", "zz"],
+            "error: --seed takes a number (decimal or 0x hex), got 'zz'",
+        ),
+        (
+            vec!["verify", "5", "x"],
+            "error: verify takes [N] [--seed S], got 'x'",
+        ),
+    ] {
+        let r = tapeout(args.clone());
+        assert_eq!(r.code, 1, "{args:?}");
+        assert_eq!(r.stderr.lines().next(), Some(first), "{args:?}");
+    }
+}
+
+/// §7 Task 9c: one seed, one run. Two runs with the same arguments print
+/// the same bytes once the time at the end of the last line is removed.
+#[test]
+fn verify_same_seed_same_output() {
+    let strip = |s: String| {
+        s.rsplit_once(" · ")
+            .map(|(head, _)| head.to_owned())
+            .unwrap_or(s)
+    };
+    let a = tapeout(["verify", "3", "--seed", "7"]);
+    let b = tapeout(["verify", "3", "--seed", "7"]);
+    assert_eq!(a.code, 0);
+    assert_eq!(strip(a.stdout), strip(b.stdout));
 }
 
 /// Flags may come after the formula (spec §5.1): `'a&b' --no-color` runs

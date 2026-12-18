@@ -213,3 +213,5 @@ pub fn layout(n: &Netlist) -> Layout {
 // The corruption sweep: every small edit near the metal, caught or proven
 // harmless.
 pub mod sweep;
+// `tapeout verify`: the self-checks, built into the binary.
+pub mod verify;

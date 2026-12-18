@@ -50,7 +50,7 @@ use std::sync::OnceLock;
 use tapeout::corrupt::{canonical_groups, oracle_partition};
 use tapeout::error::Error;
 use tapeout::extract::extract;
-use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_expr};
+use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_design};
 use tapeout::parse::{Expr, eval, parse};
 use tapeout::render::render;
 use tapeout::rng::Rng;
@@ -99,7 +99,7 @@ fn corpus() -> &'static [Case] {
         });
         let generated = (0..cases).map(|i| {
             let mut rng = Rng::new(case_seed(base, i));
-            let formula = gen_expr(&mut rng, case_size(i, cases));
+            let formula = gen_design(&mut rng, case_size(i, cases));
             Case {
                 index: Some(i),
                 result: run(&formula),
@@ -461,7 +461,7 @@ fn random_string(rng: &mut Rng, alphabet: &[char]) -> String {
 /// than random noise does.
 fn mutated_formula(rng: &mut Rng, alphabet: &[char]) -> String {
     let size = u32::try_from(1 + rng.below(8)).unwrap();
-    let mut chars: Vec<char> = gen_expr(rng, size).chars().collect();
+    let mut chars: Vec<char> = gen_design(rng, size).chars().collect();
     for _ in 0..=rng.below(3) {
         let at = usize::try_from(rng.below(chars.len() as u64 + 1)).unwrap();
         let c = alphabet[usize::try_from(rng.below(alphabet.len() as u64)).unwrap()];
