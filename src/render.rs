@@ -86,8 +86,8 @@
 //!
 //! # Colour, and why every span closes on its line
 //!
-//! Terminals take colour as [ANSI escape codes]: `ESC [36m` switches the
-//! text to cyan, and it stays cyan until `ESC [0m` resets it. That state
+//! Terminals take colour as [ANSI escape codes]: `ESC[36m` switches the
+//! text to cyan, and it stays cyan until `ESC[0m` resets it. That state
 //! lives in the terminal, not in the text. If a colour were opened on one
 //! line and closed on a later one, a Ctrl-C in between, or `| head` cutting
 //! the output short, would hand the user back a cyan prompt. So every span
@@ -716,9 +716,11 @@ mod tests {
         );
     }
 
-    /// With two outputs each note names its output, and the pairs come
-    /// inputs first, then outputs in formula order: `b` (only in `s`) before
-    /// `c` (only in `co`), and a constant `z` gets its own line last.
+    /// With two or more outputs each note names its output, and the pairs
+    /// come input by input, outputs in formula order within each: every
+    /// line about `a` (which only the constant `z` ignores), then `b`
+    /// (missing from `s`), then `c` (missing from `co`), and last the line
+    /// saying `z` never changes.
     #[test]
     fn two_output_notes_name_the_output() {
         let d = design(&["s = a ^ c", "co = a & b", "z = b & ~b"]);
