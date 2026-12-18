@@ -189,7 +189,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 
 Measured at commit `81400c8` on my laptop (Linux, x86-64), each with the command that reproduces it. Two lines were re-measured since, when later commits changed them: the sweep's per-rule split (DRC now reports a fault where it is) and the `verify` edit count (seeds are now mixed so neighbouring seeds draw unrelated designs).
 
-- **Tests:** 306 in the default run, about 1.2 s after the build: 214 unit tests, 49 CLI tests that run the binary, 11 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 19 doc tests: `cargo test`.
+- **Tests:** 322 in the default run (counted at `dc55f44`), about 1.2 s after the build: 227 unit tests, 50 CLI tests that run the binary, 12 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 20 doc tests: `cargo test`.
 - **Coverage:** 98.4% of lines, 98.1% of regions: `cargo llvm-cov --summary-only`. CI fails below 97%.
 - **The corruption sweep:** 5,615 single edits on the 8 smallest layouts: 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by the union-find extractor, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 195,931 edits on 200 layouts, 0 missed.
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of input pins with different nets swaps labels before routing. 6,090 swaps on 170 designs: 3,451 caught by LVS, 2,639 by DRC (SHORT or OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
