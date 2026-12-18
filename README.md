@@ -53,7 +53,7 @@ Limits: 4 inputs, 8 gates, 256 bytes. See [Why the limits](#why-the-limits).
 |---|---|---|---|
 | The chip | every stuck wire in your layout | exhaustive fault simulation, then the exact minimum test set, checked against every smaller set | `minimum_cross_check` |
 | The checker | DRC and LVS themselves | every single wire and via edit near the metal on every layout is caught or proved harmless by a second, independent extractor; every swap of two pins' wires is caught; `--break` shows one live, and all four kinds are caught on every random design | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
-| tapeout | its own code | property tests on random designs, every formula up to 2 operators, fuzzing, and mutation testing | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
+| tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
 
 **Why not test every input?** Here you could: 8 rows for the formula above. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
@@ -180,7 +180,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | a closed pipe, `\| head -1` | exit 0, quietly | `broken_pipe_no_panic` |
 | stdout on a full disk (`> /dev/full`) | exit 1 with the OS's reason | `stdout_full_errors_cleanly` |
 | stderr on a full disk | still exits 1, no panic | `stderr_full_still_exits_1` |
-| `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `no_color_env`, `piped_output_has_no_color` |
+| `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `color_enabled_truth_table`, `piped_output_has_no_color` |
 | **The one that needs both checks** | | |
 | `--break swap` | DRC passes, LVS catches it (output above) | `break_verdict_lines` |
 
@@ -195,7 +195,7 @@ Measured at commit `81400c8` on my laptop (Linux, x86-64), each with the command
 - **verify:** `tapeout verify` checks 10,000 random designs and 20,778 edits in 1.2 s: `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
 - **Routing can't fail:** every one of 435 generated designs routes and passes, in 108 die sizes from 11×6 to 78×20 tiles: `cargo test --test properties prop_always -- --nocapture`.
-- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics. The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, at commit `46b640b`, 53 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.
+- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, at commit `46b640b`, 53 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.
 - **Same output on every OS:** the showcase output is byte-identical on Linux, macOS and Windows (test: `snapshots_match`, run on all three in CI).
 
 ## What already exists

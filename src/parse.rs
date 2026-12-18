@@ -1183,6 +1183,16 @@ mod tests {
     #[test]
     fn parses_precedence() {
         assert_eq!(expr("a | b & ~c"), or(v("a"), and(v("b"), not(v("c")))));
+        // `^` sits between `&` and `|`, and like them it groups left.
+        let xor = |l, r| Expr::Xor(Box::new(l), Box::new(r));
+        assert_eq!(expr("a ^ b & c"), xor(v("a"), and(v("b"), v("c"))));
+        assert_eq!(expr("a | b ^ c"), or(v("a"), xor(v("b"), v("c"))));
+        assert_eq!(
+            expr("a & b ^ c & d"),
+            xor(and(v("a"), v("b")), and(v("c"), v("d")))
+        );
+        assert_eq!(expr("~a ^ b"), xor(not(v("a")), v("b")));
+        assert_eq!(expr("a ^ b ^ c"), xor(xor(v("a"), v("b")), v("c")));
     }
 
     /// `y = ...` names the output; without a name it is `out`.
