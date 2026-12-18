@@ -965,17 +965,14 @@ impl<'s> Parser<'s> {
         let doubled = |c: u8| t.at.checked_sub(1).and_then(|i| self.byte(i)) == Some(c);
         let before = self.next.checked_sub(1).and_then(|i| self.toks.get(i));
         let starts_output = matches!(before.map(|t| t.tok), None | Some(Tok::Semi));
-        // Whether some `(` before this point is still open: counting is fine
-        // on an error path, and it tells `()` (an empty group) from a `)`
-        // that closes nothing.
-        let seen = &self.toks[..self.next.min(self.toks.len())];
-        let open = |tok| seen.iter().filter(|t| t.tok == tok).count();
         match t.tok {
             Tok::Bad(c) => return bad_char(c, col),
             Tok::LongName(len) => return Error::IdentTooLong { col, len },
             Tok::Op(op @ ('&' | '|')) if doubled(op as u8) => return programmer_op(op, col),
             Tok::Eq if doubled(b'=') => return programmer_op('=', col),
-            Tok::RParen if starts_output && open(Tok::LParen) <= open(Tok::RParen) => {
+            // At the start of an output every `(` is already closed: a `;`
+            // inside one fails at the `;`, so this `)` closes nothing.
+            Tok::RParen if starts_output => {
                 return syntax(
                     col,
                     format!("unexpected ')' at column {col}"),
@@ -1568,6 +1565,18 @@ mod tests {
             ("~", 2, "'~' needs a signal after it, e.g. '~a'"),
             ("!", 2, "'!' needs a signal after it, e.g. '!a'"),
             ("y = ;", 5, "put a formula after '=', e.g. 'y = a & b'"),
+            // Two different operators, or a stray `=`, aren't a doubled
+            // `&&` or a missing output name: the gap is still an operand.
+            (
+                "a & | b",
+                5,
+                "'&' needs a signal on each side, e.g. 'a & b'",
+            ),
+            (
+                "a | = b",
+                5,
+                "'|' needs a signal on each side, e.g. 'a | b'",
+            ),
         ];
         for (src, c, hint) in cases {
             let msg = format!("expected operand at column {c}");
