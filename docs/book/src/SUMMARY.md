@@ -24,7 +24,7 @@
 # Part III: Checking the checkers
 
 - [Property tests and fuzzing]()
-- [The corruption sweep]()
+- [The corruption sweep](sweep.md)
 - [Planting a fault on purpose: --break]()
 - [Self-checks without Rust: verify]()
 - [What a pass does not mean]()
