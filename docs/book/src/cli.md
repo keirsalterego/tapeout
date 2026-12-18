@@ -244,7 +244,7 @@ The version line is `tapeout 0.1.0 (dev, linux-x86_64)` on my laptop. A CI or re
 
 ## Fuzzing the argument list
 
-The unit tests check the arguments I thought of. `fuzz_cli_args` checks some I didn't. It builds 56 random argument lists of 0 to 5 words, drawn from 33 words chosen to hit the parser's corners (each flag alone, with `=`, with an empty value and a wrong one, every `--break` kind and a made-up one, counts and seeds in and out of range, `--`, lone dashes, the empty string, a right-to-left override, an emoji, a typographic quote) and from generated formulas with one character knocked out. One list in eight starts with `verify`, which gets a count of 2 so a debug build doesn't spend seconds on it.
+The unit tests check the arguments I thought of. `fuzz_cli_args` checks some I didn't. It builds 56 random argument lists of 0 to 5 words, drawn from 33 words chosen to hit the parser's corners (each flag alone, with `=`, with an empty value and a wrong one, every `--break` kind and a made-up one, counts and seeds in and out of range, `--`, lone dashes, the empty string, a right-to-left override, an emoji, a typographic quote) and from generated formulas, every other one with a character knocked out. One list in eight starts with `verify`, which gets a count of 2 so a debug build doesn't spend seconds on it.
 
 Every run must end the way the exit-code table says a user can make it end: 0, or 1 with a stderr that starts with `error: ` or `usage: `. Exit 2 fails the test, because no argument list should be able to make tapeout reject its own work. The test also checks that both outcomes show up (at least 3 exit-0 runs and 20 exit-1 runs), so a fuzzer that never got a chip built would fail instead of passing on half its job.
 
