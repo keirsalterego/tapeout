@@ -1,0 +1,138 @@
+# Self-checks without Rust: verify
+
+The claim tapeout makes is about its own checkers: that DRC and LVS really catch broken layouts, and that the factory test really is minimal. The test suite backs that claim, but running it needs Rust, and most of the people judging tapeout won't have Rust installed. A test log in the README asks them to trust me. So the strongest checks from the suite are also built into the binary:
+
+```text
+tapeout verify
+```
+
+It draws 10,000 random designs, puts every one through six independent checks, sweeps 20 of the layouts with the corruption sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
+
+The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `57f7a65`. Every output block below was pasted from a build of that commit.
+
+## What a run prints
+
+```text
+$ tapeout verify
+verify  10000 random designs from seed 0x5EED
+  synthesis matches the formula      10000/10000
+  routed, DRC clean                  10000/10000
+  LVS structural and functional      10000/10000
+  ATPG sound and minimal             10000/10000
+  fault injection agrees with ATPG   10000/10000
+  layout edits caught or harmless    20778/20778 on 20 layouts
+  skipped as bad input               1790
+verify: PASS  10000 designs · 20778 edits checked · seed 0x5EED · 3.9 s
+```
+
+That time is from a debug build on a laptop that was busy with another long job. The README's 1.2 s is a release build. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
+
+The verdict is the last line, as it is for a chip: a reader who sees only the end of the output still sees PASS or FAIL. A count can be given, and a seed:
+
+```text
+$ tapeout verify 12 --seed 1
+verify  12 random designs from seed 0x1
+  synthesis matches the formula      12/12
+  routed, DRC clean                  12/12
+  LVS structural and functional      12/12
+  ATPG sound and minimal             12/12
+  fault injection agrees with ATPG   12/12
+  layout edits caught or harmless    10585/10585 on 12 layouts
+  skipped as bad input               1
+verify: PASS  12 designs · 10585 edits checked · seed 0x1 · 0.4 s
+```
+
+## The six checks
+
+Each accepted design goes through these in order, and the first failure stops the run:
+
+1. **Synthesis matches the formula.** The gates compute the formula on every row of the formula's own inputs, every output.
+2. **Routed, DRC clean.** The layout has no wiring-rule violation.
+3. **LVS structural and functional.** The netlist rebuilt from the metal is the synthesised one, pin for pin, and computes the formula.
+4. **ATPG sound and minimal.** The chosen rows catch every catchable stuck wire, and no set of one row fewer does.
+5. **Fault injection agrees with ATPG.** Forcing each stuck wire in the scalar simulator, row by row, gives exactly the detection sets the bit-parallel simulator computed.
+6. **Layout edits caught or harmless.** On 20 of the layouts, every corruption-sweep edit is caught by DRC or LVS, or proven harmless by the union-find referee.
+
+Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and LVS, and the sweep from two chapters back. Checks 1, 4 and 5 are new here, and they're all built the same way: the program's answer is checked by a second method that shares as little as possible with the first.
+
+**Check 1** doesn't trust synthesis's own claim. It evaluates the parsed formula with `eval`, the parser's tree walker, and runs the netlist with `simulate`, synthesis's gate simulator, and compares the two on every row. It reads the rows over the formula's inputs, not the netlist's: in `a & 0 | b & c` the `a` folds away and the chip has no `a` pin, so `project_row` maps each row of the formula onto the chip's smaller set of pins.
+
+**Check 4** checks ATPG with a search that's deliberately plain:
+
+```rust,noplayground
+{{#include ../../../src/verify.rs:sound_and_minimal}}
+```
+
+ATPG finds its minimum test set with a table that has one entry per set of rows, filled in one pass, as the factory-test chapter showed. Here I check that answer by brute force over the subsets of one size, the plainest method that's still exact. With at most 4 inputs a chip has at most 16 rows, so at most 2^16 subsets of rows, and checking them all is instant. It checks three things: every fault ATPG calls catchable is caught by the chosen rows, every fault it calls redundant is caught by no row at all, and no set of exactly one row fewer catches them all.
+
+"Exactly one fewer" is enough, and the reason is a one-line argument. Adding rows to a set that catches every fault still catches every fault. So if some set of 2 rows caught everything on a chip where ATPG chose 4, adding any one row would give a set of 3 that also catches everything. If no set of 3 works, no smaller set can.
+
+**Check 5** compares the two fault simulators. ATPG decides which rows catch which faults with the bit-parallel simulator, `simulate_rows`, which runs every row of the truth table at once, as the bits of one word, with at most one wire forced. That's fast and easy to get subtly wrong: one shift in the wrong direction and every detection set is off by one row. Check 5 recomputes every detection set the slow way, one fault and one row at a time, with `simulate_with_fault`, and the two must agree bit for bit. `--break stuck` uses the same slow simulator to show its FAIL rows, so check 5 is also what makes those rows trustworthy.
+
+`each_check_can_fail` shows the new checks aren't decoration: a netlist that dropped a live input fails check 1, an ATPG answer with one test too many fails check 4, and a detection set with one bit flipped fails check 5.
+
+## Where the designs come from
+
+The designs come from the same generator the property tests use:
+
+```rust,noplayground
+{{#include ../../../src/generate.rs:gen_design}}
+```
+
+The generator writes text, not syntax trees, so every design goes through the parser exactly as a typed formula would. Three times in four it's one formula of a given size; one time in four it's two named outputs, `p` and `q`, which share input pins, columns and routing gaps, and make LVS and the factory test compare more than one output bit.
+
+Sizes grow across the run, from 1 operator to 8: draw sizes are `1 + accepted · 8 / count`, so the first eighth of the run is one-operator designs and the last eighth is eight. Small first, so if anything is wrong with the simplest cases, the run stops on a design small enough to read.
+
+Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; eight operators with XORs can need more than 8 gates. Those are skipped and counted, 1,790 of the 11,790 draws in the default run. But only those. `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
+
+That rule came out of a review. The silent-failure review agent found that `verify` used to skip *every* error as bad input. A parser that started refusing valid formulas would then have shown up only as a slightly larger skipped count, under a PASS. Commit `4103066` narrowed it, and `only_fair_rejections_are_skipped` checks that a parse error, a name clash and a fifth input each fail check 1 rather than being skipped.
+
+Draws are bounded too. If the generator ever produced nothing but refusals, the run stops after 64 draws per requested design and reports the shortfall as a failure of the first check, rather than looping forever.
+
+## Which layouts get swept
+
+The corruption sweep is where almost all of the run's time goes: about a thousand edits per layout. Sweeping all 10,000 layouts would take minutes, so 20 are swept. Which 20 matters. The first 20 accepted designs would all be one-operator chips, since sizes grow across the run, and a sweep of 20 tiny dies says little about the big ones. So `swept_here` picks accepted designs number `⌊i · count / 20⌋` for `i` from 0 to 19, spread evenly across the run and so across every size. With 20 or fewer designs, every one is swept. `swept_layouts_are_spread_across_sizes` pins the spacing: on a run of 300, designs 0, 15, 30 and so on up to 285.
+
+## One seed, one run
+
+Design number `i` is drawn from a generator seeded with `splitmix64(seed ^ i)`. splitmix64 is a fixed scrambling function: flipping one bit of its input flips about half the bits of its output, so neighbouring draws get unrelated designs, and the same seed and index give the same design on every machine, forever. The default seed is `0x5EED`, the same as the property tests'.
+
+So two numbers, the count and the seed, name exactly one run. The count matters as well as the seed, because it sets the size schedule and which layouts get swept. `verify_same_seed_same_output` in `tests/cli.rs` runs the binary twice with the same arguments and checks the output is byte for byte identical once the time at the end is removed.
+
+## When a check fails
+
+The first failure stops the run, and the report names the case, its formula and the check, instead of the six count lines. `failure_report_names_the_case` pins the layout:
+
+```text
+verify  3 random designs from seed 0x7
+failed: case 17 'a&b|c': LVS structural and functional
+verify: FAIL
+```
+
+That block is from the test, which plants the failure by hand, because sound checkers never produce one. With the report on stdout, stderr gets the exit-2 bug block from the command-line chapter: the error line says "verify found a failing design; the lines above give its seed and formula", followed by "this is a bug in tapeout, not in your formula", then a repro line. For `verify` the repro isn't a formula, it's the command itself, `tapeout verify 3 --seed 0x7`, since the count and seed rebuild the exact run. `unreachable_failures_still_report` checks that repro line and the exit code 2.
+
+A PASS exits 0. Bad arguments exit 1 with a hint, like every other user mistake:
+
+```text
+$ tapeout verify 200000
+error: verify takes a count from 1 to 100000, got '200000'
+hint: tapeout verify 500
+
+$ tapeout verify 500 --seed zz
+error: --seed takes a number (decimal or 0x hex), got 'zz'
+hint: tapeout verify 500 --seed 0x5EED
+```
+
+The cap is 100,000 so that a typo like `verify 3000000000` is refused instead of running for days. A seed can be decimal or `0x` hex, because the report prints it in hex and people also type plain numbers, but only digits count: Rust's own integer parser would take `+5`, and a seed copied from a report never has a sign, so `parse_seed` refuses one rather than quietly read it as something.
+
+## Why 10,000
+
+I measured release builds on my laptop: the 20-layout sweep costs about 0.3 s whatever the count, and each design adds about 0.1 ms. So 10,000 designs take 1.2 s. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000`.
+
+## How it's tested
+
+At commit `57f7a65`, `src/verify.rs` has 5 tests, `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it. CI passed on that commit.
+
+## What's next
+
+`verify` is the property suite's strongest checks, compressed into one command, and it says PASS. So does everything else in this part. The last chapter of Part III is about what a pass doesn't mean: what tapeout never checks, and what a real chip would need that this one doesn't have.
