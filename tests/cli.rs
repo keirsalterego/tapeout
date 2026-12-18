@@ -238,6 +238,25 @@ fn stdout_full_errors_cleanly() {
     );
 }
 
+/// A *closed* stdout (`tapeout -V >&-`) behaves exactly like `> /dev/null`:
+/// exit 0, no panic. That's Rust's runtime, not tapeout: on Unix, before
+/// `main` runs, it reopens any closed standard descriptor on `/dev/null`, so
+/// later file opens can't land on descriptor 1 by accident. There is no
+/// write error left to report, and the README lists this as a known limit
+/// rather than claim a check that can't exist without `unsafe`.
+#[cfg(unix)]
+#[test]
+fn closed_stdout_behaves_like_dev_null() {
+    let r = finish(
+        std::process::Command::new("sh")
+            .args(["-c", "exec \"$0\" -V >&-", env!("CARGO_BIN_EXE_tapeout")])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(r.code, 0);
+    assert_eq!(r.stderr, "");
+}
+
 /// With stderr on a full disk there's nowhere left to report anything, but
 /// the exit code still has to say "bad input". Exit 1 (and not 2, or 101,
 /// or a signal) also shows no panic happened, since stderr can't be read.
@@ -321,17 +340,15 @@ fn non_utf8_arg_exit_1() {
     );
 }
 
-/// The CLI half of Task 12's guard test: a second output is refused with
-/// exit 1 and the caret on the `;` at column 8 (the parser's half lives in
-/// `parse.rs`).
+/// §7 Task 12: the half adder, two outputs over two inputs, runs and exits
+/// 0. Synthesis builds it in 3 gates: XR2 for the sum, and for the carry a
+/// NAND and an inverter (cheaper than a NOR of two inverted inputs).
 #[test]
-fn semicolon_rejected_until_merged() {
-    let r = tapeout(["s = a^b; co = a&b"]);
-    assert_eq!(r.code, 1);
-    assert_eq!(
-        r.stderr,
-        "error: multiple outputs are not supported in this build\ns = a^b; co = a&b\n       ^\nhint: run one output at a time, e.g. 'co = a & b'\n"
-    );
+fn half_adder_3_gates() {
+    let src = "s = a^b; co = a&b";
+    let d = tapeout::parse::parse(src).unwrap();
+    assert_eq!(tapeout::synth::synth(&d).unwrap().gates.len(), 3);
+    assert_eq!(tapeout(["--no-color", src]).code, 0);
 }
 
 /// Flags may come after the formula (spec §5.1): `'a&b' --no-color` runs

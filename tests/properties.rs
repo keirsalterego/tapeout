@@ -50,7 +50,7 @@ use tapeout::error::Error;
 use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_expr};
 use tapeout::parse::{Expr, eval, parse};
 use tapeout::rng::Rng;
-use tapeout::synth::simulate;
+use tapeout::synth::{project_row, simulate};
 use tapeout::{Report, run};
 
 /// The default number of generated cases: enough to reach every operator
@@ -164,14 +164,14 @@ fn print_parse_roundtrip(r: &Report) -> Result<(), String> {
 /// The gates compute the formula: `simulate` on the synthesized netlist
 /// equals `eval` on the parsed formula, on every row and every output.
 ///
-/// The variable list passed to `eval` is the netlist's input list, after
-/// constant folding, not the formula's own variables: an input that folded
-/// away (`a & 0 | b & c`) is not a pin, so it can't take a bit of the row
-/// number, and `eval` reads it as false, which is what folding assumed.
+/// The rows run over the formula's own inputs, each projected onto the
+/// netlist's inputs with `project_row`. Walking only the netlist's rows would
+/// miss an input that synthesis wrongly dropped: `eval` reads a missing name
+/// as false, so the two would agree on every row they compared.
 fn synth_preserves_function(r: &Report) -> Result<(), String> {
-    let vars: Vec<String> = r.netlist.inputs.iter().map(|(n, _)| n.clone()).collect();
+    let vars = r.design.inputs();
     for row in 0..(1u32 << vars.len()) {
-        let got = simulate(&r.netlist, row);
+        let got = simulate(&r.netlist, project_row(&r.netlist, &vars, row));
         for (k, (name, e)) in r.design.outputs.iter().enumerate() {
             let want = eval(e, &vars, row);
             if ((got >> k) & 1 == 1) != want {
@@ -263,6 +263,12 @@ fn prop_deterministic() {
 #[test]
 fn prop_at_least_half_accepted() {
     let generated: Vec<&Case> = corpus().iter().filter(|c| c.index.is_some()).collect();
+    // With TAPEOUT_CASES=0 every generated-case property would pass on
+    // nothing, so a run that checks nothing must say so here.
+    assert!(
+        !generated.is_empty(),
+        "TAPEOUT_CASES=0 generates no cases to check"
+    );
     let ok = generated.iter().filter(|c| c.result.is_ok()).count();
     let rejected_by_user_error = generated
         .iter()

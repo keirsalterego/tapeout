@@ -521,7 +521,7 @@ pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u8 {
 mod tests {
     use super::*;
     use crate::generate::{DEFAULT_SEED, EXAMPLES};
-    use crate::parse::parse_outputs;
+    use crate::parse::parse;
     use crate::place::fixtures::{self, netlist};
     use crate::rng::Rng;
     use crate::synth::{simulate, synth};
@@ -597,10 +597,9 @@ mod tests {
         ),
     ];
 
-    /// The netlist synthesis builds for a formula. It parses without the
-    /// one-output guard, so the adders work too.
+    /// The netlist synthesis builds for a formula, adders included.
     fn synthesized(src: &str) -> Netlist {
-        synth(&parse_outputs(src).unwrap()).unwrap()
+        synth(&parse(src).unwrap()).unwrap()
     }
 
     /// Every netlist the whole-table tests run on: the six examples, the

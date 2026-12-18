@@ -70,17 +70,13 @@
 //! output may be read by another as an input: every output is its own
 //! formula over the chip's shared inputs.
 //!
-//! # The one-output guard
+//! # Several outputs
 //!
-//! The grammar and its naming rules are finished here, but the stages after
-//! parsing still have to show they handle several outputs. Until they do,
-//! [`parse`] refuses a second output with "multiple outputs are not
-//! supported in this build", the caret on the `;` before it. That's a clear
-//! error at the door instead of a wrong result further in. The guard runs
-//! after the whole input has parsed, so a syntax error anywhere still comes
-//! first. Lifting it means flipping one argument in [`parse`]; the tests
-//! already check the multi-output rules through an unguarded entry point
-//! that's compiled only for tests.
+//! For the first hours of the build, [`parse`] refused a second output with
+//! "multiple outputs are not supported in this build", while the stages after
+//! it learned to handle several. Every stage now does (synthesis, layout, the
+//! checks and the factory test all have two-output tests), so that guard is
+//! gone and `s = a^b^c; co = a&b | c&(a^b)`, a full adder, is one formula.
 //!
 //! # Limits, and the order I check them in
 //!
@@ -96,13 +92,12 @@
 //!    ([`Error::IdentTooLong`]). Everything else is [`Error::Parse`] with a
 //!    column. The syntax errors are reported left to right: whichever
 //!    problem comes first in the text wins.
-//! 3. **The guard**: a second output is refused (see above).
-//! 4. **Naming**: with two or more outputs, every output is named and no
+//! 3. **Naming**: with two or more outputs, every output is named and no
 //!    name repeats, else [`Error::Parse`] pointing at the culprit.
-//! 5. **Inputs**: at most [`MAX_INPUTS`] distinct names across all outputs,
+//! 4. **Inputs**: at most [`MAX_INPUTS`] distinct names across all outputs,
 //!    else [`Error::TooManyInputs`]. Four inputs is 16 truth-table rows,
 //!    small enough that every later check tries all of them.
-//! 6. **Clashes**: an output name may not also be an input name, else
+//! 5. **Clashes**: an output name may not also be an input name, else
 //!    [`Error::NameClash`].
 //!
 //! Each step assumes the ones before it passed. The input count needs every
@@ -148,9 +143,9 @@
 //!
 //! For every [`Design`] that [`parse`] returns:
 //!
-//! - There is exactly one output (the guard), called `out` unless the
-//!   formula named it. Without the guard: one or more outputs in source
-//!   order, every one named when there are two or more, no name repeated.
+//! - There are one or more outputs, in source order. A single output is
+//!   called `out` unless the formula named it; with two or more, every one
+//!   is named and no name repeats.
 //! - Every name matches `[a-z][a-z0-9_]*` and has at most 8 characters, so
 //!   names are printable ASCII and safe to draw next to the chip.
 //! - At most 4 distinct inputs appear across the design.
@@ -273,13 +268,8 @@ impl Design {
 /// Parses a formula into a [`Design`], checking every limit on the way.
 ///
 /// The checks run in the order the module docs give: length, then syntax
-/// (with depth and name length), then the one-output guard, then the input
-/// count, then name clashes. The first one that fails decides the error.
-///
-/// The grammar reads any number of outputs separated by `;`, but this
-/// function still accepts only one. A second output is refused with a clear
-/// error instead of reaching stages that aren't ready for it (see the module
-/// docs on the guard).
+/// (with depth and name length), then output naming, then the input count,
+/// then name clashes. The first one that fails decides the error.
 ///
 /// # Errors
 ///
@@ -288,9 +278,8 @@ impl Design {
 ///   [`MAX_DEPTH`].
 /// - [`Error::IdentTooLong`] for a name longer than [`MAX_NAME`].
 /// - [`Error::Parse`] for anything else the grammar doesn't allow, with the
-///   column, message and hint the user sees, and for a second output
-///   ("multiple outputs are not supported in this build", with the caret on
-///   the `;` before it).
+///   column, message and hint the user sees, including an unnamed output
+///   among several and an output name used twice.
 /// - [`Error::TooManyInputs`] if more than [`MAX_INPUTS`] names are used.
 /// - [`Error::NameClash`] if the output's name is also an input.
 ///
@@ -306,43 +295,14 @@ impl Design {
 /// assert!(parse("a &").is_err());
 /// # Ok::<(), tapeout::error::Error>(())
 /// ```
-pub fn parse(src: &str) -> Result<Design, Error> {
-    parse_with(src, true)
-}
-
-/// [`parse`] without the one-output guard: the whole grammar, any number of
-/// outputs.
-///
-/// The multi-output rules (names required, no duplicates, no output read as
-/// an input) are tested now, before the rest of the pipeline can take two
-/// outputs, and those tests call this. It's compiled only for tests: no
-/// code path in the program may skip the guard. When the guard is lifted,
-/// `parse` itself becomes this function.
-#[cfg(test)]
-pub(crate) fn parse_outputs(src: &str) -> Result<Design, Error> {
-    parse_with(src, false)
-}
-
-/// The body of [`parse`]: every check, in order, with the guard switched on
-/// or off.
 // ANCHOR: parse
-fn parse_with(src: &str, guard: bool) -> Result<Design, Error> {
+pub fn parse(src: &str) -> Result<Design, Error> {
     if src.len() > MAX_LEN {
         return Err(Error::TooLong { len: src.len() });
     }
-    let mut parser = Parser::new(src);
-    let outputs = parser.input()?;
-    // The guard runs after the whole input has parsed, so a syntax error
-    // anywhere, even inside the second output, is still the one reported.
-    if guard {
-        if let Some(&col) = parser.separators.first() {
-            return Err(syntax(
-                col,
-                "multiple outputs are not supported in this build".to_owned(),
-                "run one output at a time, e.g. 'co = a & b'",
-            ));
-        }
-    }
+    // The naming rules run after the whole input has parsed, so a syntax
+    // error anywhere, even inside a later output, is the one reported.
+    let outputs = Parser::new(src).input()?;
     check_names(&outputs)?;
     finish(outputs)
 }
@@ -708,10 +668,6 @@ struct Parser<'s> {
     /// How many `(` and `~`/`!` enclose the current position. Never above
     /// [`MAX_DEPTH`]: [`Parser::enter`] refuses the level that would pass it.
     depth: usize,
-    /// The column of every `;` that sits between two outputs, in order. A
-    /// trailing `;` separates nothing and isn't listed. The one-output guard
-    /// points its caret at the first of these.
-    separators: Vec<usize>,
 }
 
 impl<'s> Parser<'s> {
@@ -722,7 +678,6 @@ impl<'s> Parser<'s> {
             toks: lex(src),
             next: 0,
             depth: 0,
-            separators: Vec::new(),
         }
     }
 
@@ -782,19 +737,16 @@ impl<'s> Parser<'s> {
     ///
     /// Each `assignment` stops on a `;` or the end of the input. A `;` with
     /// only the end after it is the optional trailing one: it separates
-    /// nothing, so I don't record it, and `y = a&b;` stays one output. Every
-    /// other `;` must be followed by another output, and its column goes
-    /// into `separators` for the guard.
+    /// nothing, and `y = a&b;` stays one output. Every other `;` must be
+    /// followed by another output.
     // ANCHOR: parse_input
     fn input(&mut self) -> Result<Vec<Assignment>, Error> {
         let mut outputs = vec![self.assignment()?];
         while self.peek(0).tok == Tok::Semi {
-            let semi = self.col(self.peek(0).at);
             self.next += 1;
             if self.peek(0).tok == Tok::End {
                 break;
             }
-            self.separators.push(semi);
             outputs.push(self.assignment()?);
         }
         Ok(outputs)
@@ -1144,12 +1096,6 @@ mod tests {
         parse_err(src, parse(src))
     }
 
-    /// The same for the ungated `parse_outputs`, which the multi-output
-    /// tests use because `parse` still refuses a second output.
-    fn err_ungated(src: &str) -> (usize, String, String) {
-        parse_err(src, parse_outputs(src))
-    }
-
     /// Unpacks a `Parse` error with a hint; anything else fails the test
     /// with what came back instead.
     fn parse_err(src: &str, result: Result<Design, Error>) -> (usize, String, String) {
@@ -1454,7 +1400,7 @@ mod tests {
     #[test]
     fn outputs_must_be_named() {
         assert_eq!(
-            err_ungated("s = a^b; a&b"),
+            err("s = a^b; a&b"),
             (
                 10,
                 "unnamed output at column 10: with two or more outputs, name each one".to_owned(),
@@ -1468,7 +1414,7 @@ mod tests {
     #[test]
     fn duplicate_output_rejected() {
         assert_eq!(
-            err_ungated("s = a; s = b"),
+            err("s = a; s = b"),
             (
                 8,
                 "output 's' is defined again at column 8".to_owned(),
@@ -1483,7 +1429,7 @@ mod tests {
     #[test]
     fn output_used_as_input_rejected() {
         assert_eq!(
-            parse_outputs("s = a^b; co = s&c"),
+            parse("s = a^b; co = s&c"),
             Err(Error::NameClash {
                 name: "s".to_owned(),
                 default_output: false
@@ -1495,45 +1441,34 @@ mod tests {
     /// languages that use it as a separator.
     #[test]
     fn trailing_semicolon_ok() {
-        assert_eq!(names(&parse_outputs("y = a&b;").unwrap()), ["y"]);
-        assert_eq!(
-            names(&parse_outputs("s = a^b; co = a&b;").unwrap()),
-            ["s", "co"]
-        );
+        assert_eq!(names(&parse("y = a&b;").unwrap()), ["y"]);
+        assert_eq!(names(&parse("s = a^b; co = a&b;").unwrap()), ["s", "co"]);
     }
 
     /// §7 Task 12: an empty output between two `;`, or before the first, is
     /// a missing formula, reported where the formula should start.
     #[test]
     fn empty_segment_rejected() {
-        assert_eq!(err_ungated("s = a^b;; co = a&b").0, 9);
-        assert_eq!(err_ungated(";a").0, 1);
+        assert_eq!(err("s = a^b;; co = a&b").0, 9);
+        assert_eq!(err(";a").0, 1);
     }
 
     /// §7 Task 12: a CRLF line break between outputs is whitespace, and the
     /// column after it counts the CR and the LF as one character each.
     #[test]
     fn crlf_between_assignments() {
-        assert_eq!(
-            names(&parse_outputs("s = a^b;\r\nco = a&b").unwrap()),
-            ["s", "co"]
-        );
-        assert_eq!(err_ungated("s = a^b;\r\nco = a&").0, 18);
+        assert_eq!(names(&parse("s = a^b;\r\nco = a&b").unwrap()), ["s", "co"]);
+        assert_eq!(err("s = a^b;\r\nco = a&").0, 18);
     }
 
-    /// §7 Task 12: until the back end handles several outputs, `parse`
-    /// refuses a second one with a clear error and the caret on the `;`
-    /// between them (§5.3 item 25), instead of failing somewhere later.
+    /// §7 Task 12: a full adder parses as two named outputs over three
+    /// shared inputs, in source order.
     #[test]
-    fn semicolon_rejected_until_merged() {
-        assert_eq!(
-            parse("s = a^b; co = a&b"),
-            Err(Error::Parse {
-                col: 8,
-                msg: "multiple outputs are not supported in this build".to_owned(),
-                hint: Some("run one output at a time, e.g. 'co = a & b'".to_owned()),
-            })
-        );
+    fn full_adder_parses_as_two_outputs() {
+        let d = parse("s = a^b^c; co = a&b | c&(a^b)").unwrap();
+        let names: Vec<&str> = d.outputs.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["s", "co"]);
+        assert_eq!(d.inputs(), ["a", "b", "c"]);
     }
 
     /// §5.3's rule for `expected operand`: the hint is about the token
@@ -1586,7 +1521,7 @@ mod tests {
             "expected ')' at column 7 to close '(' at column 5"
         );
         assert_eq!(
-            err_ungated("(a; b)").1,
+            err("(a; b)").1,
             "expected ')' at column 3 to close '(' at column 1"
         );
         assert_eq!(err("(a))").1, "unexpected ')' at column 4");
@@ -1666,15 +1601,13 @@ mod tests {
     fn checks_run_in_spec_order() {
         // Length before syntax.
         assert_eq!(parse(&"é".repeat(200)), Err(Error::TooLong { len: 400 }));
-        // Syntax before the guard, even when the bad part is the second output.
-        assert_eq!(err("s = a^b; co = a&").0, 17);
+        // Syntax before naming, even when the bad part is the second output.
+        assert_eq!(err("s = a^b; a&").0, 12);
         assert_eq!(err("s = a^b;; co = a&b").0, 9);
-        // The guard before naming.
-        assert_eq!(err("s = a^b; a&b").0, 8);
         // Unnamed before duplicate, whatever their columns.
-        assert_eq!(err_ungated("s = a; s = b; c").0, 15);
+        assert_eq!(err("s = a; s = b; c").0, 15);
         // Naming before the input count.
-        assert_eq!(err_ungated("s = a; s = b&c&d&e&f").0, 8);
+        assert_eq!(err("s = a; s = b&c&d&e&f").0, 8);
         // The input count before a clash.
         assert!(matches!(
             parse("a = a&b&c&d&e"),
@@ -1682,10 +1615,10 @@ mod tests {
         ));
     }
 
-    /// A trailing `;` separates nothing, so it never trips the guard, and a
-    /// lone unnamed output before it keeps the default name.
+    /// A trailing `;` separates nothing, so a lone unnamed output before it
+    /// is still one output and keeps the default name.
     #[test]
-    fn trailing_semicolon_passes_the_guard() {
+    fn trailing_semicolon_keeps_one_output() {
         assert!(parse("y = a&b;").is_ok());
         assert_eq!(parse("a & b ;\n").unwrap().outputs[0].0, "out");
     }

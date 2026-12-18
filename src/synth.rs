@@ -762,6 +762,45 @@ pub fn simulate(n: &Netlist, row: u32) -> u8 {
     }
     bits
 }
+
+// ANCHOR: project_row
+/// Turns a row over the formula's inputs into the matching row over the
+/// netlist's inputs.
+///
+/// Every check that compares a netlist with a formula has to decide which
+/// rows to try. Trying only the netlist's own rows looks natural, and it is
+/// wrong: an input that synthesis dropped by mistake is then never set to 1,
+/// and since [`crate::parse::eval`] reads a missing name as 0, a netlist for
+/// `~a & (b ^ c)` that forgot `a` entirely would pass. So the checks walk
+/// every row of the formula's own inputs (`names`, bit `i` = `names[i]`) and
+/// use this to feed the netlist the bits of the inputs it kept. An input
+/// that folded away legitimately (`a & 0 | b & c`) still passes, because the
+/// formula's answer doesn't depend on it.
+///
+/// A netlist input missing from `names` reads as 0. That can't happen for
+/// a netlist built from this formula, whose inputs are a subset of its names.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::{parse::parse, synth::{project_row, synth}};
+/// let n = synth(&parse("a & 0 | b & c")?)?; // inputs: b, c
+/// let names = ["a".to_owned(), "b".to_owned(), "c".to_owned()];
+/// // a=1 b=0 c=1 is row 0b101; the netlist sees b=0 c=1, its row 0b10.
+/// assert_eq!(project_row(&n, &names, 0b101), 0b10);
+/// # Ok::<(), tapeout::error::Error>(())
+/// ```
+#[must_use]
+pub fn project_row(n: &Netlist, names: &[String], row: u32) -> u32 {
+    n.inputs.iter().enumerate().fold(0, |acc, (i, (name, _))| {
+        let bit = names
+            .iter()
+            .position(|m| m == name)
+            .map_or(0, |j| (row >> j) & 1);
+        acc | (bit << i)
+    })
+}
+// ANCHOR_END: project_row
 // ANCHOR_END: simulate
 
 #[cfg(test)]
@@ -795,14 +834,14 @@ mod tests {
     /// The first `(row, output)` where the netlist and the formula disagree,
     /// or `None` if they agree on every row of every output.
     ///
-    /// The rows run over the netlist's inputs, and `eval` gets those same
-    /// names, never `vars` of the formula (§4.2): an input that folding
-    /// removed has no pin on the chip, and `eval` reads it as 0, which can't
-    /// change an answer that never depended on it.
+    /// The rows run over the formula's own inputs, not the netlist's, and
+    /// each is projected onto the netlist with [`project_row`]: that way an
+    /// input synthesis wrongly dropped is still set to 1 on half the rows,
+    /// where the formula notices it's missing.
     fn first_mismatch(d: &Design, n: &Netlist) -> Option<(u32, usize)> {
-        let names: Vec<String> = n.inputs.iter().map(|(name, _)| name.clone()).collect();
+        let names = d.inputs();
         (0..1u32 << names.len()).find_map(|row| {
-            let bits = simulate(n, row);
+            let bits = simulate(n, project_row(n, &names, row));
             d.outputs
                 .iter()
                 .enumerate()
@@ -1020,13 +1059,12 @@ mod tests {
 
     /// Synthesis builds exactly the netlists the placement fixtures derive by
     /// hand from §4.3: the six examples in order, then the half adder and
-    /// both full adders (through `parse_outputs`, since `parse` still refuses
-    /// a second output). Two independent readings of the spec agreeing net
+    /// both full adders. Two independent readings of the spec agreeing net
     /// for net is what lets the layout tests use either; if they ever
     /// disagree, one of us misread a tie rule.
     #[test]
     fn synth_matches_hand_fixtures() {
-        use crate::parse::parse_outputs;
+        use crate::parse::parse;
         use crate::place::fixtures;
         let single = [
             fixtures::hero(),
@@ -1045,7 +1083,7 @@ mod tests {
             ("s = a^b^c; co = a&b | a&c | b&c", fixtures::adder8()),
         ];
         for (src, hand) in multi {
-            assert_eq!(synth(&parse_outputs(src).unwrap()), Ok(hand), "{src}");
+            assert_eq!(synth(&parse(src).unwrap()), Ok(hand), "{src}");
         }
     }
 
@@ -1183,5 +1221,26 @@ mod tests {
         assert_eq!(labels, ["INV", "ND2", "NR2", "XR2"]);
         let arities: Vec<_> = kinds.iter().map(|k| k.arity()).collect();
         assert_eq!(arities, [1, 2, 2, 2]);
+    }
+
+    /// The oracle sees an input synthesis wrongly dropped. A netlist for
+    /// `~a & (b ^ c)` that forgot `a` (just XR2(b, c)) agrees with the formula
+    /// on every row where a = 0, so a check over only the netlist's own rows
+    /// would pass it. Walking the formula's rows catches it at a=1 b=1 c=0.
+    #[test]
+    fn dropped_live_input_is_caught() {
+        let d = parse("~a & (b ^ c)").unwrap();
+        let wrong = Netlist {
+            inputs: vec![("b".into(), NetId(0)), ("c".into(), NetId(1))],
+            outputs: vec![("out".into(), NetId(2))],
+            gates: vec![Gate {
+                kind: GateKind::Xor2,
+                inputs: vec![NetId(0), NetId(1)],
+                output: NetId(2),
+            }],
+            net_count: 3,
+        };
+        assert_eq!(first_mismatch(&d, &wrong), Some((0b011, 0)));
+        assert_eq!(first_mismatch(&d, &synth(&d).unwrap()), None);
     }
 }

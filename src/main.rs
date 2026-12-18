@@ -647,7 +647,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
     #[rustfmt::skip]
-    const FORMULA_HINTS: [(&str, &str); 27] = [
+    const FORMULA_HINTS: [(&str, &str); 33] = [
         ("", "type a formula, e.g. tapeout '(a&b)|~c'"),
         ("a &", "'&' needs a signal on each side, e.g. 'a & b'"),
         ("a |", "'|' needs a signal on each side, e.g. 'a | b'"),
@@ -670,7 +670,13 @@ mod tests {
         ("a&b&c&d&e", "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""),
         ("a = a & b", "name the output something else, e.g. 'y = a & b'"),
         ("out & a", "name the output, e.g. 'y = out & a'"),
-        ("s = a^b; co = a&b", "run one output at a time, e.g. 'co = a & b'"),
+        ("a&b|c&d|a&c|b&d|a&d|b&c", "drop a term; majority 'a&b | a&c | b&c' is 6 gates"),
+        ("1", "give it at least one input, e.g. 'a & b'"),
+        ("s = a^b; co = 0", "give it at least one input, e.g. 'a & b'"),
+        ("a", "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"),
+        ("~~a", "it simplifies to just input a; use a formula with a gate, e.g. 'a & b'"),
+        ("s = a^b; a&b", "write 'name = formula' for each, e.g. 's = a^b; co = a&b'"),
+        ("s = a; s = b", "give each output its own name"),
         ("a && b", "'&&' is not an operator here: use a single & for AND"),
         ("a || b", "'||' is not an operator here: use a single | for OR"),
         ("a == b", "'==' is not an operator here: for equal write ~(a ^ b)"),

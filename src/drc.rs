@@ -177,6 +177,17 @@ fn pieces(
     e: &Extraction,
     table: &[(&Pin, Option<usize>)],
 ) -> Vec<Violation> {
+    // The extractor numbers components 0..component_count and gives each at
+    // least one node. Every `get` below quietly skips an id outside that, so
+    // an extractor that broke the promise would make a component vanish from
+    // SHORT and DANGLING instead of failing. These asserts make that bug loud
+    // in every test run, at no cost to release builds.
+    debug_assert!(e.component.iter().flatten().all(|&c| c < e.component_count));
+    debug_assert!(
+        table
+            .iter()
+            .all(|(_, c)| c.is_none_or(|c| c < e.component_count))
+    );
     let mut nets: Vec<Vec<NetId>> = vec![Vec::new(); e.component_count];
     for (p, c) in table {
         if let Some(list) = c.and_then(|c| nets.get_mut(c)) {
