@@ -102,21 +102,37 @@ pub fn sweep(d: &Design, n: &Netlist, l: &Layout, index: u64) -> SweepTally {
     for edit in sweep_edits(l, index) {
         let mut edited = l.clone();
         apply(&mut edited, &edit);
-        t.total += 1;
-        match signoff(d, n, &edited) {
+        t.count(&signoff(d, n, &edited), || {
+            oracle_partition(&edited) == clean
+        });
+    }
+    t
+}
+
+impl SweepTally {
+    /// Puts one edit's signoff result in its bucket. `same_pins` answers
+    /// "does every pin still connect to the same pins as before?"; it's only
+    /// asked when signoff passed, because only then does the answer decide
+    /// between harmless and missed.
+    ///
+    /// It's a function of its own so the referee can be tested on the one
+    /// case real checkers never produce: a passing signoff that moved a
+    /// connection.
+    fn count(&mut self, signed: &Result<Netlist, Error>, same_pins: impl FnOnce() -> bool) {
+        self.total += 1;
+        match signed {
             Err(Error::Drc(v)) => {
                 let rule = v.first().map_or(Rule::Dangling, |v| v.rule);
-                t.per_rule[rule as usize] += 1;
+                self.per_rule[rule as usize] += 1;
             }
-            Err(Error::Lvs(_)) => t.lvs_only += 1,
-            Ok(_) if oracle_partition(&edited) == clean => t.harmless += 1,
+            Err(Error::Lvs(_)) => self.lvs_only += 1,
+            Ok(_) if same_pins() => self.harmless += 1,
             // An `Ok` that moved a connection is a miss. Signoff returns no
             // other error, but if it ever did, calling it a miss makes the
             // surprise loud instead of quietly uncounted.
-            Ok(_) | Err(_) => t.missed += 1,
+            Ok(_) | Err(_) => self.missed += 1,
         }
     }
-    t
 }
 // ANCHOR_END: sweep
 
@@ -280,5 +296,19 @@ mod tests {
         let t = sweep(&r.design, &r.netlist, &r.layout, 99);
         assert_eq!(t.missed, 0, "{t:?}");
         assert!(t.total > 1000, "{t:?}");
+    }
+
+    /// The referee itself: a passing signoff counts as harmless only when
+    /// the pins still connect as before, and as missed otherwise. Real
+    /// checkers never produce the second case, which is exactly why it
+    /// needs a test of its own.
+    #[test]
+    fn referee_counts_a_moved_connection_as_missed() {
+        let n = crate::place::fixtures::hero();
+        let mut t = SweepTally::default();
+        t.count(&Ok(n.clone()), || true);
+        t.count(&Ok(n), || false);
+        t.count(&Err(Error::Lvs("structural: ...".to_owned())), || true);
+        assert_eq!((t.harmless, t.missed, t.lvs_only, t.total), (1, 1, 1, 3));
     }
 }

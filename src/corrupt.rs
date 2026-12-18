@@ -795,4 +795,30 @@ mod tests {
             );
         }
     }
+
+    /// `canonical_groups` numbers groups by first appearance and gives
+    /// every `None` a group of its own, so two partitions compare equal
+    /// exactly when they connect the same pins.
+    #[test]
+    fn canonical_groups_by_first_appearance() {
+        let keys = [Some(5), Some(3), Some(5), None, None, Some(3)];
+        assert_eq!(canonical_groups(&keys), [0, 1, 0, 2, 3, 1]);
+        assert_eq!(canonical_groups(&[]), Vec::<usize>::new());
+    }
+
+    /// On a clean layout the oracle's groups are exactly the nets: pins
+    /// share a group if and only if they carry the same net label. And a cut
+    /// wire changes the partition, so "unchanged partition" really is a
+    /// statement about connectivity.
+    #[test]
+    fn oracle_partition_is_the_nets_and_sees_a_cut() {
+        let clean = crate::layout(&crate::place::fixtures::hero());
+        let labels: Vec<Option<usize>> = pins(&clean.placement).map(|p| Some(p.net.0)).collect();
+        let partition = oracle_partition(&clean);
+        assert_eq!(partition, canonical_groups(&labels));
+        let (cut, _) = open_edit(&clean).unwrap();
+        let mut broken = clean.clone();
+        apply(&mut broken, &cut);
+        assert_ne!(oracle_partition(&broken), partition);
+    }
 }
