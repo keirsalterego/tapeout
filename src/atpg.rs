@@ -1,4 +1,4 @@
-//! ATPG: the factory test.
+//! ATPG: the factory test, and the proof that it is the smallest one.
 //!
 //! # Why a correct design still needs a test
 //!
@@ -117,12 +117,59 @@
 //! set for every fault, and `--break stuck` is specified to use it to show
 //! one faulty chip failing its tests.
 //!
+//! # The smallest test set, exactly
+//!
+//! With every detect set known, choosing the tests is a puzzle about rows.
+//! Each row catches some set of faults, and I want the fewest rows that
+//! together catch every fault that can be caught. That is **set cover**, one
+//! of the classic NP-hard problems: nobody knows a fast method for large
+//! instances, so ATPG tools for real chips shrink their test sets with
+//! heuristics (test compaction) and don't claim the result is the smallest.
+//!
+//! Here the instance is tiny. There are at most 16 rows, so at most 2^16 =
+//! 65,536 sets of rows, and I check every one. Each row's caught faults go
+//! in a `u64`, one bit per fault (56 at most), and a dynamic program fills in
+//! what every set of rows catches, one table entry per set, written as a
+//! bitmask `m` of rows:
+//!
+//! ```text
+//! cov[0] = no faults
+//! cov[m] = cov[m without its lowest row] | row_cov[lowest row of m]
+//! ```
+//!
+//! Each entry is one OR with an entry already filled in, because clearing
+//! the lowest set bit (`m & (m - 1)`) always gives a smaller number. The
+//! table is at most 65,536 `u64`s, 512 KiB, built once per call. Then I take
+//! the mask with the fewest rows whose entry holds every catchable fault,
+//! and among those the smallest mask, so the answer is the same on every run
+//! and every machine. Every candidate was looked at, so the test set is the
+//! smallest there is, not a good guess.
+//!
+//! # How I know it is right
+//!
+//! These numbers are the project's headline claim, so each step has a check
+//! written apart from it:
+//!
+//! - the scalar [`simulate_with_fault`] against the bit-parallel detect sets,
+//!   on every fault and every row;
+//! - a naive loop over every set of k − 1 rows, without the table, that must
+//!   find none catching everything. Adding a row never uncovers a fault, so
+//!   if no k − 1 rows suffice, no smaller set does either;
+//! - results from outside this project. Testing textbooks (Abramovici,
+//!   Breuer and Friedman, *Digital Systems Testing and Testable Design*, for
+//!   one) give the tests for small gates: a 2-input NAND needs exactly 01,
+//!   10 and 11, and an n-input AND or OR needs exactly n + 1. The checkpoint
+//!   theorem says that in a circuit without fan-out, the tests for the input
+//!   faults catch every fault. Synthesis builds `a&b&c&d` from several gates
+//!   but with no fan-out, so n + 1 must hold there too, and it does.
+//!
 //! # Where it sits
 //!
 //! The pipeline is `parse → synth → place → route → extract → drc → lvs →
 //! atpg → render`. [`atpg`] reads the netlist LVS rebuilt from the layout and
-//! hands on an [`Atpg`]: render is specified to print the redundant faults
-//! and the verdict line from it, and `tapeout verify` to check it again.
+//! hands on an [`Atpg`]: render is specified to print the tests line, the
+//! redundant faults and the verdict line from it, and `tapeout verify` to
+//! check it again.
 
 use crate::synth::{GateKind, NetId, Netlist};
 
@@ -184,10 +231,12 @@ impl Fault {
 }
 
 /// The factory test for one netlist: every fault, the rows that catch each
-/// one, and the faults no row can catch.
+/// one, the faults no row can catch, and the smallest set of rows that
+/// catches all the rest.
 ///
-/// The three vectors are parallel to the fault list: `detect[i]` and every
-/// index in `redundant` refer to `faults[i]`.
+/// `detect` is parallel to the fault list, and `redundant` holds indices
+/// into it: `detect[i]` and an index `i` in `redundant` both mean
+/// `faults[i]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Atpg {
     /// Every single stuck-at fault, in the order the module docs give:
@@ -202,6 +251,12 @@ pub struct Atpg {
     /// The indices of the redundant faults, the ones with an empty detect
     /// set, in ascending order.
     pub redundant: Vec<usize>,
+    /// The factory test: the fewest rows that together catch every
+    /// catchable fault, the smallest bitmask among sets of that size, listed
+    /// in ascending row order. The tests line prints each row with
+    /// `inputs[0]` leftmost, so the hero's rows 0, 5, 6 and 7 print as `000
+    /// 101 011 111`.
+    pub tests: Vec<u32>,
 }
 
 /// How many faults the test catches, and how many there are: `(detected,
@@ -218,12 +273,13 @@ pub fn coverage(a: &Atpg) -> (usize, usize) {
     (detected, a.faults.len())
 }
 
-/// Builds the factory test for a netlist: the fault list, and every fault's
-/// detect set from the bit-parallel simulator.
+/// Builds the factory test for a netlist: the fault list, every fault's
+/// detect set from the bit-parallel simulator, and the smallest test set.
 ///
 /// `n` is meant to be the netlist LVS extracted from the layout, so that the
 /// test is for the chip as drawn. The cost is one simulation of at most 8
-/// gates per fault, at most 57 runs (56 faults and the good circuit).
+/// gates per fault, at most 57 runs (56 faults and the good circuit), then
+/// the exhaustive search over at most 2^16 sets of rows.
 ///
 /// # Panics
 ///
@@ -242,7 +298,8 @@ pub fn atpg(n: &Netlist) -> Atpg {
     );
     // Rows 0..2^k exist; the word bits above them are padding, and a
     // difference there means nothing. With 4 inputs this keeps all 16 bits.
-    let real_rows = u32::MAX >> (32 - (1 << n.inputs.len()));
+    let rows = 1 << n.inputs.len();
+    let real_rows = u32::MAX >> (32 - rows);
     let good = simulate_rows(n, None);
     let detect: Vec<u32> = faults
         .iter()
@@ -255,12 +312,53 @@ pub fn atpg(n: &Netlist) -> Atpg {
         })
         .collect();
     let redundant = (0..faults.len()).filter(|&i| detect[i] == 0).collect();
+    let tests = minimum_tests(&detect, rows);
     Atpg {
         faults,
         detect,
         redundant,
+        tests,
     }
 }
+
+// ANCHOR: minimum_tests
+/// The smallest set of rows that catches every catchable fault, in
+/// ascending row order: the fewest rows, then the smallest bitmask (module
+/// docs).
+///
+/// `detect` holds each fault's detect set, and `rows` is how many rows the
+/// truth table has, at most 16. The cost is one table entry per set of rows,
+/// one OR each, then one pass to pick the best: 65,536 steps and 512 KiB at
+/// 4 inputs, 256 steps at 3.
+fn minimum_tests(detect: &[u32], rows: usize) -> Vec<u32> {
+    // Turn the detect sets around: bit i of row_cov[r] is set when row r
+    // catches fault i. Redundant faults set no bit anywhere, so `need` is
+    // exactly the catchable faults.
+    let mut row_cov = vec![0u64; rows];
+    for (i, caught_by) in detect.iter().enumerate() {
+        for (r, cov) in row_cov.iter_mut().enumerate() {
+            *cov |= u64::from(caught_by >> r & 1) << i;
+        }
+    }
+    let need = row_cov.iter().fold(0, |all, cov| all | cov);
+    let mut cov = vec![0u64; 1 << rows];
+    for m in 1..cov.len() {
+        cov[m] = cov[m & (m - 1)] | row_cov[m.trailing_zeros() as usize];
+    }
+    // `min_by_key` keeps the first of equal keys and the masks come in
+    // ascending order, so a tie in size goes to the smallest mask. The mask
+    // of every row always covers `need`, so the search can't come back
+    // empty; the fallback only spares an unwrap.
+    let best = (0..cov.len())
+        .filter(|&m| cov[m] == need)
+        .min_by_key(|m| m.count_ones())
+        .unwrap_or(cov.len() - 1);
+    (0u32..)
+        .take(rows)
+        .filter(|&r| best >> r & 1 == 1)
+        .collect()
+}
+// ANCHOR_END: minimum_tests
 
 // ANCHOR: fault_list
 /// Lists every single stuck-at fault of `n`, in the order the module docs
@@ -622,6 +720,131 @@ mod tests {
             }
         }
         assert!(branches > 100, "only {branches} branch faults checked");
+    }
+
+    /// Oracle 6 of BUILD.md §6.2, from outside this project: a 2-input NAND
+    /// has 6 stuck-at faults, all catchable, and needs exactly the tests 01,
+    /// 10 and 11. Each is forced: 01 is the only row that catches `a/1`, 10
+    /// the only one for `b/1`, 11 the only one for `a/0`; 00 catches nothing
+    /// new. With `a` as bit 0, 10 (a=1 b=0) is row 1, 01 is row 2, 11 is
+    /// row 3.
+    #[test]
+    fn nand2_textbook() {
+        let t = atpg(&hand("~(a&b)"));
+        assert!(
+            t.faults
+                .iter()
+                .all(|f| matches!(f.site, FaultSite::Stem(_)))
+        );
+        assert_eq!(coverage(&t), (6, 6));
+        assert_eq!(t.tests, [1, 2, 3]);
+    }
+
+    /// Oracle 6 again: an n-input AND needs exactly n + 1 tests, all ones
+    /// and each row with a single zero, and an OR the dual, all zeros and
+    /// each single one. Synthesis builds these from several gates, but with
+    /// no fan-out, and by the checkpoint theorem the tests for the input
+    /// faults of a fan-out-free circuit catch every fault in it, so the
+    /// count stays n + 1 and the rows are forced. Rows are written in binary
+    /// with `a` as the lowest bit.
+    #[test]
+    fn atpg_textbook_and_or() {
+        let and3 = atpg(&hand("a&b&c"));
+        assert_eq!(and3.tests, [0b011, 0b101, 0b110, 0b111]);
+        let and4 = atpg(&hand("a&b&c&d"));
+        assert_eq!(and4.tests, [0b0111, 0b1011, 0b1101, 0b1110, 0b1111]);
+        let or4 = atpg(&hand("a|b|c|d"));
+        assert_eq!(or4.tests, [0b0000, 0b0001, 0b0010, 0b0100, 0b1000]);
+    }
+
+    /// The hero's factory test, as the README shows it: `tests (a b c): 000
+    /// 101 011 111`, rows 0, 5, 6 and 7, catching all 10 faults. Rows 5, 6
+    /// and 7 are forced (`b/1`, `a/1`, `a/0`); `c/1` needs one of rows 0, 1
+    /// or 2, and the smallest-mask rule picks 0.
+    #[test]
+    fn hero_atpg_vectors() {
+        let t = atpg(&fixtures::hero());
+        assert_eq!(coverage(&t), (10, 10));
+        assert_eq!(t.tests, [0, 5, 6, 7]);
+    }
+
+    /// `a & ~b` is 1 only at a=1 b=0, so that row is the only one that
+    /// catches `out/0` and must be a test. With `a` as bit 0 it is row 1,
+    /// which the tests line prints as `10`, `a` first; a swapped bit order
+    /// would print it as `01`. The whole set, `00 10 11`, is forced: 00 is
+    /// the only row for `a/1`, 11 the only one for `b/0`.
+    #[test]
+    fn atpg_prints_inputs_in_order() {
+        let n = hand("a & ~b");
+        assert_eq!(n.inputs[0].0, "a");
+        assert_eq!(atpg(&n).tests, [0, 1, 3]);
+    }
+
+    /// Soundness: the test set catches every catchable fault, on every
+    /// fixture, hand-built netlist and random netlist. A fault counts as
+    /// caught when some test row is in its detect set.
+    #[test]
+    fn tests_detect_all_detectable() {
+        for (case, n) in every().iter().enumerate() {
+            let t = atpg(n);
+            let tests = t.tests.iter().fold(0, |m, row| m | 1 << row);
+            for (f, &d) in t.faults.iter().zip(&t.detect) {
+                assert!(d == 0 || d & tests != 0, "case {case}: {}", f.name(n));
+            }
+        }
+    }
+
+    /// Oracle 5 of BUILD.md §6.2, minimality by brute force, without the
+    /// table the search uses: the k test rows catch every catchable fault,
+    /// and no set of k − 1 rows does. Adding a row never uncovers a fault, so
+    /// if no k − 1 rows are enough, no smaller set is either.
+    #[test]
+    fn minimum_cross_check() {
+        for (case, n) in every().iter().enumerate() {
+            let t = atpg(n);
+            let covers = |rows: u32| t.detect.iter().all(|&d| d == 0 || d & rows != 0);
+            assert!(covers(t.tests.iter().fold(0, |m, row| m | 1 << row)));
+            let k = t.tests.len() as u32;
+            for rows in 0u32..1 << (1 << n.inputs.len()) {
+                if rows.count_ones() + 1 == k {
+                    assert!(!covers(rows), "case {case}: {rows:#b} also covers\n{n:?}");
+                }
+            }
+        }
+    }
+
+    /// Detection counts a difference on any output, not just the first. In
+    /// the half adder, `co/0` shows only on the carry pin (at a=1 b=1 the sum
+    /// is 0 either way), so a check of output 0 alone would call it
+    /// redundant. The sizes are the Task 8 table's: half adder 18 faults and
+    /// 3 tests of 4 rows; the 6-gate adder 34 faults, all catchable, and 6
+    /// tests, every row but 000 and 111; the 8-gate adder 40 faults and 6
+    /// tests.
+    #[test]
+    fn two_output_any_bit_detects() {
+        let half = fixtures::half_adder();
+        let t = atpg(&half);
+        assert_eq!((t.faults.len(), t.tests.len()), (18, 3));
+        let co0 = t.faults.iter().position(|f| f.name(&half) == "co/0");
+        assert_eq!(t.detect[co0.unwrap()], 1 << 3);
+        let t = atpg(&fixtures::adder6());
+        assert_eq!(coverage(&t), (34, 34));
+        assert_eq!(t.tests, [1, 2, 3, 4, 5, 6]);
+        let t = atpg(&fixtures::adder8());
+        assert_eq!((t.faults.len(), t.tests.len()), (40, 6));
+    }
+
+    /// The two minimum sizes the README quotes: the 6-gate full adder needs
+    /// 6 of its 8 rows for 34 faults, and the 2-bit equality comparator,
+    /// 3 gates over 4 inputs, needs 4 of its 16 rows for 14 faults.
+    #[test]
+    fn atpg_minimum_sizes() {
+        let t = atpg(&fixtures::adder6());
+        assert_eq!((t.tests.len(), t.faults.len()), (6, 34));
+        let eq = hand("eq = ~(a1^b1) & ~(a0^b0)");
+        let t = atpg(&eq);
+        assert_eq!((eq.gates.len(), 1 << eq.inputs.len()), (3, 16));
+        assert_eq!((t.tests.len(), t.faults.len()), (4, 14));
     }
 
     /// More than 4 inputs is more rows than a `u16` holds, so `atpg`
