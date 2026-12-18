@@ -949,8 +949,10 @@ fn fuzz_cli_args() {
                 r.stderr
             );
         }
-    } // Both outcomes must be common, or the fuzzer is only exercising one
-    // path: all exit 1 would mean it never got a chip built at all.
+    }
+    // Both outcomes must show up, or the fuzzer only exercises one path:
+    // all exit 1 would mean it never got a chip built at all. With this seed
+    // it's 5 full runs and 51 clean errors; the floors leave room below.
     assert!(
         codes[0] >= 3 && codes[1] >= 20,
         "exit 0 / exit 1 counts: {codes:?}"
