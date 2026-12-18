@@ -1,3 +1,36 @@
 # Summary
 
 [Introduction](introduction.md)
+
+# Part I: Before the clock
+
+- [Why I'm building this]()
+- [The rules I set myself]()
+- [A crash course in chip design]()
+
+# Part II: The pipeline
+
+- [Day zero: skeleton, lints, CI and releases]()
+- [Parsing a formula]()
+- [Synthesis: from formula to gates]()
+- [Placement: a spot for every gate]()
+- [Routing: drawing the wires]()
+- [Extraction and DRC: reading the metal back]()
+- [LVS: does the layout compute the formula?]()
+- [The factory test: stuck wires and the smallest test set]()
+- [Drawing the chip in a terminal]()
+- [The command line: errors, exit codes and hostile input]()
+
+# Part III: Checking the checkers
+
+- [Property tests and fuzzing]()
+- [The corruption sweep]()
+- [Planting a fault on purpose: --break]()
+- [Self-checks without Rust: verify]()
+- [What a pass does not mean]()
+
+# Part IV: Shipping
+
+- [The README and the demo]()
+- [How I used AI tools]()
+- [What I'd do next]()
