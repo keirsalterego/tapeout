@@ -143,7 +143,7 @@ The release workflow runs when I push a tag starting with `v`. It has three jobs
 
 The Linux binary needs nothing from the machine it runs on: the build log's `file` line for the dry run says "static-pie linked". The Windows one runs without the Visual C++ redistributable installed. macOS has no supported way to link a program fully statically, so the two Mac binaries link only against the system libraries every Mac ships with.
 
-**publish** downloads the four binaries and creates the GitHub release. It needs every build job, so a release goes out with all four binaries or not at all. A tag with `-rc` in it becomes a prerelease, and anything else becomes the latest release. The install line the README will carry points at the latest release, so a dry run can never be what a judge downloads.
+**publish** downloads the four binaries and creates the GitHub release. It needs every build job, so a release goes out with all four binaries or not at all. A tag with `-rc` in it becomes a prerelease, and anything else becomes the latest release. The install line the README carries points at the latest release, so a dry run can never be what a judge downloads.
 
 **smoke** is the reason the pipeline exists. On four fresh runners (Linux, an Apple-silicon Mac, an Intel Mac and Windows) it downloads the binary for that machine and runs it, the way a judge without Rust would. It checks that `--version` starts with `tapeout 0.1.0 (`. For a full release it also runs the running example, `'(a&b)|~c'`, and `verify 20` once `--help` lists it. On Linux it runs the binary again inside an Alpine container. Alpine is built on musl rather than glibc, so a binary that runs there carries everything it needs.
 

@@ -140,7 +140,7 @@ In `~a&b | ~a&c` the subformula `~a` appears twice, and synthesis builds `INV(a)
 INV(a) → n3,  ND2(n3, b) → n4,  INV(a) → n5,  ND2(n5, c) → n6,  ND2(n4, n6) → n7
 ```
 
-One shared inverter would save a gate. I don't share, on purpose, and the README will list it as a known limit. The full adder pays the same way: its sum and its carry both need `a^b`, and synthesis builds that XOR twice, once for each output.
+One shared inverter would save a gate. I don't share, on purpose, and the README lists it as a known limit. The full adder pays the same way: its sum and its carry both need `a^b`, and synthesis builds that XOR twice, once for each output.
 
 (The two-way switch, `y = s&a | ~s&b`, has an inverter too, `INV(s)`, but that isn't a sharing cost: `~s` appears only once, and the inverter is simply how `~s` gets made. Building `~(~s&b)` as `NAND(INV(s), b)` costs 2, against 3 for the fallback.)
 
@@ -172,7 +172,7 @@ The last piece computes every output of a netlist on one row of its truth table:
 
 It's one pass over the gates, front to back, with one `bool` per net. The gates are in topological order, so every gate's inputs already hold their values when its turn comes. Input `i` takes bit `i` of the row number, the same numbering `eval` uses, so the two can be compared row for row. Bit `k` of the result is output `k`.
 
-LVS will run `simulate` on netlists rebuilt from a drawn layout, which can be broken in ways a synthesised netlist never is. So nothing in it can panic: a net out of range reads as 0, a missing pin reads as 0, and a broken netlist just gives some fixed answer, which the comparison that called it reports as a mismatch. Each gate's logic is `GateKind::eval`, and `gate_kinds_compute_their_truth_tables` checks all four cells against their textbook truth tables on every input. Every simulation in tapeout bottoms out there: the synthesis checks now, and LVS and fault simulation when they land.
+LVS runs `simulate` on netlists rebuilt from a drawn layout, which can be broken in ways a synthesised netlist never is. So nothing in it can panic: a net out of range reads as 0, a missing pin reads as 0, and a broken netlist just gives some fixed answer, which the comparison that called it reports as a mismatch. Each gate's logic is `GateKind::eval`, and `gate_kinds_compute_their_truth_tables` checks all four cells against their textbook truth tables on every input. The synthesis checks, LVS and the scalar fault simulator all bottom out there. The bit-parallel fault simulator in the factory-test chapter writes the same four functions as operations on whole words, and `prop_fault_sim_matches_literal_injection` holds it to the scalar one's answers.
 
 ## How the tests check synthesis
 

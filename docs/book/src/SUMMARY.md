@@ -16,21 +16,21 @@
 - [Placement: a spot for every gate](placement.md)
 - [Routing: drawing the wires](routing.md)
 - [Extraction and DRC: reading the metal back](extract-drc.md)
-- [LVS: does the layout compute the formula?]()
-- [The factory test: stuck wires and the smallest test set]()
-- [Drawing the chip in a terminal]()
-- [The command line: errors, exit codes and hostile input]()
+- [LVS: does the layout compute the formula?](lvs.md)
+- [The factory test: stuck wires and the smallest test set](factory-test.md)
+- [Drawing the chip in a terminal](render.md)
+- [The command line: errors, exit codes and hostile input](cli.md)
 
 # Part III: Checking the checkers
 
-- [Property tests and fuzzing]()
-- [The corruption sweep]()
-- [Planting a fault on purpose: --break]()
-- [Self-checks without Rust: verify]()
-- [What a pass does not mean]()
+- [Property tests and fuzzing](properties.md)
+- [The corruption sweep](sweep.md)
+- [Planting a fault on purpose: --break](break.md)
+- [Self-checks without Rust: verify](verify.md)
+- [What a pass does not mean](limits.md)
 
 # Part IV: Shipping
 
-- [The README and the demo]()
-- [How I used AI tools]()
-- [What I'd do next]()
+- [The README and the demo](readme-demo.md)
+- [How I used AI tools](ai-tools.md)
+- [What I'd do next](next.md)

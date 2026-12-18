@@ -120,10 +120,9 @@ Here's the entry point, with every check in the order it runs:
 ```
 
 1. **Length**, in bytes, before anything is read. A huge argument costs nothing to refuse.
-2. **Syntax**, which includes the depth limit and the name-length limit, because both only make sense while reading. Syntax errors come out left to right.
-3. **The one-output guard**, explained below.
-4. **The naming rules** for designs with several outputs, in `check_names`.
-5. **The input count** and **name clashes**, in `finish`, which need every output's tree at once.
+2. **Syntax**, which includes the depth limit, the name-length limit and the reserved names `n0`, `n1`, ..., because all three only make sense while reading. Syntax errors come out left to right.
+3. **The naming rules** for designs with several outputs, in `check_names`.
+4. **The input count** and **name clashes**, in `finish`, which need every output's tree at once.
 
 The test `checks_run_in_spec_order` takes this one pair at a time: each input in it breaks two rules, and the earlier rule has to be the one reported. For example, 200 copies of `é` are 400 bytes and also full of bad characters, and the answer must be `TooLong { len: 400 }`.
 
@@ -131,7 +130,7 @@ Length counts bytes, because bytes are what the operating system hands the progr
 
 ## Columns are characters
 
-Every syntax error carries a column, and the command line will echo the formula with a caret under it. The column is a 1-based **character** count from the start of the input:
+Every syntax error carries a column, and the command line echoes the formula with a caret under it. The column is a 1-based **character** count from the start of the input:
 
 ```rust,noplayground
 {{#include ../../../src/parse.rs:columns}}
@@ -193,7 +192,7 @@ A hostile input can hold characters a terminal would act on: an escape that clea
 | too deep | `nesting deeper than 32 (parentheses and ~ both count)` | `remove redundant ( ) or ~~ pairs` |
 | long name | `name at column 1 is 9 characters long; the limit is 8` | `use a shorter name, e.g. 'a1'` |
 | five inputs | `5 inputs (a b c d e); the limit is 4` | `at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see "Why the limits"` |
-| name clash | `output name 'a' is also an input` | `name the output something else, e.g. 'y = a & b'` |
+| name clash | `output name 'a' is also an input` | `rename the output: inputs and outputs need different names, and outputs can't feed each other` |
 | `out` clash | `input 'out' clashes with the default output name` | `name the output, e.g. 'y = out & a'` |
 
 The numbers in the messages come from the same constants the checks use, so a message can't drift from its limit. The hints are fixed text from my spec.
@@ -213,7 +212,7 @@ These are the one place the parser looks at raw characters instead of tokens, be
 
 For `&&`, `||` and `==` the caret goes on the second character, because the one before it parsed fine: `a &` is a reasonable start, and `a =` reads as naming an output called `a`. For `!=` it goes on the `!`, because a `!` right after an operand is already wrong. Spacing matters, as it should: `a ! = b` isn't `!=`, so it gets `expected an operator at column 3` (`comparisons_anywhere_get_the_programmer_hint`).
 
-## The one-output guard
+## Several outputs
 
 The grammar reads several outputs separated by `;`, so a chip can have a sum and a carry: `s = a^b; co = a&b`. With two or more outputs, every one must be named, no name may repeat, and no output may read another as an input. The two naming rules live in `check_names`; the third is the name-clash check in `finish`. Here are the naming rules:
 
@@ -221,23 +220,25 @@ The grammar reads several outputs separated by `;`, so a chip can have a sum and
 {{#include ../../../src/parse.rs:check_names}}
 ```
 
-The stages after parsing don't handle two outputs yet. So for now `parse` refuses a second output at the door, with a clear error, instead of letting it fail somewhere further in. The guard is the `if guard` block in the entry point above. The test `semicolon_rejected_until_merged` pins its exact result for `s = a^b; co = a&b`: a parse error at column 8, the `;` between the outputs, with the message `multiple outputs are not supported in this build` and the hint `run one output at a time, e.g. 'co = a & b'`.
+The naming rules run after the whole input has parsed, so a syntax error anywhere, even inside a later output, is still the one reported. The tests pin each rule: `outputs_must_be_named` puts the caret on the first token of the unnamed formula, `duplicate_output_rejected` on the second definition of the repeated name, and `output_used_as_input_rejected` refuses `co` reading the output `s`, because outputs are separate formulas over shared inputs, not a chain. `full_adder_parses_as_two_outputs` checks the full adder comes out as two named outputs over three shared inputs, in source order. A `;` after the last output is allowed (`trailing_semicolon_ok`), and since it separates nothing, `y = a&b;` is still one output, and an unnamed one keeps the default name `out` (`trailing_semicolon_keeps_one_output`). An empty output, between two `;` or before the first, is a missing formula, reported where the formula should start (`empty_segment_rejected`).
 
-Two details make the guard safe to lift later. It runs after the whole input has parsed, so a syntax error anywhere, even inside the second output, is still the one reported. And the multi-output rules are already tested, through a second entry point, `parse_outputs`, that skips the guard. That function is marked `#[cfg(test)]`, so it's compiled only for tests and no path in the program can skip the guard. A trailing `;` separates nothing, so `y = a&b;` is still one output and passes the guard (`trailing_semicolon_passes_the_guard`).
+There's one more naming rule, and it reaches inside formulas: the names `n0`, `n1`, `n2` and so on are reserved. They're the names every report gives the chip's internal wires, so the output of gate 3 prints as `n3`. If an input could be called `n3` too, a line like `planted: net n3 stuck at 0` could mean either wire. The checks would still be right, since they compare net numbers, not names, but the report would be ambiguous, and the report is what a reader trusts. So `tapeout 'n3 & a'` gets `'n3' at column 1 is reserved: n0, n1, ... name the chip's internal wires`, with the hint `rename it, e.g. 'x3'`, and `notation_hints` pins the same message for an input and an output named that way. Commit `fb3afee` added it, after the rest of the pipeline was built.
+
+When I first wrote the parser, the stages after it didn't handle two outputs yet, so `parse` refused a second output with a clear error, a one-output guard, and the multi-output rules were tested through a test-only entry point. Commit `ab048d8` lifted the guard once every stage after the parser had two-output tests, and the naming tests now run through `parse` itself.
 
 ## Two helpers for later stages
 
 The module has two more public pieces, both small.
 
-`eval` computes a formula on one row of its truth table. It's the reference LVS will compare the drawn chip against, row by row:
+`eval` computes a formula on one row of its truth table. It's the reference LVS compares the drawn chip against, row by row:
 
 ```rust,noplayground
 {{#include ../../../src/parse.rs:eval}}
 ```
 
-`vars[i]` takes bit `i` of the row number, so with inputs `[a, b]`, row 1 is a = 1, b = 0. A name that isn't in `vars` reads as 0. That's deliberate: synthesis will fold `a & 0 | b & c` down to a chip whose only inputs are b and c, and checking that chip means evaluating the original formula with the chip's input list, where the folded-away `a` must not matter. The shift is checked, so a name past bit 31 reads as 0 instead of panicking (`eval_ignores_positions_beyond_bit_31`).
+`vars[i]` takes bit `i` of the row number, so with inputs `[a, b]`, row 1 is a = 1, b = 0. A name that isn't in `vars` reads as 0. The checks don't lean on that, though. Synthesis folds `a & 0 | b & c` down to a chip whose only inputs are b and c, and LVS walks every row of the *formula's* inputs and maps each one onto the chip's smaller input list. Evaluating with the chip's list instead would let an input that synthesis wrongly dropped read as 0 on every row, and the two sides would agree. The shift is checked, so a name past bit 31 reads as 0 instead of panicking (`eval_ignores_positions_beyond_bit_31`).
 
-The other piece is a printer: `Display` for `Expr` writes a tree back as a formula with the fewest brackets that keep its shape. The test `printer_roundtrip_examples` checks that `a|b&~c`, `(a|b)&c`, `~(a^b)`, `a|(b|c)` and `a^(b^c)` print exactly as written and parse back to the same tree. A property test planned for later checks that printing and re-parsing any random formula gives back the same tree.
+The other piece is a printer: `Display` for `Expr` writes a tree back as a formula with the fewest brackets that keep its shape. The test `printer_roundtrip_examples` checks that `a|b&~c`, `(a|b)&c`, `~(a^b)`, `a|(b|c)` and `a^(b^c)` print exactly as written and parse back to the same tree. The property test `prop_print_parse_roundtrip` checks the same for every formula in the random corpus, as the property-test chapter shows.
 
 ## How it was built and tested
 
@@ -254,7 +255,7 @@ The test table for this stage, every input and every expected error, was written
 
 At commit `dcede7b`, `cargo test` runs 45 tests in the parser module and 4 in the error module, and all of them pass.
 
-Since the command line merged, every parser error reaches the screen in that format. A valid formula still prints nothing and exits 0, because the renderer that draws the result doesn't exist yet. The command-line chapter covers the error plumbing; here is one more real run from commit `fa5693e`:
+Since the command line merged, every parser error reaches the screen in that format. At commit `fa5693e` a valid formula still printed nothing and exited 0, because the renderer that draws the result hadn't merged yet; it has since, and the rendering chapter shows its output. The command-line chapter covers the error plumbing; here is one more real run from commit `fa5693e`:
 
 ```text
 $ tapeout 'a &&'
