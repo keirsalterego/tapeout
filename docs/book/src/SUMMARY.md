@@ -10,7 +10,7 @@
 
 # Part II: The pipeline
 
-- [Day zero: skeleton, lints, CI and releases]()
+- [Day zero: skeleton, lints, CI and releases](day-zero.md)
 - [Parsing a formula]()
 - [Synthesis: from formula to gates]()
 - [Placement: a spot for every gate]()
