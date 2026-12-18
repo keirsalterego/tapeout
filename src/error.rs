@@ -837,4 +837,27 @@ mod tests {
             assert_eq!(quote_char(c), quoted, "{:?}", c);
         }
     }
+
+    /// Each `--break` kind with no site gets its own hint: a formula that
+    /// has a site, or the command that shows one.
+    #[test]
+    fn break_hints_per_kind() {
+        let hint = |kind: &str| {
+            Error::BreakNotApplicable {
+                kind: kind.to_owned(),
+            }
+            .hint()
+        };
+        assert_eq!(
+            hint("swap").unwrap(),
+            "use a formula with & | or ^ over two inputs, e.g. 'a & b'"
+        );
+        assert_eq!(
+            hint("short").unwrap(),
+            "use a formula with two inputs, e.g. 'a & b'"
+        );
+        assert_eq!(hint("open").unwrap(), "tapeout '(a&b)|~c' --break open");
+        assert_eq!(hint("stuck").unwrap(), "tapeout '(a&b)|~c' --break stuck");
+        assert_eq!(hint("frob").unwrap(), "tapeout '(a&b)|~c' --break short");
+    }
 }

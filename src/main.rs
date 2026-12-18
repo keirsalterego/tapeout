@@ -228,19 +228,8 @@ fn cli() -> i32 {
         Ok(Cmd::Version) => return emit(&format!("{}\n", version_line())),
         Ok(Cmd::Verify { count, seed }) => {
             let v = verify(count, seed);
-            let code = emit(&verify::report(&v));
-            // The report on stdout names the failing case; the bug block on
-            // stderr says how to rerun it. If stdout itself failed, that
-            // error already decided the exit code.
-            return if code == 0 && v.failure.is_some() {
-                report(
-                    &Error::VerifyFailed { count, seed },
-                    None,
-                    &mut io::stderr(),
-                )
-            } else {
-                code
-            };
+            let printed = emit(&verify::report(&v));
+            return verify_exit(&v, printed, &mut io::stderr());
         }
         Ok(Cmd::Run {
             formula,
@@ -253,7 +242,7 @@ fn cli() -> i32 {
     let formula = FORMULA.get_or_init(move || formula);
     let color = color_enabled(
         io::stdout().is_terminal(),
-        std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
+        non_empty(std::env::var_os("NO_COLOR")),
         no_color,
         std::env::var("TERM").ok().as_deref(),
         std::env::var_os("WT_SESSION").is_some(),
@@ -266,19 +255,58 @@ fn cli() -> i32 {
         };
     };
     match plant(formula, kind) {
-        // A fault no check caught is a bug in tapeout: the report on stdout
-        // says so in its last line, and stderr gets the bug block.
-        Ok(p) => match emit(&render_break(&p, color)) {
-            0 if !p.caught => {
-                let err = Error::BreakNotCaught {
-                    kind: kind.to_owned(),
-                };
-                report(&err, Some(formula), &mut io::stderr())
-            }
-            code => code,
-        },
+        Ok(p) => {
+            let printed = emit(&render_break(&p, color));
+            break_exit(&p, kind, formula, printed, &mut io::stderr())
+        }
         Err(e) => report(&e, Some(formula), &mut io::stderr()),
     }
+}
+
+/// The exit code after a `verify` report reached stdout (`printed` is
+/// what writing it returned). The report names the failing case; if there
+/// is one, stderr gets the bug block saying how to rerun it, exit 2. If
+/// stdout itself failed, that error already decided the exit code.
+///
+/// It's a function of its own so a test can hand it the failure that sound
+/// checkers never produce, and see the bug block it prints.
+fn verify_exit(v: &tapeout::verify::Verification, printed: i32, w: &mut impl Write) -> i32 {
+    match v.failure {
+        Some(_) if printed == 0 => {
+            let err = Error::VerifyFailed {
+                count: v.count,
+                seed: v.seed,
+            };
+            report(&err, None, w)
+        }
+        _ => printed,
+    }
+}
+
+/// The exit code after a `--break` report reached stdout. A planted fault
+/// that no check caught is a bug in tapeout: the report's last line says
+/// so, and stderr gets the bug block with a repro ending in `--break KIND`.
+fn break_exit(
+    p: &tapeout::plant::Planted,
+    kind: &str,
+    formula: &str,
+    printed: i32,
+    w: &mut impl Write,
+) -> i32 {
+    if printed == 0 && !p.caught {
+        let err = Error::BreakNotCaught {
+            kind: kind.to_owned(),
+        };
+        report(&err, Some(formula), w)
+    } else {
+        printed
+    }
+}
+
+/// Whether an environment variable is set to something: `NO_COLOR` counts
+/// only when it isn't empty, as the convention at no-color.org says.
+fn non_empty(v: Option<OsString>) -> bool {
+    v.is_some_and(|v| !v.is_empty())
 }
 
 /// Turns the raw arguments into a [`Cmd`].
@@ -1201,5 +1229,55 @@ mod tests {
         assert!(matches!(cmd(&["--", "verify"]), Cmd::Run { .. }));
         assert!(matches!(cmd(&["a", "verify"]), Cmd::Run { .. }));
         assert!(HELP.contains(&format!("(default {DEFAULT_N}, ")));
+    }
+
+    /// The two failures sound checkers never produce, a `verify` design
+    /// that fails a check and a `--break` fault nothing catches, still get
+    /// exit 2 and a bug block whose repro reruns exactly that command; and
+    /// when stdout already failed, its exit code stands.
+    #[test]
+    fn unreachable_failures_still_report() {
+        let mut v = verify(1, 1);
+        v.failure = Some((0, "a&b".to_owned(), 2));
+        let mut err = Vec::new();
+        assert_eq!(verify_exit(&v, 0, &mut err), 2);
+        let text = String::from_utf8(err).unwrap();
+        assert!(
+            text.contains("  repro: tapeout verify 1 --seed 0x1   ("),
+            "{text}"
+        );
+        assert_eq!(verify_exit(&v, 1, &mut Vec::new()), 1);
+        v.failure = None;
+        assert_eq!(verify_exit(&v, 0, &mut Vec::new()), 0);
+
+        let mut p = plant("(a&b)|~c", "short").unwrap();
+        p.caught = false;
+        let mut err = Vec::new();
+        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut err), 2);
+        let text = String::from_utf8(err).unwrap();
+        assert!(
+            text.starts_with("error: the planted short was not caught by any check\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("  repro: tapeout '(a&b)|~c' --break short   ("),
+            "{text}"
+        );
+        p.caught = true;
+        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut Vec::new()), 0);
+    }
+
+    /// `NO_COLOR` counts only when it isn't empty; the build identity is
+    /// `dev` or a 7-character commit hash, never anything else.
+    #[test]
+    fn no_color_value_and_commit_shape() {
+        assert!(non_empty(Some("1".into())));
+        assert!(!non_empty(Some("".into())));
+        assert!(!non_empty(None));
+        let c = commit();
+        assert!(
+            c == "dev" || (c.len() == 7 && c.chars().all(|c| c.is_ascii_hexdigit())),
+            "{c}"
+        );
     }
 }
