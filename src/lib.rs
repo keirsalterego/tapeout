@@ -55,9 +55,8 @@ use synth::Netlist;
 /// Everything one run of tapeout learned about a formula, ready to draw.
 ///
 /// It holds each stage's result, from the parsed design to the netlist the
-/// checkers rebuilt from the drawn metal. The factory test and the notes join
-/// it when their stages land, so `run` and `render` keep the signatures the
-/// CLI is built against.
+/// checkers rebuilt from the drawn metal, then the factory test and the
+/// notes, so `render` gets everything it draws in one value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     /// The parsed formula: one or more named outputs.

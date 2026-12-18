@@ -61,7 +61,7 @@ use tapeout::synth::{project_row, simulate};
 use tapeout::{Report, run};
 
 /// The default number of generated cases: enough to reach every operator
-/// count many times over, small enough for the 20-second budget of
+/// count many times over, small enough for the 30-second budget CI gives
 /// `cargo test`. CI's tier-2 job runs 10,000.
 const DEFAULT_CASES: u64 = 500;
 

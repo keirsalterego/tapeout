@@ -70,8 +70,7 @@ fn assert_fits(text: &str, rows: usize, cols: usize) {
     }
 }
 
-/// The README's claim that the picture *is* the checked geometry (spec
-/// the README's claim). For every tile of every layout, the character
+/// The README's claim that the picture *is* the checked geometry. For every tile of every layout, the character
 /// drawn there, decoded by [`decode`], equals that tile's M1, M2 and via
 /// occupancy, everywhere except the cell bodies; a body tile shows cell
 /// art only while it holds no metal. Pin tiles count as outside the

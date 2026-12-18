@@ -487,9 +487,9 @@ fn sink_rows(n: &Netlist, stacks: &[Vec<usize>], top: usize) -> Vec<Vec<usize>> 
 /// come out in post-order, left operand first, roots in the order the formula
 /// names the outputs; and every polarity choice comes from the dual-polarity
 /// costs with the spec's tie rules. The derivation sits on each function, so a
-/// reader can redo it. Once synthesis merges, it should build exactly these
-/// netlists from the formulas named here; if it doesn't, one of us misread
-/// the rules, and a test comparing the two will say which.
+/// reader can redo it. Synthesis builds exactly these netlists from the
+/// formulas named here, and `synth_matches_hand_fixtures` checks that it
+/// does: if the two ever differ, one of them misread the rules.
 #[cfg(test)]
 pub(crate) mod fixtures {
     use crate::rng::Rng;
@@ -795,8 +795,8 @@ mod tests {
         assert_eq!(outs, [(p.width - 1, s.y + 1), (p.width - 1, co.y + 1)]);
     }
 
-    /// The die sizes my plan predicted before kickoff, from the placement and routing rules,
-    /// (`reviews/2026-12-15-router-check.md`). Agreeing with an independent
+    /// The die sizes I worked out by hand before kickoff, from the placement
+    /// and routing rules. Agreeing with an independent
     /// model on five designs pins the demand count and the height rule.
     #[test]
     fn die_sizes_match_model() {

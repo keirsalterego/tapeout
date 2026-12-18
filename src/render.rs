@@ -118,12 +118,12 @@
 //! - A function that returns a block of lines ends every line in `\n`; a
 //!   function that returns one line (or one wrapped line) has no final
 //!   newline.
-//! - Row `y` of the die is line `y` of [`die`]'s output, and tile `x` is
-//!   the character at `left + x`, where `left` is the longest input name
-//!   plus one.
+//! - Row `y` of the die is line `y + 1` of [`die`]'s output (the outline
+//!   takes line 0), and tile `x` is the character at `left + 1 + x`, where
+//!   `left` is the longest input name plus one.
 //! - No line ends in a space, and nothing above the key line contains a
 //!   `:`.
-//! - Every non-ASCII character is one of `─│┌┐└┘├┤┬┴┼●■░▒▓█`.
+//! - Every non-ASCII character is one of `─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗╚╝═║`.
 //! - With colour on, every line closes every span it opens.
 //! - The same inputs give the same string, byte for byte, on every OS.
 //!

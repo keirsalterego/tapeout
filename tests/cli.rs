@@ -33,7 +33,7 @@ const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 N
 /// no `--break` option, usage part or examples, no two-output `;` line.
 ///
 /// I write it out in full here, instead of importing the binary's copy, so
-/// the test is an independent statement of the spec: a typo in either copy
+/// the test is an independent statement of the help: a typo in either copy
 /// fails it.
 const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer chip layout out
 
@@ -66,8 +66,7 @@ examples:
   tapeout verify                     run the self-checks without Rust
 ";
 
-/// The hint every "formula uses a character it can't" error ends with
-///.
+/// The hint every "formula uses a character it can't" error ends with.
 const HINT_CHARS: &str = "hint: formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces\n";
 
 /// End to end: a parse error exits 1 and prints the error,

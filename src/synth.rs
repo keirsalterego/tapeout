@@ -1107,9 +1107,9 @@ mod tests {
         assert_eq!(counts, [2, 1, 5, 2, 4, 6]);
     }
 
-    /// Bit `k` of `simulate`'s answer is output `k`. The parser still
-    /// refuses two outputs, so I build the half adder `s = a^b; co = a&b`
-    /// in code: on row 3 (a=1, b=1) only `co` is 1, on row 1 only `s` is.
+    /// Bit `k` of `simulate`'s answer is output `k`. I build the half adder
+    /// `s = a^b; co = a&b` by hand rather than parse it, so this tests
+    /// `simulate` alone: on row 3 (a=1, b=1) only `co` is 1, on row 1 only `s` is.
     /// Each output also gets its own driving gate (no sharing).
     #[test]
     fn two_output_simulate_bits() {

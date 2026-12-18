@@ -64,7 +64,7 @@
 //! never changes the list, because synthesis shares no gates: a net that
 //! drives an output drives nothing else. The order is part of the output, so
 //! it is fixed here once: the redundant line lists faults in it, and
-//! `--break stuck` is specified to pick the first one that fits.
+//! `--break stuck` picks the first one that fits.
 //!
 //! Faults are named the way a person reads the drawing: a stem by its net
 //! ([`Netlist::net_name`]: `a/0`, `n3/1`, `out/0`), a branch by its cell and
@@ -114,7 +114,7 @@
 //! [`simulate_with_fault`] does the same job the slow way: one row, one
 //! `bool` per net, every gate through [`GateKind::eval`]. It exists to be the
 //! second opinion. The tests check that both simulators find the same detect
-//! set for every fault, and `--break stuck` is specified to use it to show
+//! set for every fault, and `--break stuck` uses it to show
 //! one faulty chip failing its tests.
 //!
 //! # The smallest test set, exactly
@@ -167,9 +167,9 @@
 //!
 //! The pipeline is `parse → synth → place → route → extract → drc → lvs →
 //! atpg → render`. [`atpg`] reads the netlist LVS rebuilt from the layout and
-//! hands on an [`Atpg`]: render is specified to print the tests line, the
-//! redundant faults and the verdict line from it, and `tapeout verify` to
-//! check it again.
+//! hands on an [`Atpg`]: render prints the tests line, the
+//! redundant faults and the verdict line from it, and `tapeout verify`
+//! checks it again.
 
 use crate::synth::{GateKind, NetId, Netlist};
 
@@ -535,8 +535,8 @@ mod tests {
     ];
 
     // The formulas these tests need that have no placement fixture,
-    // each with the netlist I derived by hand from synthesis's rules (BUILD.md
-    // the rules: the dual-polarity costs, the INV fallback, a direct gate winning
+    // each with the netlist I derived by hand from synthesis's rules (the
+    // dual-polarity costs, the INV fallback, a direct gate winning
     // a tie, post-order emission with the left operand first), in the
     // fixtures' notation:
     //

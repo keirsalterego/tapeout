@@ -46,8 +46,8 @@
 //!
 //! # The `--break` sites
 //!
-//! `tapeout '<formula>' --break <kind>` is specified to plant one fault and
-//! show that the checks find it. Three of the kinds change the layout, and
+//! `tapeout '<formula>' --break <kind>` plants one fault and
+//! shows that the checks find it. Three of the kinds change the layout, and
 //! their sites are chosen here, so the negative tests and `--break` plant
 //! exactly the same thing:
 //!

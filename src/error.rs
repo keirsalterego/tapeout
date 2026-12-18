@@ -96,8 +96,7 @@ pub enum Error {
         /// I store the finished sentence instead of a message without the
         /// column, because the column doesn't always sit at the end:
         /// "expected ')' at column 7 to close '(' at column 1" has two of
-        /// them, and the multiple-output guard's message has none at all
-        /// (only its caret shows where the second output starts).
+        /// them.
         msg: String,
         /// The hint line after `hint: `.
         ///

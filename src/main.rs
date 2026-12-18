@@ -61,11 +61,6 @@ use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
 /// start at, and a literal is the only form where what I read in the source
 /// is exactly what the user gets. `tests/cli.rs` holds an independent copy
 /// and compares the two.
-///
-/// This is the variant for what has merged so far. The spec's full help
-/// also lists `verify` (two lines), `--break` (in the usage, the options and
-/// two examples) and the two-output `;` syntax; each goes back in when its
-/// stage merges.
 // ANCHOR: help
 const HELP: &str = concat!(
     "tapeout ",
@@ -457,8 +452,8 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     Ok(text)
 }
 
-/// Checks the word after `--break` against [`KINDS`] (the errors for a missing or unknown kind
-/// and 33). The kind comes back as the `&'static str` from the list, so the
+/// Checks the word after `--break` against [`KINDS`], with a usage error
+/// for a missing or unknown kind. The kind comes back as the `&'static str` from the list, so the
 /// rest of the program never holds a kind that isn't one.
 fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
     const HINT: &str = "tapeout '(a&b)|~c' --break short";
@@ -485,8 +480,7 @@ fn usage(msg: String, hint: &str) -> Error {
     }
 }
 
-/// The error for an argument that looks like a flag but isn't one of mine
-///.
+/// The error for an argument that looks like a flag but isn't one of mine.
 ///
 /// Two kinds of typo land here, and they need different advice:
 ///
@@ -631,8 +625,7 @@ fn emit(text: &str) -> i32 {
 }
 // ANCHOR_END: emit
 
-/// Decides whether to colour the output, from everything that has a say
-///.
+/// Decides whether to colour the output, from everything that has a say.
 ///
 /// Colour is on only when all of these hold:
 ///
