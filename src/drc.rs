@@ -47,7 +47,7 @@
 //!
 //! # The labels come from the placement
 //!
-//! Each pin in the [`Placement`] carries the net the router was told to
+//! Each pin in the [`Placement`](crate::place::Placement) carries the net the router was told to
 //! connect it to, and DRC judges the metal against those labels. The
 //! [`Netlist`] it also takes supplies display names (`a`, `n3`, `out`) and
 //! nothing else. So DRC answers "did the router draw what it was asked to
@@ -263,14 +263,13 @@ fn meeting(g: &Grid, table: &[(&Pin, Option<usize>)], c: usize) -> Option<usize>
     let w = g.width();
     let mut net_at: Vec<Option<NetId>> = vec![None; g.tiles().len() * 2];
     let mut queue = VecDeque::new();
-    for (p, comp) in table {
-        // A pin on this component is on the die (extraction checked), so
-        // its node number names its own tile.
-        if *comp == Some(c)
-            && let Some(slot @ None) = net_at.get_mut(node(w, p.x, p.y, Layer::M1))
-        {
+    // A pin on this component is on the die (extraction checked), so its
+    // node number names its own tile.
+    for (p, _) in table.iter().filter(|(_, comp)| *comp == Some(c)) {
+        let start = node(w, p.x, p.y, Layer::M1);
+        if let Some(slot @ None) = net_at.get_mut(start) {
             *slot = Some(p.net);
-            queue.push_back(node(w, p.x, p.y, Layer::M1));
+            queue.push_back(start);
         }
     }
     while let Some(n) = queue.pop_front() {
@@ -311,9 +310,8 @@ fn gap(g: &Grid, e: &Extraction, home: usize, piece: usize) -> Option<(usize, us
             Layer::M2 => [N, S],
         };
         for dir in dirs {
-            if let Some((nx, ny)) = g.neighbour(x, y, dir)
-                && on(node(w, nx, ny, layer), home)
-            {
+            let across = g.neighbour(x, y, dir);
+            if let Some((nx, ny)) = across.filter(|&(nx, ny)| on(node(w, nx, ny, layer), home)) {
                 return Some(if (ny, nx) < (y, x) { (nx, ny) } else { (x, y) });
             }
         }
