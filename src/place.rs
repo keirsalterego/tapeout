@@ -699,6 +699,8 @@ pub(crate) mod fixtures {
 mod tests {
     use super::fixtures::*;
     use super::*;
+    use crate::generate::DEFAULT_SEED;
+    use crate::rng::Rng;
 
     /// A two-input cell's pins split into inputs A, B and output Y, and its
     /// rectangle covers exactly 5 × 3 tiles from its corner.
@@ -843,5 +845,35 @@ mod tests {
         let p = place(&adder6());
         let y = |g: usize| p.cells[g].y;
         assert_eq!((y(0), y(3), y(2)), (8, 12, 16));
+    }
+
+    /// Every column between the first and the last is stacked in the order
+    /// of its gates' sinks, and each of those gates has exactly one sink,
+    /// as [`barycenter`] assumes. The adder above has sinks two rows apart;
+    /// random netlists also put two gates on the A and B pins of one cell,
+    /// one row apart, where an off-by-one in the comparison would swap them.
+    #[test]
+    fn every_column_follows_its_sinks() {
+        let mut rng = Rng::new(DEFAULT_SEED);
+        let randoms = (0..300).map(|_| random(&mut rng));
+        for (i, n) in all().into_iter().chain(randoms).enumerate() {
+            let p = place(&n);
+            let mut stacks = columns(&n);
+            for stack in &mut stacks {
+                stack.sort_by_key(|&g| p.cells[g].y);
+            }
+            let sink = sink_rows(&n, &stacks, p.top);
+            let last = stacks.len().saturating_sub(1);
+            for stack in stacks.iter().take(last).skip(1) {
+                let rows: Vec<usize> = stack
+                    .iter()
+                    .map(|&g| match sink[n.gates[g].output.0][..] {
+                        [row] => row,
+                        ref rows => panic!("netlist {i}: gate {g} has sinks {rows:?}"),
+                    })
+                    .collect();
+                assert!(rows.is_sorted(), "netlist {i}: {rows:?}");
+            }
+        }
     }
 }
