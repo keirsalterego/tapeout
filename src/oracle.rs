@@ -149,6 +149,12 @@ mod tests {
     /// included. Two independent methods agreeing on thousands of damaged
     /// grids is the evidence that "proven harmless" in the sweep means
     /// something.
+    ///
+    /// A quarter of the edits flip a single side bit, which leaves half a
+    /// link: the tile says it connects east, its neighbour doesn't say west.
+    /// That's the only edit where the mutual-link rule decides anything, so
+    /// without it the rule could be weakened to "either side says so" and
+    /// this test would still pass.
     #[test]
     fn oracle_partition_matches_extract() {
         use crate::extract::extract;
@@ -167,7 +173,7 @@ mod tests {
                     let x = usize::try_from(rng.below(w as u64)).unwrap();
                     let y = usize::try_from(rng.below(h as u64)).unwrap();
                     let add = rng.below(2) == 0;
-                    let edit = match rng.below(3) {
+                    let edit = match rng.below(4) {
                         0 => Edit::Link {
                             x,
                             y,
@@ -180,7 +186,13 @@ mod tests {
                             layer: Layer::M2,
                             add,
                         },
-                        _ => Edit::Via { x, y, add },
+                        2 => Edit::Via { x, y, add },
+                        _ => Edit::SideBit {
+                            x,
+                            y,
+                            layer: if add { Layer::M1 } else { Layer::M2 },
+                            bit: 1 << rng.below(4),
+                        },
                     };
                     apply(&mut l, &edit);
                 }
