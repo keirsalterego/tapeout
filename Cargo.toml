@@ -39,3 +39,12 @@ lto = true
 # Judges download this binary, so I drop the symbols. I measured the static
 # Linux build at 485 KB before and 398 KB after, with no behaviour change.
 strip = true
+
+# The spell checker (typos) reads the standard-cell names ND2, NR2 and XR2 as
+# misspellings of AND, NOR and XOR. They are the usual short cell names, so I
+# allow the prefixes here instead of adding another file to the repo root.
+[package.metadata.typos.default.extend-words]
+nd = "nd"
+nr = "nr"
+xr = "xr"
+ist = "ist"

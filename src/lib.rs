@@ -20,3 +20,8 @@ pub mod rng;
 // file gen.rs, but `gen` is a reserved keyword in Rust 2024, so it's
 // generate.rs.
 pub mod generate;
+// The pipeline stages, in the order a formula flows through them. Each one
+// documents itself at the top of its own file.
+pub mod place;
+pub mod route;
+pub mod synth;
