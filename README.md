@@ -194,7 +194,7 @@ Measured at commit `81400c8` on my laptop (Linux, x86-64), each with the command
 - **verify:** `tapeout verify` checks 10,000 random designs and 20,778 edits in 1.2 s: `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
 - **Routing can't fail:** every one of 435 generated designs routes and passes, in 108 die sizes from 11×6 to 78×20 tiles: `cargo test --test properties prop_always -- --nocapture`.
-- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics.
+- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics. The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, at commit `46b640b`, 53 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.
 - **Same output on every OS:** the showcase output is byte-identical on Linux, macOS and Windows (test: `snapshots_match`, run on all three in CI).
 
 ## What already exists
