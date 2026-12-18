@@ -35,6 +35,7 @@ pub mod corrupt;
 // The checkers, which re-read the routed layout from its geometry alone:
 // extraction finds what the metal connects, DRC judges it against the
 // wiring rules.
+pub mod drc;
 pub mod extract;
 
 use error::Error;

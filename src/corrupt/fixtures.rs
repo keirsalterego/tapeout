@@ -179,3 +179,37 @@ pub(crate) fn hero() -> (Layout, Netlist) {
     wire(&mut l, &[(20, 6), (22, 6)]);
     (l, n)
 }
+
+/// The smallest example, `~(a|b)`: one NR2 cell on a 13 × 7 die, derived
+/// the same way as [`hero`]. `b`'s sink track crosses `a`'s pin access tile
+/// at `(5, 3)` on M2, the crossing the pin contract allows.
+///
+/// ```text
+///    0123456789012
+///  0 ··●─●········
+///  1 ··│●┼●·······
+///  2 ··││││·······
+///  3 ▓─●│●┼▓░░░░··
+///  4 ···│·│░░░░▓─▓
+///  5 ▓──●·●▓░░░░··
+///  6 ·············
+/// ```
+pub(crate) fn nor() -> (Layout, Netlist) {
+    let n = netlist(&["a", "b"], &[(GateKind::Nor2, [0, 1])]);
+    let placement = Placement {
+        cells: vec![cell(0, GateKind::Nor2, 6, 3, [0, 1, 2])],
+        io: vec![pin(0, 3, 0), pin(0, 5, 1), pin(12, 4, 2)],
+        width: 13,
+        height: 7,
+        top: 3,
+        gap_x: vec![1, 11],
+    };
+    let mut l = Layout {
+        placement,
+        grid: Grid::new(13, 7),
+    };
+    wire(&mut l, &[(0, 3), (2, 3), (2, 0), (4, 0), (4, 3), (6, 3)]);
+    wire(&mut l, &[(0, 5), (3, 5), (3, 1), (5, 1), (5, 5), (6, 5)]);
+    wire(&mut l, &[(10, 4), (12, 4)]);
+    (l, n)
+}
