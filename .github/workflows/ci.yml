@@ -10,7 +10,10 @@
 name: ci
 
 on:
+  # Branches only: a tag push runs release.yml, and running the whole CI a
+  # second time on the same commit would only burn minutes.
   push:
+    branches: ["**"]
   pull_request:
 
 concurrency:
