@@ -1088,6 +1088,15 @@ fn bad_char(c: char, col: usize) -> Error {
 }
 // ANCHOR_END: bad_char
 
+/// The number of truth-table rows over `k` inputs, 2^k, or `None` when a
+/// `u32` row number can't hold them (32 inputs or more). Every design that
+/// gets past `parse` has at most 4 inputs, so `None` only reaches code that
+/// built an impossible design by hand, which then gets a harmless answer
+/// instead of an overflow panic.
+pub(crate) fn row_count(k: usize) -> Option<u32> {
+    u32::try_from(k).ok().and_then(|k| 1u32.checked_shl(k))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

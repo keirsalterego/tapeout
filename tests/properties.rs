@@ -46,10 +46,10 @@
 use std::panic::catch_unwind;
 use std::sync::OnceLock;
 
-use tapeout::corrupt::{canonical_groups, oracle_partition};
 use tapeout::error::Error;
 use tapeout::extract::extract;
 use tapeout::generate::{DEFAULT_SEED, case_seed, case_size, env_count, env_seed, gen_design};
+use tapeout::oracle::{canonical_groups, partition};
 use tapeout::parse::{Expr, eval, parse};
 use tapeout::render::render;
 use tapeout::rng::Rng;
@@ -292,7 +292,7 @@ fn verdict_lines_fit(r: &Report) -> Result<(), String> {
 /// are connected, on every accepted layout.
 fn oracle_matches_extract(r: &Report) -> Result<(), String> {
     let e = extract(&r.layout);
-    if oracle_partition(&r.layout) == canonical_groups(&e.pin_component) {
+    if partition(&r.layout) == canonical_groups(&e.pin_component) {
         Ok(())
     } else {
         Err("the oracle and the extractor disagree on the pin partition".to_owned())
