@@ -123,6 +123,10 @@ fn invisible_chars_escaped_in_error_echo() {
         ('\u{200b}', "U+200B"),
         ('\u{feff}', "U+FEFF"),
         ('\u{e0041}', "U+E0041"),
+        ('\u{34f}', "U+034F"),
+        ('\u{301}', "U+0301"),
+        ('\u{3164}', "U+3164"),
+        ('\u{fe0f}', "U+FE0F"),
     ] {
         let r = tapeout([format!("a {bad}& b")]);
         assert_eq!(r.code, 1);

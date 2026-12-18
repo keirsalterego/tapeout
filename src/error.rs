@@ -497,13 +497,15 @@ impl fmt::Display for Error {
 /// character, any whitespace but a plain space, or one of the invisible
 /// formatting characters (soft hyphen, zero-width spaces and joiners, the
 /// bidirectional overrides and isolates, the byte-order mark, the tag
-/// characters).
+/// characters), the characters that draw as blank (the Hangul fillers, the
+/// blank braille cell), and the zero-width ones that attach to the
+/// character before them (combining accents, variation selectors).
 ///
 /// Two places print user text and both use this: the error message names
 /// such a character by code point (`U+202E`), and the CLI's echo of the
 /// formula shows it as `?`. A right-to-left override printed as itself would
-/// reverse the rest of the line on screen, and a zero-width space would make
-/// the caret point one glyph off.
+/// reverse the rest of the line on screen, and a zero-width space or a
+/// combining accent would make the caret point one glyph off.
 ///
 /// # Examples
 ///
@@ -522,14 +524,23 @@ pub fn is_invisible(c: char) -> bool {
         || matches!(
             c,
             '\u{ad}'
+                | '\u{300}'..='\u{36f}'
                 | '\u{61c}'
+                | '\u{115f}'..='\u{1160}'
                 | '\u{180e}'
                 | '\u{200b}'..='\u{200f}'
                 | '\u{202a}'..='\u{202e}'
                 | '\u{2060}'..='\u{2064}'
                 | '\u{2066}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
                 | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{1d173}'..='\u{1d17a}'
                 | '\u{e0000}'..='\u{e007f}'
+                | '\u{e0100}'..='\u{e01ef}'
         )
 }
 // ANCHOR_END: is_invisible

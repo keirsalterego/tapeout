@@ -158,7 +158,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | **Malformed** | | |
 | unicode, emoji, `é` | named, with the caret under it | `caret_aligns_after_tab_and_wide_char` |
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
-| right-to-left override, zero-width space | named by code point; shown as `?` in the echo, so nothing reorders the line | `invisible_chars_escaped_in_error_echo` |
+| right-to-left override, zero-width space, combining accent, Hangul filler | named by code point; shown as `?` in the echo, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
 | uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
 | `&&`, `\|\|`, `==`, `!=` | a hint naming the operator to use | `notation_hints` |
@@ -173,6 +173,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | `a \| b & c` | `a \| (b & c)`: `~` binds tightest, then `&`, `^`, `\|` | `parses_precedence` |
 | `tapeout verify` vs `tapeout -- verify` | the command vs. the formula `verify` | `verify_word_after_double_dash_is_expression` |
 | `y = a = b`, a repeated output name | refused, with the column of the second `=` or name | `grammar_edge_cases`, `duplicate_output_rejected` |
+| an input or output named `n3` | refused: `n0`, `n1`, ... name the chip's internal wires, and one label must mean one wire | `notation_hints` |
 | `--break` twice | refused: plant one fault per run | `break_unknown_kind_usage` |
 | a tautology, `a \| ~a` | built, with a note that the output is always 1 (tautologies aren't detected; see Known limits) | `rejects_constant` |
 | **The environment** | | |
