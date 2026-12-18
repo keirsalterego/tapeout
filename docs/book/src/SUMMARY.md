@@ -4,7 +4,7 @@
 
 # Part I: Before the clock
 
-- [Why I'm building this]()
+- [Why I'm building this](why.md)
 - [The rules I set myself]()
 - [A crash course in chip design]()
 
