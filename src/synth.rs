@@ -1018,6 +1018,37 @@ mod tests {
         );
     }
 
+    /// Synthesis builds exactly the netlists the placement fixtures derive by
+    /// hand from §4.3: the six examples in order, then the half adder and
+    /// both full adders (through `parse_outputs`, since `parse` still refuses
+    /// a second output). Two independent readings of the spec agreeing net
+    /// for net is what lets the layout tests use either; if they ever
+    /// disagree, one of us misread a tie rule.
+    #[test]
+    fn synth_matches_hand_fixtures() {
+        use crate::parse::parse_outputs;
+        use crate::place::fixtures;
+        let single = [
+            fixtures::hero(),
+            fixtures::nor(),
+            fixtures::mixed(),
+            fixtures::folded(),
+            fixtures::mux(),
+            fixtures::majority(),
+        ];
+        for (src, hand) in EXAMPLES.iter().zip(single) {
+            assert_eq!(netlist(src), hand, "{src}");
+        }
+        let multi = [
+            ("s = a^b; co = a&b", fixtures::half_adder()),
+            ("s = a^b^c; co = a&b | c&(a^b)", fixtures::adder6()),
+            ("s = a^b^c; co = a&b | a&c | b&c", fixtures::adder8()),
+        ];
+        for (src, hand) in multi {
+            assert_eq!(synth(&parse_outputs(src).unwrap()), Ok(hand), "{src}");
+        }
+    }
+
     /// The gate counts the examples table in `generate.rs` (and the README)
     /// quotes.
     #[test]
