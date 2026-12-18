@@ -243,7 +243,7 @@ fn check_design(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Resul
         let t = sweep(&design, &netlist, &l, v.swept);
         v.edits.add(&t);
         v.swept += 1;
-        if t.missed > 0 {
+        if !sweep_clean(&t) {
             return Some(Err(5));
         }
     }
@@ -398,6 +398,13 @@ pub fn report(v: &Verification) -> String {
     out
 }
 
+/// Check 6: no edit got past every check while changing which pins are
+/// connected. Its own function, like the other checks, so a test can hand
+/// it a tally with a miss: the real sweep, being sound, never produces one.
+fn sweep_clean(t: &SweepTally) -> bool {
+    t.missed == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -499,7 +506,8 @@ mod tests {
 
     /// Each check really rejects what it should. A netlist that dropped a
     /// live input fails check 1; an ATPG result with one test too many
-    /// fails check 4; detection sets with one bit wrong fail check 5.
+    /// fails check 4; detection sets with one bit wrong fail check 5; a
+    /// sweep with one missed edit fails check 6.
     #[test]
     fn each_check_can_fail() {
         let d = parse("~a & (b ^ c)").unwrap();
@@ -523,6 +531,14 @@ mod tests {
         assert!(!injection_agrees(&n, &missing));
         a.detect[0] ^= 1;
         assert!(!injection_agrees(&n, &a));
+        let mut tally = SweepTally {
+            harmless: 1,
+            total: 1,
+            ..SweepTally::default()
+        };
+        assert!(sweep_clean(&tally));
+        (tally.harmless, tally.missed) = (0, 1);
+        assert!(!sweep_clean(&tally));
     }
 
     /// A failure report names the case, the formula and the check, and ends
