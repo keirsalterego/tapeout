@@ -1,0 +1,260 @@
+# Parsing a formula
+
+The pipeline starts where the user does: with a line of text. This chapter builds the parser, the stage that turns `(a&b)|~c` into a tree the rest of tapeout can walk, or turns anything else into an error message that says what's wrong and how to fix it.
+
+In the Precision lane this stage matters more than its size suggests. Every hostile input a judge types, the empty string, the curly quotes from a word processor, thirty thousand brackets, `a && b` out of habit, lands here before it reaches anything else. So the parser has two jobs of equal weight: read every valid formula correctly, and refuse every invalid one with a message a person can act on, without ever panicking or running out of stack.
+
+All the code in this chapter is in `src/parse.rs` and `src/error.rs`, as of commit `dcede7b`.
+
+## What a parser produces
+
+A formula is text, and text is the wrong shape for a program that wants to pick gates. Parsing turns it into a **syntax tree**. Here's the tree for the running example:
+
+```text
+        |
+       / \
+      &   ~
+     / \   \
+    a   b   c
+```
+
+Every inner node is an operator and every leaf is an input name or a constant. The brackets are gone: the shape of the tree now says what they said, that `a&b` is worked out before the `|`.
+
+In the code the tree is an enum, `Expr`, with one variant per thing the grammar can produce: `Var(String)`, `Const(bool)`, `Not`, `And`, `Or` and `Xor`, the last four holding their children in `Box`es (a type can't contain itself by value, but it can contain a pointer to itself). The parser returns a `Design`, which is a list of outputs, each a name and an `Expr`. An output you don't name is called `out`.
+
+## The grammar
+
+This is the whole language, one rule per line. Whitespace (space, tab, CR and LF) is allowed between any two tokens.
+
+```text
+input      := assignment (';' assignment)* ';'?
+assignment := (ident '=')? expr          -- lookahead: ident, then '='
+expr       := xor ('|' xor)*             -- loosest
+xor        := and ('^' and)*
+and        := unary ('&' unary)*
+unary      := ('~' | '!') unary | atom   -- each ~ or ! adds 1 to depth
+atom       := ident | '0' | '1' | '(' expr ')'   -- each ( adds 1 to depth
+ident      := [a-z][a-z0-9_]*, at most 8 characters
+```
+
+The parser is **recursive descent**: one function per rule, and each function calls the functions for the rules below it. Reading the code is reading the grammar.
+
+Precedence falls out of which rule calls which. An `expr` is built from `xor`s, which are built from `and`s, which are built from `unary`s. So `&` groups before `^`, `^` before `|`, and `~` binds tightest of all. That's the order C and Rust use for their bitwise operators, so `a | b & c` means `a | (b & c)` here too. The test `parses_precedence` pins exactly that: `a | b & ~c` must parse to `Or(a, And(b, Not(c)))`.
+
+Here's the loosest level, OR:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:parse_expr}}
+```
+
+and the tightest binary level, AND:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:parse_and}}
+```
+
+XOR, in between, has the same shape. The `while` loop is what makes each operator left-associative: every new operand is attached to everything parsed so far, so `a|b|c` becomes `(a|b)|c`. Writing the rule with recursion on the right would have produced `a|(b|c)` instead.
+
+`!` is a second spelling of `~`. Programmers type it out of habit, and refusing it would punish them for that. Both become `Expr::Not`, and the test `bang_is_not` checks that `!a` and `~a` give the same tree.
+
+## Tokens before trees: the lexer
+
+The parser doesn't read characters. A lexer runs once, up front, and cuts the text into tokens:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:lex}}
+```
+
+A few decisions live in this one function.
+
+- **Names are read greedily.** `abc1` is one name. A name can't start with a digit, so `1a` is the constant `1` followed by the name `a`, and the parser will report a missing operator between them.
+- **A name over 8 characters becomes a `LongName` token**, which the parser reports as "too long" when it gets there.
+- **The lexer stops at the earliest character it can't use**, and leaves an error token there. That keeps errors in left-to-right order. In `a b é`, the missing operator at column 3 is reported, not the `é` at column 5; the test `leftmost_error_wins` checks exactly that case.
+
+Every character outside the language becomes a `Bad` token, and that includes every non-ASCII character. That fact comes back when we get to columns.
+
+## The depth guard
+
+Recursive descent has one danger. Every `(` makes the parser call itself again, and a hostile input can nest as deep as it likes. If the recursion goes deep enough, the program runs out of stack.
+
+In Rust a stack overflow isn't a panic. The runtime prints "has overflowed its stack" and aborts the process, and `catch_unwind` can't catch it, so the exit-2 safety net from the rules chapter would never get a chance to run. The only defence is to make sure the recursion can never go that deep. (I checked the abort behaviour on a scratch program: `catch_unwind` around unbounded recursion still ends in "fatal runtime error: stack overflow, aborting".)
+
+So the parser counts its depth explicitly:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:depth_guard}}
+```
+
+The whole guard is in the order of operations. Every `(` and every `~` or `!` calls `enter` *before* the parser reads what it encloses, so the 33rd level is refused before any recursion happens for it. Here's the only place the parser recurses, the bracketed atom:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:parse_atom}}
+```
+
+`enter` runs, and only then does `self.expr()` go a level deeper. When the `)` has been checked, the level is given back with `self.depth -= 1`.
+
+The other nesting operator, NOT, doesn't recurse at all:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:parse_unary}}
+```
+
+The grammar rule for `unary` is recursive, but its recursion has a simple shape: any number of NOTs, then one atom. So the code counts the NOTs in a loop, reads the atom, and wraps it that many times. Each NOT still counts one level and is refused past 32, but a long chain of `~` costs no stack.
+
+Why a counter, when the 256-byte length limit already caps nesting at 255 levels? Because how much stack 255 levels of recursion takes depends on frame sizes the compiler chooses, which differ between platforms and optimisation levels. A limit of 32 doesn't depend on any of that, and it gives the user a named error with a hint instead of a crash.
+
+Three tests pin the guard down:
+
+- `rejects_too_deep`: 33 `(` around an `a` is `TooDeep`. And 100,000 `(` is `TooLong { len: 100000 }`, because the length check runs before the parser ever sees the text.
+- `deep_unary_chain`: 255 `~` followed by `a`, the deepest nesting a 256-byte formula can hold, is `TooDeep`, not a stack overflow. It runs in the Windows CI job too, where the main thread's stack is 1 MB.
+- `depth_32_accepted_33_rejected`: 32 levels parse, of brackets and of `~`, and two 32-deep groups side by side parse too. That last case catches a counter that forgets to give a level back: it would refuse the second group.
+
+I rejected two alternatives. A parser generator would be a dependency, and tapeout has none. The shunting-yard algorithm parses without recursion at all, but on its own it doesn't check that operands and operators take turns (it happily reads `a b &`), so messages like "expected operand" would need a second state machine running beside it. With the depth bound, recursion is safe, and the grammar stays visible in the code.
+
+## The order of the checks
+
+Here's the entry point, with every check in the order it runs:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:parse}}
+```
+
+1. **Length**, in bytes, before anything is read. A huge argument costs nothing to refuse.
+2. **Syntax**, which includes the depth limit and the name-length limit, because both only make sense while reading. Syntax errors come out left to right.
+3. **The one-output guard**, explained below.
+4. **The naming rules** for designs with several outputs, in `check_names`.
+5. **The input count** and **name clashes**, in `finish`, which need every output's tree at once.
+
+The test `checks_run_in_spec_order` takes this one pair at a time: each input in it breaks two rules, and the earlier rule has to be the one reported. For example, 200 copies of `é` are 400 bytes and also full of bad characters, and the answer must be `TooLong { len: 400 }`.
+
+Length counts bytes, because bytes are what the operating system hands the program and what costs memory and time. The test `len_counts_bytes_not_chars` shows the difference: 128 `é` are exactly 256 bytes, so they pass the length check and fail on the `é` at column 1; 129 of them are 258 bytes and fail the length check. And `len_256_accepted_257_rejected` pins the edge: the running example padded with spaces to 256 bytes parses, and to 257 it doesn't.
+
+## Columns are characters
+
+Every syntax error carries a column, and the command line will echo the formula with a caret under it. The column is a 1-based **character** count from the start of the input:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:columns}}
+```
+
+Bytes and characters differ for anything outside ASCII: `é` is 2 bytes, and an emoji is 4. A caret placed by byte offset would land in the wrong place. The tests check both: in `a & é` the error is at column 5 (`rejects_uppercase_and_unicode`), and in `a & 😀` it's at column 5 too (`characters_quoted_safely_in_messages`).
+
+There's a second, quieter guarantee here. The lexer stops at the earliest non-ASCII character, and every non-ASCII character is an error, so everything *before* an error's column is ASCII. Each ASCII character takes one cell in a terminal, so the caret needs no table of character widths to line up. In practice `col` returns `at + 1`; it counts characters anyway, so the promise holds even if a non-ASCII token is ever allowed.
+
+The command line isn't wired up to print errors yet. When it is, the plan is this layout, shown here as the target format from my spec, not as program output:
+
+```text
+error: expected operand at column 4
+a &
+   ^
+hint: '&' needs a signal on each side, e.g. 'a & b'
+```
+
+## Messages that say how to fix it
+
+Every syntax error goes through one small function, `syntax`, which builds an `Error::Parse` from a column, a message and a hint, so no syntax error can leave without a hint. The texts are fixed in my spec, and the tests pin them word for word. Here are the main families, each with the test that pins it.
+
+**A missing operand.** The hint depends on the token *before* the gap, because that's the token missing its partner:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:operand_error}}
+```
+
+From `expected_operand_hint_follows_the_token_before_the_gap`:
+
+| Input | Message | Hint |
+|---|---|---|
+| `(` | `expected operand at column 2` | `type a formula, e.g. tapeout '(a&b)\|~c'` |
+| `a \|` | `expected operand at column 4` | `'\|' needs a signal on each side, e.g. 'a \| b'` |
+| `~` | `expected operand at column 2` | `'~' needs a signal after it, e.g. '~a'` |
+| `!` | `expected operand at column 2` | `'!' needs a signal after it, e.g. '!a'` |
+| `y = ;` | `expected operand at column 5` | `put a formula after '=', e.g. 'y = a & b'` |
+
+An empty formula is the same error at column 1, and a formula of three spaces puts it at column 4, after the spaces (`rejects_empty`).
+
+**Something wrong after an operand.** When an operand is complete, only certain tokens may follow it: `)` inside brackets, and `;` or the end at the top level. `end_operand` decides which mistake anything else is:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:end_operand}}
+```
+
+The tests `rejects_unbalanced` and `unclosed_paren_names_the_innermost_open_one` pin the bracket messages: `(a & b` gives `expected ')' at column 7 to close '(' at column 1` with the hint `add the missing ')', e.g. '(a & b)'`, and in `a & (b` the message names the `(` at column 5, the innermost one still open. Two operands in a row, as in `a b`, give `expected an operator at column 3`.
+
+**A character the language doesn't use.** The message quotes the character, and the hint guesses what you meant. Uppercase letters get `names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)`. `+`, `*` and `'`, which mean OR, AND and NOT in other notations, each get a hint naming the operator to use instead (`notation_hints`). Curly quotes and the non-breaking space, the two things copy-paste from a document brings in, get messages that say exactly that (`nbsp_and_smart_quotes_clear_error`). Anything else gets the list of characters a formula can use.
+
+A hostile input can hold characters a terminal would act on: an escape that clears the screen, a right-to-left override that reverses the rest of the line. Those never go into a message as themselves. They're written as their code point instead, so `a & \x1b[2J` gives `unexpected U+001B at column 5`, and `a`, U+202E, `b` gives `unexpected U+202E at column 2` (`characters_quoted_safely_in_messages`).
+
+**The limits.** These variants build their own text, and `display_and_hint_texts_match_spec` in `src/error.rs` pins each message and hint:
+
+| Error | Message | Hint |
+|---|---|---|
+| too long | `formula is 300 bytes; the limit is 256` | `4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms` |
+| too deep | `nesting deeper than 32 (parentheses and ~ both count)` | `remove redundant ( ) or ~~ pairs` |
+| long name | `name at column 1 is 9 characters long; the limit is 8` | `use a shorter name, e.g. 'a1'` |
+| five inputs | `5 inputs (a b c d e); the limit is 4` | `at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see "Why the limits"` |
+| name clash | `output name 'a' is also an input` | `name the output something else, e.g. 'y = a & b'` |
+| `out` clash | `input 'out' clashes with the default output name` | `name the output, e.g. 'y = out & a'` |
+
+The numbers in the messages come from the same constants the checks use, so a message can't drift from its limit. The hints are fixed text from my spec.
+
+## The programmer's operators
+
+People who write code all day type `a && b` without thinking. The brief asks judges to try "ambiguous" input, and these four are an obvious place to start. Each gets a message aimed at the character that gave it away and a hint naming what to write instead. From `notation_hints`:
+
+| Input | Message | Hint |
+|---|---|---|
+| `a && b` | `unexpected '&' at column 4` | `'&&' is not an operator here: use a single & for AND` |
+| `a \|\| b` | `unexpected '\|' at column 4` | `'\|\|' is not an operator here: use a single \| for OR` |
+| `a == b` | `unexpected '=' at column 4` | `'==' is not an operator here: for equal write ~(a ^ b)` |
+| `a != b` | `unexpected '!' at column 3` | `'!=' is not an operator here: for not-equal write a ^ b` |
+
+These are the one place the parser looks at raw characters instead of tokens, because the giveaway is two characters standing next to each other. In `operand_error`, the `doubled` closure checks whether the character just before an unexpected `&`, `|` or `=` is the same character. In `end_operand`, `then_eq` checks whether an `=` or `!` is followed straight away by `=`.
+
+For `&&`, `||` and `==` the caret goes on the second character, because the one before it parsed fine: `a &` is a reasonable start, and `a =` reads as naming an output called `a`. For `!=` it goes on the `!`, because a `!` right after an operand is already wrong. Spacing matters, as it should: `a ! = b` isn't `!=`, so it gets `expected an operator at column 3` (`comparisons_anywhere_get_the_programmer_hint`).
+
+## The one-output guard
+
+The grammar reads several outputs separated by `;`, so a chip can have a sum and a carry: `s = a^b; co = a&b`. With two or more outputs, every one must be named, no name may repeat, and no output may read another as an input. The two naming rules live in `check_names`; the third is the name-clash check in `finish`. Here are the naming rules:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:check_names}}
+```
+
+The stages after parsing don't handle two outputs yet. So for now `parse` refuses a second output at the door, with a clear error, instead of letting it fail somewhere further in. The guard is the `if guard` block in the entry point above. The test `semicolon_rejected_until_merged` pins its exact result for `s = a^b; co = a&b`: a parse error at column 8, the `;` between the outputs, with the message `multiple outputs are not supported in this build` and the hint `run one output at a time, e.g. 'co = a & b'`.
+
+Two details make the guard safe to lift later. It runs after the whole input has parsed, so a syntax error anywhere, even inside the second output, is still the one reported. And the multi-output rules are already tested, through a second entry point, `parse_outputs`, that skips the guard. That function is marked `#[cfg(test)]`, so it's compiled only for tests and no path in the program can skip the guard. A trailing `;` separates nothing, so `y = a&b;` is still one output and passes the guard (`trailing_semicolon_passes_the_guard`).
+
+## Two helpers for later stages
+
+The module has two more public pieces, both small.
+
+`eval` computes a formula on one row of its truth table. It's the reference LVS will compare the drawn chip against, row by row:
+
+```rust,noplayground
+{{#include ../../../src/parse.rs:eval}}
+```
+
+`vars[i]` takes bit `i` of the row number, so with inputs `[a, b]`, row 1 is a = 1, b = 0. A name that isn't in `vars` reads as 0. That's deliberate: synthesis will fold `a & 0 | b & c` down to a chip whose only inputs are b and c, and checking that chip means evaluating the original formula with the chip's input list, where the folded-away `a` must not matter. The shift is checked, so a name past bit 31 reads as 0 instead of panicking (`eval_ignores_positions_beyond_bit_31`).
+
+The other piece is a printer: `Display` for `Expr` writes a tree back as a formula with the fewest brackets that keep its shape. The test `printer_roundtrip_examples` checks that `a|b&~c`, `(a|b)&c`, `~(a^b)`, `a|(b|c)` and `a^(b^c)` print exactly as written and parse back to the same tree. A property test planned for later checks that printing and re-parsing any random formula gives back the same tree.
+
+## How it was built and tested
+
+The parser was built on its own branch and merged into `main` at 18:38:51 UTC. Git shows four commits (UTC, 18 December):
+
+| Time | Commit | What it did |
+|---|---|---|
+| 18:31:29 | `ea7c03f` | the grammar, the limits, caret columns and the error type, with their tests |
+| 18:34:03 | `d64bdb6` | `;` between outputs, behind the one-output guard |
+| 18:35:47 | `9db804e` | tests for the hostile inputs a judge would try |
+| 18:36:09 | `d52fded` | two doc comments corrected to say exactly what the code checks |
+
+The test table for this stage, every input and every expected error, was written into my plan before kickoff. The code and those tests then landed in the same commit, so git can't show a failing test committed before the code that fixed it, and I won't claim more than it shows. The hostile-input tests came after, and the commit message for `9db804e` records that I checked the depth and printer tests fail when I break the code they guard.
+
+At commit `dcede7b`, `cargo test` runs 45 tests in the parser module and 4 in the error module, and all of them pass.
+
+The binary doesn't print anything for a formula yet. `tapeout '(a&b)|~c'` exits 0 with no output, and so, for now, does a bad formula like `tapeout 'a &&'`, because the command line still only knows `--version`. The command-line chapter wires the parser's errors to the screen.
+
+## What's next
+
+The parser hands over a tree. The next stage, synthesis, turns that tree into gates: it's where `(a&b)|~c` becomes two NANDs, the way the crash course did it by hand.
