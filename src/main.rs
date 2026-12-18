@@ -260,14 +260,15 @@ fn cli() -> i32 {
 
 /// The exit code after a `verify` report reached stdout (`printed` is
 /// what writing it returned). The report names the failing case; if there
-/// is one, stderr gets the bug block saying how to rerun it, exit 2. If
-/// stdout itself failed, that error already decided the exit code.
+/// is one, stderr gets the bug block saying how to rerun it, exit 2, even if
+/// stdout failed too: a retry can fix a full disk, not the bug, so the bug
+/// is what the exit code reports.
 ///
 /// It's a function of its own so a test can hand it the failure that sound
 /// checkers never produce, and see the bug block it prints.
 fn verify_exit(v: &tapeout::verify::Verification, printed: i32, w: &mut impl Write) -> i32 {
     match v.failure {
-        Some(_) if printed == 0 => {
+        Some(_) => {
             let err = Error::VerifyFailed {
                 count: v.count,
                 seed: v.seed,
@@ -280,7 +281,8 @@ fn verify_exit(v: &tapeout::verify::Verification, printed: i32, w: &mut impl Wri
 
 /// The exit code after a `--break` report reached stdout. A planted fault
 /// that no check caught is a bug in tapeout: the report's last line says
-/// so, and stderr gets the bug block with a repro ending in `--break KIND`.
+/// so, and stderr gets the bug block with a repro ending in `--break KIND`,
+/// exit 2 whatever happened to stdout, as in [`verify_exit`].
 fn break_exit(
     p: &tapeout::plant::Planted,
     kind: &str,
@@ -288,7 +290,7 @@ fn break_exit(
     printed: i32,
     w: &mut impl Write,
 ) -> i32 {
-    if printed == 0 && !p.caught {
+    if !p.caught {
         let err = Error::BreakNotCaught {
             kind: kind.to_owned(),
         };
@@ -1035,14 +1037,17 @@ mod tests {
         ] {
             assert_hint(&tapeout::plant::plant(f, kind).expect_err(f), Some(f), hint);
         }
-        for no_hint in [
-            parse_args(&[]).unwrap_err(),
-            Error::Io("disk full".to_owned()),
-        ] {
-            let (code, text) = reported(&no_hint, None);
-            assert_eq!(code, 1);
-            assert!(!text.contains("hint:"), "{text}");
-        }
+        // A failed write is exit 1 too, so it gets a hint like the rest:
+        // the fix is where the output goes. The bare usage is the one exit 1
+        // without a hint, because it prints the usage itself.
+        assert_hint(
+            &Error::Io("disk full".to_owned()),
+            None,
+            "check the disk, or the file or pipe the output goes to",
+        );
+        let (code, text) = reported(&parse_args(&[]).unwrap_err(), None);
+        assert_eq!(code, 1);
+        assert!(!text.contains("hint:"), "{text}");
     }
 
     /// The exit codes, through `report`: every user error exits 1 (the
@@ -1252,8 +1257,8 @@ mod tests {
 
     /// The two failures sound checkers never produce, a `verify` design
     /// that fails a check and a `--break` fault nothing catches, still get
-    /// exit 2 and a bug block whose repro reruns exactly that command; and
-    /// when stdout already failed, its exit code stands.
+    /// exit 2 and a bug block whose repro reruns exactly that command, even
+    /// when stdout failed as well.
     #[test]
     fn unreachable_failures_still_report() {
         let mut v = verify(1, 1);
@@ -1265,7 +1270,7 @@ mod tests {
             text.contains("  repro: tapeout verify 1 --seed 0x1   ("),
             "{text}"
         );
-        assert_eq!(verify_exit(&v, 1, &mut Vec::new()), 1);
+        assert_eq!(verify_exit(&v, 1, &mut Vec::new()), 2);
         v.failure = None;
         assert_eq!(verify_exit(&v, 0, &mut Vec::new()), 0);
 
@@ -1282,8 +1287,10 @@ mod tests {
             text.contains("  repro: tapeout '(a&b)|~c' --break short   ("),
             "{text}"
         );
+        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 1, &mut Vec::new()), 2);
         p.caught = true;
         assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut Vec::new()), 0);
+        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 1, &mut Vec::new()), 1);
 
         // A site found and then lost is my bug too, and its repro keeps the
         // flag: without it the command runs the normal path and passes.

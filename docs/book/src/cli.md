@@ -211,11 +211,12 @@ Neither can catch everything. A stack overflow or an out-of-memory abort ends th
 ```
 
 - **A closed pipe is success.** `tapeout '(a&b)|~c' | head -1` closes the pipe once `head` has its line. Rust ignores SIGPIPE, so the write returns a `BrokenPipe` error instead of killing the process. The reader has everything it wanted, so tapeout exits 0, silently (`broken_pipe_no_panic`).
-- **A full disk is a failure.** The user asked for output and didn't get it, so it's exit 1 with the operating system's own reason:
+- **A full disk is a failure.** The user asked for output and didn't get it, so it's exit 1 with the operating system's own reason and, like every exit-1 error but the bare usage, a hint:
 
 ```text
 $ tapeout -V > /dev/full
 error: could not write output: No space left on device (os error 28)
+hint: check the disk, or the file or pipe the output goes to
 ```
 
 - **The flush is explicit.** Rust buffers stdout, and the flush it does at exit ignores errors, so without mine a failure on the last line would vanish and tapeout would exit 0 with output missing.

@@ -256,7 +256,8 @@ fn stdout_full_errors_cleanly() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        "error: could not write output: No space left on device (os error 28)\n"
+        "error: could not write output: No space left on device (os error 28)\n\
+         hint: check the disk, or the file or pipe the output goes to\n"
     );
 }
 

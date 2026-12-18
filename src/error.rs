@@ -328,12 +328,14 @@ impl Error {
     pub fn hint(&self) -> Option<String> {
         let hint = match self {
             Error::Parse { hint, .. } | Error::Usage { hint, .. } => return hint.clone(),
-            // There's nothing a user can change in the formula to fix a full
-            // disk, so a write failure gets no hint. Nor is there for a layout
-            // I got wrong: the formula was fine, and a hint would suggest
-            // otherwise. The CLI prints a repro line and a report link instead.
-            Error::Io(_)
-            | Error::Drc(_)
+            // A write failure exits 1 like bad input, and exit 1 promises a
+            // hint, so it gets one: the fix is in where the output goes, not
+            // in the formula.
+            Error::Io(_) => "check the disk, or the file or pipe the output goes to",
+            // There's nothing to hint for a layout I got wrong: the formula
+            // was fine, and a hint would suggest otherwise. The CLI prints a
+            // repro line and a report link instead.
+            Error::Drc(_)
             | Error::Lvs(_)
             | Error::VerifyFailed { .. }
             | Error::BreakSiteLost { .. }

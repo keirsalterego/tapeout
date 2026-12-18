@@ -178,7 +178,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | a tautology, `a \| ~a` | built, with a note that the output is always 1 (tautologies aren't detected; see Known limits) | `rejects_constant` |
 | **The environment** | | |
 | a closed pipe, `\| head -1` | exit 0, quietly | `broken_pipe_no_panic` |
-| stdout on a full disk (`> /dev/full`) | exit 1 with the OS's reason | `stdout_full_errors_cleanly` |
+| stdout on a full disk (`> /dev/full`) | exit 1 with the OS's reason, and a hint to check where the output goes | `stdout_full_errors_cleanly` |
 | stderr on a full disk | still exits 1, no panic | `stderr_full_still_exits_1` |
 | `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `color_enabled_truth_table`, `piped_output_has_no_color` |
 | **The one that needs both checks** | | |
