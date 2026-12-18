@@ -51,10 +51,10 @@
 //! connect it to, and DRC judges the metal against those labels. The
 //! [`Netlist`] it also takes supplies display names (`a`, `n3`, `out`) and
 //! nothing else. So DRC answers "did the router draw what it was asked to
-//! draw?", and LVS answers "was that what the formula needs?". `--break
-//! swap` shows why the split matters: it exchanges two pin labels before
-//! routing, the router faithfully wires the swapped labels, DRC passes, and
-//! only LVS catches it.
+//! draw?", and LVS answers "was that what the formula needs?". The split
+//! is what lets `--break swap` work: exchange two pin labels before routing,
+//! and the router faithfully wires the swapped labels, so DRC passes the
+//! layout and only LVS can catch the swap.
 //!
 //! # Bits that point the wrong way
 //!

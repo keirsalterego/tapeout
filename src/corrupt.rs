@@ -13,9 +13,9 @@
 //!
 //! This module is that saboteur. It knows how to make four kinds of damage,
 //! the [`Edit`] variants, and [`apply`] is the only way anything outside the
-//! router changes a finished layout. The negative tests, the `--break` flag
-//! and the corruption sweep all go through it, so "DRC catches a cut wire"
-//! means the same cut everywhere. That's also why the grid's mutable access
+//! router changes a finished layout. The negative tests go through it, and
+//! the `--break` flag and the corruption sweep are specified to as well, so
+//! "DRC catches a cut wire" means the same cut everywhere. That's also why the grid's mutable access
 //! is crate-private: a test can't poke tiles by hand and accidentally build a
 //! fault that no real edit could make.
 //!
@@ -46,9 +46,10 @@
 //!
 //! # The `--break` sites
 //!
-//! `tapeout '<formula>' --break <kind>` plants one fault and shows that the
-//! checks find it. Two of the kinds are layout edits, and their sites are
-//! chosen here, so the negative tests plant exactly what `--break` plants:
+//! `tapeout '<formula>' --break <kind>` is specified to plant one fault and
+//! show that the checks find it. Two of the kinds are layout edits, and
+//! their sites are chosen here, so the negative tests and `--break` plant
+//! exactly the same thing:
 //!
 //! - [`short_edits`] bridges the first two die inputs with a strip of M2 down
 //!   the die's west edge and a via onto each input pin. Two inputs tied
