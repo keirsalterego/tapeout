@@ -175,27 +175,14 @@ pub fn apply(l: &mut Layout, e: &Edit) {
 }
 // ANCHOR_END: apply
 
+// Hand-drawn layouts for the checker tests, drawn through `apply`.
+#[cfg(test)]
+pub(crate) mod fixtures;
+
 #[cfg(test)]
 mod tests {
+    use super::fixtures::blank;
     use super::*;
-    use crate::place::Placement;
-    use crate::route::Grid;
-
-    /// An empty `w` × `h` layout with no cells and no pins: the canvas for
-    /// the edit tests.
-    fn blank(w: usize, h: usize) -> Layout {
-        Layout {
-            placement: Placement {
-                cells: vec![],
-                io: vec![],
-                width: w,
-                height: h,
-                top: 0,
-                gap_x: vec![],
-            },
-            grid: Grid::new(w, h),
-        }
-    }
 
     /// A link edit writes both halves of the link, east on M1 and south on
     /// M2, and removing it clears both; nothing else on the grid changes.
