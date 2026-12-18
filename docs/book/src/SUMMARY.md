@@ -14,7 +14,7 @@
 - [Parsing a formula](parsing.md)
 - [Synthesis: from formula to gates]()
 - [Placement: a spot for every gate](placement.md)
-- [Routing: drawing the wires]()
+- [Routing: drawing the wires](routing.md)
 - [Extraction and DRC: reading the metal back]()
 - [LVS: does the layout compute the formula?]()
 - [The factory test: stuck wires and the smallest test set]()
