@@ -480,7 +480,6 @@ fn semantic_dont_care_note() {
 
 /// Spec §5.3 item 21: a constant output has nothing to build, exit 1.
 #[test]
-#[ignore = "waits for synthesis (Task 2: Constant)"]
 fn constant_exit_1() {
     let r = tapeout(["1"]);
     assert_eq!(r.code, 1);
@@ -496,7 +495,6 @@ fn constant_exit_1() {
 /// all tapeout sees is `a`. Spec §5.3 item 22's hint says so and shows the
 /// quoting.
 #[test]
-#[ignore = "waits for synthesis (Task 2: JustWire)"]
 fn bare_wire_hints_quoting() {
     let r = tapeout(["a"]);
     assert_eq!(r.code, 1);
@@ -512,7 +510,6 @@ fn bare_wire_hints_quoting() {
 /// After `--`, `verify` is a formula with one input named `verify`, never
 /// the subcommand.
 #[test]
-#[ignore = "waits for synthesis (Task 2: JustWire)"]
 fn verify_word_after_double_dash_is_expression() {
     let r = tapeout(["--", "verify"]);
     assert_eq!(r.code, 1);
@@ -529,7 +526,6 @@ fn verify_word_after_double_dash_is_expression() {
 /// running only the first word, `y`, would also exit 0, so this test can't
 /// tell the difference yet.)
 #[test]
-#[ignore = "waits for synthesis (Task 2: JustWire)"]
 fn multiple_args_are_joined() {
     let r = tapeout(["y", "=", "a", "^", "b"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
@@ -564,7 +560,6 @@ fn piped_output_has_no_color() {
 /// typed: a bare `a` was probably cut short by the shell, while `~~a` and
 /// `a&1` were typed in full and only simplify to a wire.
 #[test]
-#[ignore = "waits for synthesis (Task 2: JustWire)"]
 fn wire_hint_matches_input() {
     let shell = "hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'\n";
     let simplifies =
