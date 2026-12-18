@@ -640,9 +640,9 @@ pub fn redundant_line(faults: &[String], total: usize) -> Option<String> {
 ///
 /// Greedy filling is enough here: the words are short (a pattern is at most
 /// 4 characters, a fault name at most 10, an 8-letter net name and `/0`)
-/// and all the same kind, so there is no better break to look ahead for. I count characters, not bytes, though
-/// every word today is ASCII, so the count stays right if a name ever
-/// isn't.
+/// and all the same kind, so there is no better break to look ahead for.
+/// I count characters, not bytes, though every word today is ASCII, so the
+/// count stays right if a name ever isn't.
 fn wrap<S: AsRef<str>>(head: &str, words: impl IntoIterator<Item = S>) -> String {
     let mut out = head.to_string();
     let mut col = head.chars().count();
@@ -670,6 +670,25 @@ mod tests {
     use super::*;
     use crate::drc::Rule;
     use crate::place::fixtures;
+
+    /// A line may end exactly at column 80, the first line and a
+    /// continuation alike; a line that ends at 79 has no room for one more
+    /// ` x`; and the next word then starts a new line indented 2. Only these
+    /// near-misses catch an off-by-one in the column count: with words of one
+    /// length, a count one too high or too low rarely moves a break.
+    #[test]
+    fn wrap_fills_lines_to_exactly_80() {
+        for (lead, width) in [("bbbb", WIDTH), ("bbb", WIDTH - 1)] {
+            let mut words = vec!["a".repeat(77), lead.to_owned()];
+            words.extend(std::iter::repeat_n("x".to_owned(), 38));
+            let text = wrap("h:", &words);
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines.len(), 3, "{text}");
+            assert_eq!((lines[0].len(), lines[1].len()), (WIDTH, width));
+            assert_eq!(lines[1], format!("  {lead}{}", " x".repeat(37)));
+            assert_eq!(lines[2], "  x");
+        }
+    }
 
     /// The exit-0 verdict lines, word for word: the check name
     /// padded to 6 columns, `pass`, two spaces, the message. LVS counts
