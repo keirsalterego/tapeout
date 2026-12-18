@@ -32,5 +32,5 @@
 # Part IV: Shipping
 
 - [The README and the demo](readme-demo.md)
-- [How I used AI tools]()
+- [How I used AI tools](ai-tools.md)
 - [What I'd do next]()
