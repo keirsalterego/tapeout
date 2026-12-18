@@ -6,7 +6,7 @@
 
 - [Why I'm building this](why.md)
 - [The rules I set myself](rules.md)
-- [A crash course in chip design]()
+- [A crash course in chip design](crash-course.md)
 
 # Part II: The pipeline
 
