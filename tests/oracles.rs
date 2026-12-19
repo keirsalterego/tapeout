@@ -228,7 +228,7 @@ fn prop_demorgan_equivalent() {
 /// stuck wire in the scalar simulator, row by row, changes the output on
 /// exactly the rows the bit-parallel fault simulator said it would.
 #[test]
-fn prop_fault_sim_matches_literal_injection() {
+fn injection_matches_fault_sim_on_designs() {
     for (f, r) in designs() {
         let n = &r.extracted;
         for (fault, &detect) in r.atpg.faults.iter().zip(&r.atpg.detect) {

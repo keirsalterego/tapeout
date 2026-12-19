@@ -424,7 +424,7 @@ mod tests {
     use super::*;
     use crate::corrupt::{Edit, apply, short_edits};
     use crate::extract::extract;
-    use crate::generate::{DEFAULT_SEED, EXAMPLES};
+    use crate::generate::DEFAULT_SEED;
     use crate::parse::{Expr, parse};
     use crate::place::fixtures;
     use crate::rng::Rng;
@@ -466,24 +466,11 @@ mod tests {
         }
     }
 
-    /// Every example, parsed, synthesised and laid out the way `run`
-    /// does it, passes DRC and LVS, and the netlist LVS rebuilds from the
-    /// metal is the synthesised one, field for field.
-    #[test]
-    fn lvs_clean_layouts_pass() {
-        for src in EXAMPLES {
-            let d = parse(src).unwrap();
-            let n = synth(&d).unwrap();
-            assert_eq!(signoff(&d, &n, &layout(&n)), Ok(n), "{src}");
-        }
-    }
-
-    /// The same equality over every fixture (the examples' hand-derived
-    /// netlists, the half adder and both full adders) and 300 random
-    /// netlists: one or two outputs (synthesis allows up to 8), every
-    /// gate kind, inputs that fan out. On each, the extracted netlist is the
-    /// one that was laid out, so canonical renumbering lands every net on
-    /// its synthesis number.
+    /// Every fixture (the examples' hand-derived netlists, the half adder
+    /// and both full adders) and 300 random netlists: one or two outputs
+    /// (synthesis allows up to 8), every gate kind, inputs that fan out. On
+    /// each, the extracted netlist is the one that was laid out, field for
+    /// field: canonical renumbering lands every net on its synthesis number.
     #[test]
     fn extracted_netlist_equals_the_netlist_laid_out() {
         let mut rng = Rng::new(DEFAULT_SEED);

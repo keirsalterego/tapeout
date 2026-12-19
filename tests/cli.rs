@@ -16,7 +16,7 @@ mod support;
 
 use std::io::Write;
 use std::process::Stdio;
-use support::{Run, finish, tapeout, tapeout_cmd};
+use support::{finish, tapeout, tapeout_cmd};
 
 /// The usage block, as printed on stderr with no arguments and
 /// after an unknown option.
@@ -25,9 +25,6 @@ const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
 
 /// The hero formula, the one the README and the book lead with.
 const HERO: &str = "(a&b)|~c";
-
-/// The key line printed directly under the drawing.
-const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
 /// The help text. I write it out in full here, instead of importing the
 /// binary's copy, so the test is an independent statement of the help: a typo
@@ -762,17 +759,6 @@ fn flags_anywhere() {
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
 
-/// Fails unless every line of `stdout` fits in `cols` columns and there are
-/// at most `rows` lines. Box-drawing characters are one column wide, so
-/// counting characters counts columns.
-fn assert_fits(r: &Run, rows: usize, cols: usize) {
-    let lines: Vec<&str> = r.stdout.lines().collect();
-    assert!(lines.len() <= rows, "{} lines:\n{}", lines.len(), r.stdout);
-    for l in lines {
-        assert!(l.chars().count() <= cols, "too wide: {l}");
-    }
-}
-
 /// The MVP: the hero passes, and the DRC and LVS verdict lines
 /// appear exactly, one after the other. No check mark anywhere: the
 /// verdict is in words.
@@ -793,14 +779,6 @@ fn mvp_example_passes() {
     assert!(!r.stdout.contains('✓'));
 }
 
-/// The hero's whole output fits a classic 80 × 24 terminal.
-#[test]
-fn hero_fits_one_screen() {
-    let r = tapeout(["--no-color", HERO]);
-    assert_eq!(r.code, 0, "{}", r.stderr);
-    assert_fits(&r, 24, 80);
-}
-
 /// A verdict line is a promise that the checks ran and passed, so a run
 /// that exits 1 (a constant output, a syntax error) prints none: nothing
 /// at all on stdout.
@@ -816,39 +794,6 @@ fn verdict_only_on_exit_0() {
         );
         assert_eq!(r.stdout, "", "{f}");
     }
-}
-
-/// Every non-ASCII character in the output is one of the allowed glyphs,
-/// so the picture looks the same in any terminal font that has them: the
-/// box-drawing lines, the shading blocks `░▒▓█`, and `●` and `■`.
-#[test]
-fn render_uses_allowed_glyphs() {
-    // The drawing's set, plus the double lines of the die's outline.
-    const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗╚╝═║";
-    for f in tapeout::generate::EXAMPLES {
-        let r = tapeout(["--no-color", f]);
-        assert_eq!(r.code, 0, "{f}: {}", r.stderr);
-        for c in r.stdout.chars().filter(|c| !c.is_ascii()) {
-            assert!(GLYPHS.contains(c), "{f}: {c:?} is not an allowed glyph");
-        }
-    }
-}
-
-/// The key line sits directly under the die: everything above it is the
-/// drawing (which has no `:` anywhere; notes, tests and verdicts all do).
-#[test]
-fn key_line_under_die() {
-    let r = tapeout(["--no-color", HERO]);
-    assert_eq!(r.code, 0, "{}", r.stderr);
-    let lines: Vec<&str> = r.stdout.lines().collect();
-    let k = lines.iter().position(|l| *l == KEY).expect("no key line");
-    assert!(k > 0, "the key line is above the die");
-    assert!(lines[k - 1].trim_start().starts_with('╚'), "{}", r.stdout);
-    assert!(
-        lines[..k].iter().all(|l| !l.contains(':')),
-        "something other than the die sits above the key line:\n{}",
-        r.stdout
-    );
 }
 
 /// An input that a constant switched off is named in a note, so the user

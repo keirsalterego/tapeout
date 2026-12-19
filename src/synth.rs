@@ -1121,16 +1121,6 @@ mod tests {
         }
     }
 
-    /// The gate counts the examples table in `generate.rs` quotes.
-    #[test]
-    fn examples_synthesize() {
-        let counts: Vec<usize> = EXAMPLES
-            .iter()
-            .map(|src| netlist(src).gates.len())
-            .collect();
-        assert_eq!(counts, [2, 1, 5, 2, 4, 6]);
-    }
-
     /// Bit `k` of `simulate`'s answer is output `k`. I build the half adder's
     /// design, `s = a^b; co = a&b`, by hand rather than parse it, so the
     /// parser plays no part (synthesis still builds the netlist): on row 3

@@ -62,7 +62,7 @@ The printer puts in only the parentheses the parser's precedence needs. A child 
 
 **Every planted fault is caught** (`prop_every_planted_fault_caught`). All four `--break` kinds on every accepted design: caught, or cleanly refused for having no site. The `--break` chapter describes it.
 
-**The referee agrees with the extractor** (`oracle_partition_matches_extract`). The union-find partition and the flood-fill extractor connect the same pins on every accepted layout, as the sweep chapter needs them to.
+**The referee agrees with the extractor** (`prop_oracle_agrees_with_extract`). The union-find partition and the flood-fill extractor connect the same pins on every accepted layout, as the sweep chapter needs them to.
 
 **Every verdict line fits 80 columns** (`verdict_lines_fit_80_cols`). The verdict lines are what a judge reads first, and a wrapped line is harder to read.
 
@@ -88,7 +88,7 @@ The full adder's table isn't written out at all: it's arithmetic, `2·co + s = a
 - `prop_whitespace_invariant`: a space after every operator and bracket and a tab in front can't change a single byte of the output.
 - `prop_demorgan_equivalent`: `~(x&y)` and `~x|~y` are the same function, so tapeout must accept or reject both alike and, when it accepts, draw two chips with the same truth table.
 
-**The two fault simulators agree** (`prop_fault_sim_matches_literal_injection`): on every fault of 300 designs, forcing the wire in the scalar simulator changes the output on exactly the rows the bit-parallel one said.
+**The two fault simulators agree** (`injection_matches_fault_sim_on_designs`): on every fault of 300 designs, forcing the wire in the scalar simulator changes the output on exactly the rows the bit-parallel one said.
 
 And two tests that check the test machinery. `generator_reaches_every_feature` fails if the generator stops making any of the shapes the checks need to see: all four gate kinds, a wire that fans out, a redundant stuck wire, a design of the full 8 gates, `!` as well as `~`, named outputs and two outputs. A generator that quietly stopped making one of these would leave a hole in every random test at once. `many_outputs_pass` goes past the generator's two outputs, to designs with three to eight.
 

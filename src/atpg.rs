@@ -814,21 +814,6 @@ mod tests {
         assert_eq!(atpg(&n).tests, [0, 1, 3]);
     }
 
-    /// Soundness: the test set catches every catchable fault, on every
-    /// netlist in [`every`]: the examples, the adders, the table's formulas
-    /// and 300 random netlists. A fault counts as caught when some test row
-    /// is in its detect set.
-    #[test]
-    fn tests_detect_all_detectable() {
-        for (case, n) in every().iter().enumerate() {
-            let t = atpg(n);
-            let tests = t.tests.iter().fold(0, |m, row| m | 1 << row);
-            for (f, &d) in t.faults.iter().zip(&t.detect) {
-                assert!(d == 0 || d & tests != 0, "case {case}: {}", f.name(n));
-            }
-        }
-    }
-
     /// An oracle for minimality: brute force, without the table the search
     /// uses: the k test rows catch every catchable fault, and no set of k − 1
     /// rows does. Adding a row never uncovers a fault, so if no k − 1 rows

@@ -222,7 +222,7 @@ fn regressions_corpus_passes() {
         ("prop_synth_preserves_function", synth_preserves_function),
         ("prop_atpg_sound_and_minimal", atpg_sound_and_minimal),
         ("verdict_lines_fit_80_cols", verdict_lines_fit),
-        ("oracle_partition_matches_extract", oracle_matches_extract),
+        ("prop_oracle_agrees_with_extract", oracle_matches_extract),
     ];
     let mut checked = 0;
     for case in corpus().iter().filter(|c| c.index.is_none()) {
@@ -349,8 +349,8 @@ fn verdict_lines_fit_80_cols() {
 
 /// The oracle and the extractor agree on every accepted layout.
 #[test]
-fn oracle_partition_matches_extract() {
-    check_all("oracle_partition_matches_extract", oracle_matches_extract);
+fn prop_oracle_agrees_with_extract() {
+    check_all("prop_oracle_agrees_with_extract", oracle_matches_extract);
 }
 
 /// No generated design is ever refused by tapeout itself: each one is
