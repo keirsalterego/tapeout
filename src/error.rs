@@ -620,7 +620,9 @@ impl std::error::Error for Error {}
 
 /// Quotes one character for an error message, following the rule below.
 ///
-/// - A printable character goes in single quotes: `'A'`, `'é'`, `'😀'`.
+/// - A printable character goes in single quotes: `'A'`. Outside ASCII its
+///   code point follows, `'é' (U+00E9)`, because a Cyrillic `а` looks
+///   exactly like a Latin `a`.
 /// - The single quote itself goes in double quotes, `"'"`, because `'''`
 ///   is unreadable.
 /// - A character the terminal would act on or wouldn't show is written as
@@ -639,8 +641,13 @@ pub(crate) fn quote_char(c: char) -> String {
         format!("U+{:04X}", u32::from(c))
     } else if c == '\'' {
         "\"'\"".to_owned()
-    } else {
+    } else if c.is_ascii() {
         format!("'{c}'")
+    } else {
+        // A Cyrillic `а` prints exactly like a Latin `a`, and "unexpected
+        // 'a'" next to a hint that allows a-z would make no sense; the code
+        // point tells them apart.
+        format!("'{c}' (U+{:04X})", u32::from(c))
     }
 }
 
@@ -859,8 +866,9 @@ mod tests {
         let cases = [
             ('A', "'A'"),
             ('\'', "\"'\""),
-            ('é', "'é'"),
-            ('😀', "'😀'"),
+            ('é', "'é' (U+00E9)"),
+            ('😀', "'😀' (U+1F600)"),
+            ('\u{430}', "'\u{430}' (U+0430)"),
             ('\u{1b}', "U+001B"),
             ('\0', "U+0000"),
             ('\u{7f}', "U+007F"),

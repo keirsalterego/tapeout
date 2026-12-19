@@ -158,13 +158,17 @@ Every row below is a test. Every user error exits 1 with a hint saying how to fi
 | a wire, `'~~a'`, `'a&1'` | it simplifies to just input a | `wire_hint_matches_input` |
 | unquoted shell, `tapeout a&b` | the shell ate `&b`; the hint says to quote | `bare_wire_hints_quoting` |
 | **Malformed** | | |
-| unicode, emoji, `é` | named, with the caret under it | `caret_aligns_after_tab_and_wide_char` |
+| unicode, emoji, `é` | named, with its code point and the caret under it | `caret_aligns_after_tab_and_wide_char` |
+| a Cyrillic `а`, which looks exactly like `a` | named with its code point, `'а' (U+0430)`, so it can't pass for an `a` | `notation_hints`, `quote_char_follows_its_rule` |
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
 | right-to-left override, zero-width space, combining accent, Hangul filler | named by code point; shown as `?` in the echo, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
 | a 100 KB `--break`, `--seed` or count value | echoed cut to 40 characters and `...`, one line | `echoed_cuts_long_values` |
 | uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
 | `&&`, `\|\|`, `==`, `!=` | a hint naming the operator to use | `notation_hints` |
+| `not a`, `a and b`, `¬a`, `a ∧ b`, `a -> b`, `a <-> b` | a hint with the symbol, or the formula, to write instead | `notation_hints` |
+| `a & 10`, `a ^ 0x1` | the constants are the single digits 0 and 1 | `notation_hints` |
+| `y=a&b z=a\|b`, a missing `;` | separate outputs with `;` | `notation_hints` |
 | non-UTF-8 argument | argument 1 is not valid UTF-8 | `non_utf8_arg_exit_1` |
 | unknown flag, `-a` | the usage and a hint; for NOT write `~a` | `unknown_flag_usage`, `dash_a_hints_not` |
 | **Huge** | | |
@@ -176,6 +180,7 @@ Every row below is a test. Every user error exits 1 with a hint saying how to fi
 | `a \| b & c` | `a \| (b & c)`: `~` binds tightest, then `&`, `^`, `\|` | `parses_precedence` |
 | `tapeout verify` vs `tapeout -- verify` | the command vs. the formula `verify` | `verify_word_after_double_dash_is_expression` |
 | `y = a = b`, a repeated output name | refused, with the column of the second `=` or name | `grammar_edge_cases`, `duplicate_output_rejected` |
+| `a & false`, `y = true \| a` | refused: the constants are 0 and 1, and the hint names the digit | `notation_hints` |
 | an input or output named `n3` | refused: `n0`, `n1`, ... name the chip's internal wires, and one label must mean one wire | `notation_hints` |
 | `--break` or `--seed` twice; `verify +5` | refused: plant one fault per run; one seed per run; counts and seeds are plain digits | `break_unknown_kind_usage`, `every_user_error_has_hint` |
 | a tautology, `a \| ~a` | built, with a note that the output is always 1 (tautologies aren't detected; see Known limits) | `rejects_constant`, `constant_output_note` |

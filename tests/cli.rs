@@ -90,7 +90,8 @@ fn caret_aligns_after_tab_and_wide_char() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        format!("error: unexpected 'é' at column 5\na?& é\n    ^\n{HINT_CHARS}")
+        "error: unexpected 'é' (U+00E9) at column 5\na?& é\n    ^\n\
+         hint: names use the plain letters a-z: retype this one\n"
     );
     // An emoji is 4 bytes and, in most terminals, two cells wide; the
     // column counts characters, so it is column 5 too and the caret sits
@@ -99,7 +100,7 @@ fn caret_aligns_after_tab_and_wide_char() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        format!("error: unexpected '😀' at column 5\na?& 😀\n    ^\n{HINT_CHARS}")
+        format!("error: unexpected '😀' (U+1F600) at column 5\na?& 😀\n    ^\n{HINT_CHARS}")
     );
 }
 

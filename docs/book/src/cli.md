@@ -143,13 +143,13 @@ a ?& b
 hint: formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces
 
 $ tapeout $'a\t& é'
-error: unexpected 'é' at column 5
+error: unexpected 'é' (U+00E9) at column 5
 a?& é
     ^
-hint: formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces
+hint: names use the plain letters a-z: retype this one
 ```
 
-In the last one, `é` is printed as itself, because it's printable; it's an error only because the language doesn't use it. The tab before it became one `?`, and the caret sits under the `é` at column 5.
+In the last one, `é` is printed as itself, because it's printable, with its code point after it: a Cyrillic `а` prints exactly like a Latin `a`, and only the code point (U+0430) shows the difference. It's an error only because names use the plain letters a-z. The tab before it became one `?`, and the caret sits under the `é` at column 5.
 
 That used to be two rules. The message named invisible characters by code point, while the echo printed them raw, so a right-to-left override in the formula still reversed the echo line. That was the hostile tester's first finding (F1 in commit `1752c8c`), and the fix made `is_invisible` the one rule for both. It's a hand-picked list of ranges, not the whole Unicode `Cf` table, because std has none; the code marks that with a `shortcut:` comment saying what to do when someone finds a character it misses. `invisible_chars_escaped_in_error_echo` sends eight of them through the real binary, from U+202E to a variation selector, and `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
 

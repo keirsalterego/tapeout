@@ -1015,7 +1015,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
     #[rustfmt::skip]
-    const FORMULA_HINTS: [(&str, &str); 42] = [
+    const FORMULA_HINTS: [(&str, &str); 51] = [
         ("", "type a formula, e.g. tapeout '(a&b)|~c'"),
         ("a &", "'&' needs a signal on each side, e.g. 'a & b'"),
         ("a |", "'|' needs a signal on each side, e.g. 'a | b'"),
@@ -1041,7 +1041,16 @@ mod tests {
         ("‘a & b’", "that is a typographic quote from a document; type a plain ' instead"),
         ("“a & b”", "that is a typographic quote from a document; type a plain ' instead"),
         ("a\u{a0}& b", "retype the spaces; copy-paste brought in a non-breaking space"),
-        ("a & é", "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces"),
+        ("a & é", "names use the plain letters a-z: retype this one"),
+        ("a & 😀", "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces"),
+        ("a & false", "write 0 for false"),
+        ("not a", "'not' is a name here: for NOT write ~, e.g. '~a'"),
+        ("y=a&b z=a|b", "separate outputs with ;, e.g. 's = a^b; co = a&b'"),
+        ("a ∧ b", "'∧' is AND in logic notation: write &"),
+        ("a -> b", "there's no implication operator: for a -> b write ~a | b"),
+        ("a <-> b", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
+        ("a & 10", "the constants are the single digits 0 and 1"),
+        ("a ^ 0x1", "the constants are the single digits 0 and 1; there's no hex"),
         ("abcdefghi & b", "use a shorter name, e.g. 'a1'"),
         ("a&b&c&d&e", "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""),
         ("a = a & b", "rename the output: inputs and outputs need different names, and outputs can't feed each other"),

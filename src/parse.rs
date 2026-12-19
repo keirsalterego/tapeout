@@ -892,13 +892,15 @@ impl<'s> Parser<'s> {
     ///   still open, naming the `(`.
     /// - `)` with nothing open: "unexpected ')'".
     /// - `=`: "write one 'name = formula' per output", unless another `=`
-    ///   follows right after it, which makes it the programmer's `==`.
+    ///   follows right after it, which makes it the programmer's `==`, or a
+    ///   `>`, which makes it an implication arrow.
     ///   (Nothing to check before it: here the character before is always the
     ///   end of an operand.)
     /// - `!` followed by `=`: the programmer's `!=`, with the caret
     ///   on the `!`.
     /// - a name, constant, `(`, `~` or a lone `!`: two operands in a row,
-    ///   "expected an operator".
+    ///   "expected an operator", with the hint [`Parser::missing_operator`]
+    ///   picks.
     /// - an error token from the lexer: its own message.
     ///
     /// The `==` error's column is on the *second* `=`, which is what
@@ -909,12 +911,7 @@ impl<'s> Parser<'s> {
     fn end_operand(&self, open: Option<usize>) -> Result<(), Error> {
         let t = self.peek(0);
         let col = self.col(t.at);
-        let then_eq = self.byte(t.at + 1) == Some(b'=');
-        let digit_before =
-            t.at.checked_sub(1)
-                .and_then(|i| self.byte(i))
-                .filter(u8::is_ascii_digit)
-                .map(char::from);
+        let then = |c: u8| self.byte(t.at + 1) == Some(c);
         Err(match (t.tok, open) {
             (Tok::RParen, Some(_)) | (Tok::Semi | Tok::End, None) => return Ok(()),
             (Tok::Semi | Tok::End, Some(open)) => syntax(
@@ -930,28 +927,56 @@ impl<'s> Parser<'s> {
                 format!("unexpected ')' at column {col}"),
                 "remove it, or add the matching '(' before it",
             ),
-            (Tok::Eq, _) if then_eq => programmer_op('=', col),
+            (Tok::Eq, _) if then(b'=') => programmer_op('=', col),
+            (Tok::Eq, _) if then(b'>') => unexpected('=', col, IMPLIES),
             (Tok::Eq, _) => unexpected('=', col, "write one 'name = formula' per output"),
-            (Tok::Not('!'), _) if then_eq => programmer_op('!', col),
-            (Tok::Bad(c), _) => bad_char(c, col),
+            (Tok::Not('!'), _) if then(b'=') => programmer_op('!', col),
+            (Tok::Bad(c), _) => bad_char(c, col, self.byte(t.at + c.len_utf8())),
             (Tok::LongName(len), _) => Error::IdentTooLong { col, len },
-            // `1a`: a name typed with a digit first lexes as the constant
-            // `1` and then the name `a`, so it lands here; say what's wrong
-            // with the name rather than ask for an operator.
-            (Tok::Ident(name), _) if digit_before.is_some() => {
-                let d = digit_before.unwrap_or('1');
-                syntax(
-                    col,
-                    format!("expected an operator at column {col}"),
-                    format!("names start with a letter: write '{name}{d}', not '{d}{name}'"),
-                )
-            }
-            _ => syntax(
-                col,
-                format!("expected an operator at column {col}"),
-                "join signals with & | or ^, e.g. 'a & b'",
-            ),
+            _ => self.missing_operator(t, col, open.is_none()),
         })
+    }
+
+    /// The error for two operands in a row, `t` being the second (at column
+    /// `col`, `top` when no `(` is open). Usually the hint asks for an
+    /// operator between them, but a few shapes say more:
+    ///
+    /// - `y=a&b z=a|b`: a name and `=` at the top level start the next
+    ///   output, so what's missing is the `;` between the two.
+    /// - `10`, `00`: a constant is one digit, and two in a row lex as two
+    ///   constants. `0x1` is the same mistake: there's no hex.
+    /// - `1a`: a name typed with a digit first lexes as the constant `1` and
+    ///   then the name `a`, so say what's wrong with the name.
+    /// - `a and b`, `not a`: an operator word, under the caret or just
+    ///   before it, gets the symbol to use (see [`word_op`]).
+    fn missing_operator(&self, t: Token<'s>, col: usize, top: bool) -> Error {
+        let digit_before =
+            t.at.checked_sub(1)
+                .and_then(|i| self.byte(i))
+                .filter(u8::is_ascii_digit)
+                .map(char::from);
+        let before = (self.next.checked_sub(1).and_then(|i| self.toks.get(i))).map(|t| t.tok);
+        let hint = match (t.tok, digit_before) {
+            (Tok::Ident(_), _) if top && self.peek(1).tok == Tok::Eq => {
+                "separate outputs with ;, e.g. 's = a^b; co = a&b'".to_owned()
+            }
+            (Tok::Const(_), Some(_)) => "the constants are the single digits 0 and 1".to_owned(),
+            (Tok::Ident(name), Some('0')) if name.starts_with('x') => {
+                "the constants are the single digits 0 and 1; there's no hex".to_owned()
+            }
+            (Tok::Ident(name), Some(d)) => {
+                format!("names start with a letter: write '{name}{d}', not '{d}{name}'")
+            }
+            _ => [Some(t.tok), before]
+                .into_iter()
+                .find_map(|tok| match tok {
+                    Some(Tok::Ident(w)) => word_op(w),
+                    _ => None,
+                })
+                .unwrap_or("join signals with & | or ^, e.g. 'a & b'")
+                .to_owned(),
+        };
+        syntax(col, format!("expected an operator at column {col}"), hint)
     }
     // ANCHOR_END: end_operand
 
@@ -986,7 +1011,7 @@ impl<'s> Parser<'s> {
         let before = self.next.checked_sub(1).and_then(|i| self.toks.get(i));
         let starts_output = matches!(before.map(|t| t.tok), None | Some(Tok::Semi));
         match t.tok {
-            Tok::Bad(c) => return bad_char(c, col),
+            Tok::Bad(c) => return bad_char(c, col, self.byte(t.at + c.len_utf8())),
             Tok::LongName(len) => return Error::IdentTooLong { col, len },
             Tok::Op(op @ ('&' | '|')) if doubled(op as u8) => return programmer_op(op, col),
             Tok::Eq if doubled(b'=') => return programmer_op('=', col),
@@ -1033,9 +1058,16 @@ fn syntax(col: usize, msg: String, hint: impl Into<String>) -> Error {
     }
 }
 
-/// Refuses `n` followed only by digits (`n0`, `n3`, `n12`) as a name.
+/// Refuses `true` and `false`, and `n` followed only by digits (`n0`, `n3`,
+/// `n12`), as names.
 ///
-/// Those are the names every report gives the chip's internal wires (see
+/// `true` and `false` are legal names by the grammar, but whoever types
+/// `a & false` means the constant, and building an AND gate with a pin
+/// called `false` would answer a question they didn't ask (while `a & 0`
+/// is refused as a constant output). So they're refused, pointing at the
+/// digit to write.
+///
+/// The `n<digits>` names are the names every report gives the chip's internal wires (see
 /// `Netlist::net_name`): the output of gate 3 is `n3`. If an input could
 /// be called `n3` too, two different wires would print with one label, and
 /// a line like `planted: net n3 stuck at 0` could mean either. The checks
@@ -1044,6 +1076,17 @@ fn syntax(col: usize, msg: String, hint: impl Into<String>) -> Error {
 /// Renaming the internal wires instead would change every drawing and test
 /// row already written down, so the parser gives these few names up.
 fn reserved(name: &str, col: usize) -> Result<(), Error> {
+    if let Some(digit) = match name {
+        "false" => Some('0'),
+        "true" => Some('1'),
+        _ => None,
+    } {
+        return Err(syntax(
+            col,
+            format!("'{name}' at column {col} is reserved: the constants are 0 and 1"),
+            format!("write {digit} for {name}"),
+        ));
+    }
     let digits = name.strip_prefix('n').unwrap_or("");
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Ok(());
@@ -1086,6 +1129,12 @@ fn programmer_op(op: char, col: usize) -> Error {
 }
 // ANCHOR_END: programmer_op
 
+/// The hint for an arrow (`->`, `=>`, `→`, `⇒`): there's no implication
+/// operator, so it names the formula that computes one.
+const IMPLIES: &str = "there's no implication operator: for a -> b write ~a | b";
+/// The hint for a double arrow (`<->`, `↔`, `⇔`), likewise.
+const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
+
 /// The error for a character the language doesn't use at all.
 ///
 /// The message always says which character it was; the hint guesses what
@@ -1096,18 +1145,30 @@ fn programmer_op(op: char, col: usize) -> Error {
 ///   are allowed *inside* names, so the general hint ("formulas use a-z
 ///   0-9 _ ...") would contradict the error, while the lowercase one says
 ///   what's wrong: a name starts with a-z.
-/// - `+`, `*` and `'`: OR, AND and NOT in other notations.
+/// - `+`, `*` and `'`: OR, AND and NOT in other notations, and `¬ ∧ ∨ ⊕`,
+///   the textbook symbols. Arrows (`->`, `=>`, `<->`, `→`, `⇔`) get the
+///   formula that computes them, since there's no implication operator.
+///   `next` is the byte after `c`, which tells `->` from a lone `-`.
+/// - A letter outside ASCII (`é`, or a Cyrillic `а` that looks exactly like
+///   a Latin `a`): names use the plain letters a-z.
 /// - Typographic quotes and the non-breaking space: what copy-paste from a
 ///   document brings in. The non-breaking space gets named in words, since
 ///   quoting it would show a blank.
 /// - Anything else: the list of characters a formula can use.
 // ANCHOR: bad_char
-fn bad_char(c: char, col: usize) -> Error {
+fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {
     let hint = match c {
         'A'..='Z' | '2'..='9' | '_' => "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)",
         '+' => "'+' is not an operator here: use | for OR",
         '*' => "'*' is not an operator here: use & for AND",
+        '-' if next == Some(b'>') => IMPLIES,
+        '>' | '\u{2192}' | '\u{21d2}' => IMPLIES,
+        '<' | '\u{2194}' | '\u{21d4}' => IFF,
         '-' => "'-' is not an operator here: for NOT write ~a",
+        '\u{ac}' => "'¬' is NOT in logic notation: write ~a",
+        '\u{2227}' => "'∧' is AND in logic notation: write &",
+        '\u{2228}' => "'∨' is OR in logic notation: write |",
+        '\u{2295}' => "'⊕' is XOR in logic notation: write ^",
         // A quote as the very first character means the shell passed the
         // quotes through, which is what cmd does with single quotes; one
         // after a name is the maths habit of writing a' for NOT a.
@@ -1131,9 +1192,26 @@ fn bad_char(c: char, col: usize) -> Error {
                 "retype the spaces; copy-paste brought in a non-breaking space",
             );
         }
+        _ if c.is_alphabetic() => "names use the plain letters a-z: retype this one",
         _ => "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces",
     };
     unexpected(c, col, hint)
+}
+
+/// The hint for an English word typed as an operator (`a and b`, `not a`).
+/// The word lexes as a name, so the parser sees two operands in a row and
+/// would otherwise ask for an operator between them, which for `not a`
+/// points the wrong way.
+fn word_op(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "and" => "'and' is a name here: for AND write &, e.g. 'a & b'",
+        "or" => "'or' is a name here: for OR write |, e.g. 'a | b'",
+        "xor" => "'xor' is a name here: for XOR write ^, e.g. 'a ^ b'",
+        "not" => "'not' is a name here: for NOT write ~, e.g. '~a'",
+        "nand" => "'nand' is a name here: for NAND write ~(a & b)",
+        "nor" => "'nor' is a name here: for NOR write ~(a | b)",
+        _ => return None,
+    })
 }
 // ANCHOR_END: bad_char
 
@@ -1405,14 +1483,16 @@ mod tests {
             err("‘a & b’"),
             (
                 1,
-                "unexpected '‘' at column 1".to_owned(),
+                "unexpected '‘' (U+2018) at column 1".to_owned(),
                 "that is a typographic quote from a document; type a plain ' instead".to_owned()
             )
         );
     }
 
     /// Other notations get a hint naming the one to use: operators from
-    /// maths and from programming, uppercase names, and the reserved internal
+    /// maths, logic textbooks and programming, English operator words,
+    /// uppercase and non-ASCII letters, `true` and `false`, multi-digit
+    /// constants, a missing `;` between outputs, and the reserved internal
     /// wire names (as an input and as an output; `n`, `n3x` and `nb` stay
     /// ordinary names). The column of `&&`, `||` and `==` is their second
     /// character; for `!=` it is the `!`.
@@ -1427,7 +1507,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 11] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 32] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1439,6 +1519,27 @@ mod tests {
         ("a != b", 3, "unexpected '!' at column 3", "'!=' is not an operator here: for not-equal write a ^ b"),
         ("y = (a & n3) | ~c", 10, "'n3' at column 10 is reserved: n0, n1, ... name the chip's internal wires", "rename it, e.g. 'x3'"),
         ("n12 = a & b", 1, "'n12' at column 1 is reserved: n0, n1, ... name the chip's internal wires", "rename it, e.g. 'x12'"),
+        ("a & false", 5, "'false' at column 5 is reserved: the constants are 0 and 1", "write 0 for false"),
+        ("y = true | a", 5, "'true' at column 5 is reserved: the constants are 0 and 1", "write 1 for true"),
+        ("not a", 5, "expected an operator at column 5", "'not' is a name here: for NOT write ~, e.g. '~a'"),
+        ("a and b", 3, "expected an operator at column 3", "'and' is a name here: for AND write &, e.g. 'a & b'"),
+        ("a or b", 3, "expected an operator at column 3", "'or' is a name here: for OR write |, e.g. 'a | b'"),
+        ("a xor b", 3, "expected an operator at column 3", "'xor' is a name here: for XOR write ^, e.g. 'a ^ b'"),
+        ("nand(a & b)", 5, "expected an operator at column 5", "'nand' is a name here: for NAND write ~(a & b)"),
+        ("nor(a | b)", 4, "expected an operator at column 4", "'nor' is a name here: for NOR write ~(a | b)"),
+        ("y=a&b z=a|b", 7, "expected an operator at column 7", "separate outputs with ;, e.g. 's = a^b; co = a&b'"),
+        ("¬a", 1, "unexpected '¬' (U+00AC) at column 1", "'¬' is NOT in logic notation: write ~a"),
+        ("a ∧ b", 3, "unexpected '∧' (U+2227) at column 3", "'∧' is AND in logic notation: write &"),
+        ("a ∨ b", 3, "unexpected '∨' (U+2228) at column 3", "'∨' is OR in logic notation: write |"),
+        ("a ⊕ b", 3, "unexpected '⊕' (U+2295) at column 3", "'⊕' is XOR in logic notation: write ^"),
+        ("a -> b", 3, "unexpected '-' at column 3", "there's no implication operator: for a -> b write ~a | b"),
+        ("y = a => b", 7, "unexpected '=' at column 7", "there's no implication operator: for a -> b write ~a | b"),
+        ("a ⇒ b", 3, "unexpected '⇒' (U+21D2) at column 3", "there's no implication operator: for a -> b write ~a | b"),
+        ("a <-> b", 3, "unexpected '<' at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
+        ("a ⇔ b", 3, "unexpected '⇔' (U+21D4) at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
+        ("a & 10", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1"),
+        ("a ^ 0x1", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1; there's no hex"),
+        ("\u{430}&b", 1, "unexpected '\u{430}' (U+0430) at column 1", "names use the plain letters a-z: retype this one"),
     ];
 
     /// Printing then parsing gives the same tree back, and these
@@ -1646,7 +1747,7 @@ mod tests {
             ("\0", "unexpected U+0000 at column 1"),
             ("a\u{b}& b", "unexpected U+000B at column 2"),
             ("a\u{3000}& b", "unexpected U+3000 at column 2"),
-            ("a & 😀", "unexpected '😀' at column 5"),
+            ("a & 😀", "unexpected '😀' (U+1F600) at column 5"),
         ];
         for (src, msg) in cases {
             let (_, got, hint) = err(src);
