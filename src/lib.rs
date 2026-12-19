@@ -54,7 +54,7 @@ pub mod lvs;
 pub mod atpg;
 
 use error::Error;
-use parse::{Design, Expr, eval, row_count};
+use parse::{DEFAULT_OUTPUT, Design, Expr, bit, eval, row_count};
 use place::Placement;
 use route::Layout;
 use synth::Netlist;
@@ -191,6 +191,9 @@ pub fn notes(d: &Design) -> Vec<String> {
         }
     }
     for (name, e) in &d.outputs {
+        // A note names the output whenever the user did, as the errors do:
+        // `y = a & a` and `y = a` both say `output y`.
+        let named = named || name != DEFAULT_OUTPUT;
         let first = eval(e, &vars, 0);
         if (0..rows).all(|r| eval(e, &vars, r) == first) {
             let v = u8::from(first);
@@ -206,8 +209,7 @@ pub fn notes(d: &Design) -> Vec<String> {
         // The input this output copies, if any: bit `i` of the row is input
         // `i`'s value. A constant output was handled above, so at most one
         // input can match.
-        let copies =
-            (0..vars.len()).find(|&i| (0..rows).all(|r| eval(e, &vars, r) == (r >> i & 1 == 1)));
+        let copies = (0..vars.len()).find(|&i| (0..rows).all(|r| eval(e, &vars, r) == bit(r, i)));
         if let Some(input) = copies.and_then(|i| vars.get(i)) {
             out.push(if named {
                 format!(
@@ -355,7 +357,8 @@ mod tests {
 
     /// `b | ~b` is always 1, so `b` has a pin but can't change the answer. No
     /// constant appears in the formula, so only the truth table can find this.
-    /// What's left is `a & 1`, so the output is just `a`, and says so.
+    /// What's left is `a & 1`, so the output is just `a`, and says so,
+    /// naming it when the formula did.
     #[test]
     fn cancelled_input_note() {
         let d = parse("a & (b|~b)").unwrap();
@@ -365,6 +368,11 @@ mod tests {
                 "note: input b does not affect the output",
                 "note: the output always equals input a: the gates simplify to a wire",
             ]
+        );
+        // Named by the user, the output is named in the note too.
+        assert_eq!(
+            notes(&parse("y = a & (b|~b)").unwrap())[1],
+            "note: output y always equals input a: its gates simplify to a wire"
         );
     }
 
