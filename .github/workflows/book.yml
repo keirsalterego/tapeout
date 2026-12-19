@@ -1,0 +1,48 @@
+# The book: on every push to main, build docs/book with mdbook and publish it
+# on GitHub Pages, at the site-url book.toml gives (/tapeout/).
+#
+# Pages on a private repo needs a paid plan, so while tapeout is private the
+# job is skipped rather than left to fail; ci.yml still builds the book on
+# every push, so a broken chapter shows up there. Once the repo is public,
+# the first push (or a manual run of this workflow) publishes it. Pages has
+# to be switched to "GitHub Actions" as its source once, in the repo settings.
+name: book
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer push replaces a deploy still waiting.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  MDBOOK_VERSION: "0.5.4"
+
+jobs:
+  deploy:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the book
+        run: |
+          curl -fsSL "https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C /usr/local/bin mdbook
+          mdbook build docs/book
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          # book.toml builds into target/book, which git ignores.
+          path: target/book
+      - id: deploy
+        uses: actions/deploy-pages@v5
