@@ -1204,8 +1204,8 @@ mod tests {
         assert_eq!(code, 1, "{text}");
         assert!(text.ends_with(&format!("\nhint: {hint}\n")), "{text}");
         // Every line, the hint included, fits a classic 80-column terminal.
-        // (A pasted value is echoed cut to 40 characters, so one past about
-        // 30 can still push its line wider; none of these inputs is that.)
+        // A pasted value is echoed cut to 20 characters, which is what keeps
+        // even the longest of these lines inside it.
         assert!(text.lines().all(|l| l.chars().count() <= 80), "{text}");
     }
 
@@ -1507,9 +1507,9 @@ mod tests {
     /// cut at a character boundary (an `é` costs one, not two) with `...`.
     #[test]
     fn echoed_cuts_long_values() {
-        let forty = "é".repeat(ECHO_MAX);
-        assert_eq!(echoed(&forty), forty);
-        assert_eq!(echoed(&format!("{forty}x")), format!("{forty}..."));
+        let full = "é".repeat(ECHO_MAX);
+        assert_eq!(echoed(&full), full);
+        assert_eq!(echoed(&format!("{full}x")), format!("{full}..."));
         assert_eq!(echoed("a\tb"), "a?b");
         let huge = "x".repeat(100_000);
         let err = parse_args(&[OsString::from("a&b"), "--break".into(), (&huge).into()]);

@@ -127,7 +127,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
 | right-to-left override, zero-width space, combining accent, Hangul filler | named by code point; shown as `?` in the echo, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
-| a 100 KB `--break`, `--seed` or count value | echoed cut to 40 characters and `...`, one line | `echoed_cuts_long_values` |
+| a 100 KB `--break`, `--seed` or count value | echoed cut to 20 characters and `...`, one line | `echoed_cuts_long_values` |
 | uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
 | `&&`, `\|\|`, `==`, `!=` | a hint naming the operator to use | `notation_hints` |
 | `not a`, `a and b`, `¬a`, `a ∧ b`, `a -> b`, `a <-> b` | a hint with the symbol, or the formula, to write instead | `notation_hints` |

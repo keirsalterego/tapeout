@@ -80,7 +80,7 @@ usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
 hint: for NOT write ~a, e.g. tapeout '~a & b'
 ```
 
-`--frobnicate` looks like an option, so the hint points at `--help`. `--seed` is one, but `verify`'s, so outside `verify` its hint says `--seed goes with verify: tapeout verify 100 --seed 7`. `-a` is far more likely a formula: people write `-a` for "not a" in maths. An earlier version suggested `--` for that case, which only led to a second error from the parser; the hostile tester flagged it (finding F2 in commit `1752c8c`), and now the hint says how to write NOT. If a formula really does start with `-`, `--` passes it on, and the parser gives the `-` its own hint:
+`--frobnicate` looks like an option, so the hint points at `--help`. `--seed` is one, but `verify`'s, so outside `verify` its hint says `--seed goes with verify: tapeout verify 100 --seed 7`. `-a` is far more likely a formula: people write `-a` for "not a" in maths. But not every short word is: `-v`, `-help` and `-version` are what other tools take for verbose, help and version, so they get the `--help` hint, never the NOT one (`dash_a_hints_not` checks all three). An earlier version suggested `--` for that case, which only led to a second error from the parser; the hostile tester flagged it (finding F2 in commit `1752c8c`), and now the hint says how to write NOT. If a formula really does start with `-`, `--` passes it on, and the parser gives the `-` its own hint:
 
 ```text
 $ tapeout -- -a
@@ -191,6 +191,16 @@ Only the bare name keeps the shell hint, and `wire_hint_matches_input` checks al
 ```text
 $ tapeout -- verify
 error: output is just input verify: nothing to fabricate
+hint: verify runs the self-checks only as the first word: tapeout verify
+```
+
+The same hint catches the order mistake. In `tapeout --no-color verify 2000` the flag came first, so `verify` isn't the first word, and the formula `verify 2000` stops at the `2`. A parse error at column 8 of a formula that starts with `verify ` can only be that, so the hint says so (`verify_word_after_double_dash_is_expression`, which also checks that `verify & b c`, a formula that starts with the word but stops somewhere else, keeps the parser's own hint):
+
+```text
+$ tapeout --no-color verify 2000
+error: unexpected '2' at column 8
+verify 2000
+       ^
 hint: verify runs the self-checks only as the first word: tapeout verify
 ```
 
