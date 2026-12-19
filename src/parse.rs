@@ -1181,7 +1181,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 34] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 36] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1206,6 +1206,8 @@ mod tests {
         ("a ∧ b", 3, "unexpected '∧' (U+2227) at column 3", "'∧' is AND in logic notation: write &"),
         ("a ∨ b", 3, "unexpected '∨' (U+2228) at column 3", "'∨' is OR in logic notation: write |"),
         ("a ⊕ b", 3, "unexpected '⊕' (U+2295) at column 3", "'⊕' is XOR in logic notation: write ^"),
+        ("a ⊻ b", 3, "unexpected '⊻' (U+22BB) at column 3", "'⊻' is XOR in logic notation: write ^"),
+        ("−a", 1, "unexpected '−' (U+2212) at column 1", "'-' is not an operator here: for NOT write ~a"),
         ("a -> b", 3, "unexpected '-' at column 3", "there's no implication operator: for a -> b write ~a | b"),
         ("a & -> b", 5, "unexpected '-' at column 5", "there's no implication operator: for a -> b write ~a | b"),
         ("y = a => b", 7, "unexpected '=' at column 7", "there's no implication operator: for a -> b write ~a | b"),

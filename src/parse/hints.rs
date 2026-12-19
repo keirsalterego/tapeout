@@ -291,8 +291,9 @@ const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
 ///   are allowed *inside* names, so the general hint ("formulas use a-z
 ///   0-9 _ ...") would contradict the error, while the lowercase one says
 ///   what's wrong: a name starts with a-z.
-/// - `+`, `*` and `'`: OR, AND and NOT in other notations, and `¬ ∧ ∨ ⊕`,
-///   the textbook symbols. Arrows (`->`, `=>`, `<->`, `→`, `⇔`) get the
+/// - `+`, `*` and `'`: OR, AND and NOT in other notations, and `¬ ∧ ∨ ⊕ ⊻`,
+///   the textbook symbols. The minus sign `−` (U+2212), which a document
+///   puts where a `-` was typed, gets the hint the `-` gets. Arrows (`->`, `=>`, `<->`, `→`, `⇔`) get the
 ///   formula that computes them, since there's no implication operator.
 ///   `next` is the byte after `c`, which tells `->` from a lone `-`.
 /// - A letter outside ASCII (`é`, or a Cyrillic `а` that looks exactly like
@@ -310,11 +311,12 @@ fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {
         '-' if next == Some(b'>') => IMPLIES,
         '>' | '\u{2192}' | '\u{21d2}' => IMPLIES,
         '<' | '\u{2194}' | '\u{21d4}' => IFF,
-        '-' => "'-' is not an operator here: for NOT write ~a",
+        '-' | '\u{2212}' => "'-' is not an operator here: for NOT write ~a",
         '\u{ac}' => "'¬' is NOT in logic notation: write ~a",
         '\u{2227}' => "'∧' is AND in logic notation: write &",
         '\u{2228}' => "'∨' is OR in logic notation: write |",
         '\u{2295}' => "'⊕' is XOR in logic notation: write ^",
+        '\u{22bb}' => "'⊻' is XOR in logic notation: write ^",
         // A quote as the very first character means the shell passed the
         // quotes through, which is what cmd does with single quotes; one
         // after a name is the maths habit of writing a' for NOT a.
