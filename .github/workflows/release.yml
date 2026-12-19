@@ -69,6 +69,11 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      - name: Write the checksums
+        # One line per binary, in the format `sha256sum -c` reads. The smoke
+        # job checks every downloaded binary against it, so a release whose
+        # checksums are wrong fails its own pipeline.
+        run: cd out && sha256sum tapeout-* > SHA256SUMS && cat SHA256SUMS
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,7 +86,7 @@ jobs:
             *) kind=(--latest) ;;
           esac
           gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --title "tapeout $TAG" \
-            --notes "Binaries for Linux x86_64 (static, musl), macOS (Apple silicon and Intel) and Windows x86_64 (static C runtime). See the README for the one-line install and what to try first." \
+            --notes "Binaries for Linux x86_64 (static, musl), macOS (Apple silicon and Intel) and Windows x86_64 (static C runtime), and SHA256SUMS to check them with \`sha256sum -c --ignore-missing SHA256SUMS\`. See the README for the one-line install and what to try first." \
             "${kind[@]}"
 
   smoke:
@@ -124,6 +129,18 @@ jobs:
           fi
           chmod +x "$bin"
           echo "BIN=$bin" >> "$GITHUB_ENV"
+      - name: The download matches SHA256SUMS
+        run: |
+          if [ "$PRIVATE" = true ]; then
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O SHA256SUMS
+          else
+            curl -fsSLo SHA256SUMS "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SHA256SUMS"
+          fi
+          # macOS ships shasum, not sha256sum; both print the hash first.
+          want=$(grep "[ *]$ASSET\$" SHA256SUMS | cut -d' ' -f1)
+          got=$( (sha256sum "$BIN" 2>/dev/null || shasum -a 256 "$BIN") | cut -d' ' -f1)
+          echo "want $want"; echo "got  $got"
+          [ -n "$want" ] && [ "$want" = "$got" ]
       - name: --version
         run: |
           out=$("$BIN" --version)
