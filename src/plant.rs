@@ -67,7 +67,8 @@ pub struct Planted {
     /// then the `tests` line and the test rows), the check lines (DRC, LVS
     /// and ATPG; only DRC and LVS if nothing caught the fault) and the
     /// `caught:` line. A swap's `LVS FAIL` entry prints as two lines: its
-    /// remark goes under the message, so the block fits 80 columns.
+    /// remark goes under the message. Entries can still be wider than 80
+    /// columns with long names; [`crate::render::render_break`] folds them.
     pub lines: Vec<String>,
     /// Whether a check caught the fault. If not, it's a bug in tapeout.
     pub caught: bool,
@@ -173,7 +174,8 @@ fn checked(
             let how = msg.split(':').next().unwrap_or("structural").to_owned();
             lines.push(status_line("DRC", "pass", DRC_PASS));
             // The remark after the message goes on a line of its own, under
-            // the message, so a swap's block fits 80 columns.
+            // the message, so a swap's block with short names fits 80
+            // columns; `render_break` folds any line long names push wider.
             let msg = msg.replacen(" (functional", &format!("\n{:15}(functional", ""), 1);
             lines.push(status_line("LVS", "FAIL", &msg));
             lines.push(status_line("ATPG", "not run", "the layout failed LVS"));

@@ -197,8 +197,12 @@ pub fn render_break(p: &Planted, color: bool) -> String {
     out.push_str("\n     ");
     span(&mut out, ['X'].into_iter(), MARK, color);
     out.push_str(" the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)\n");
-    for line in &p.lines {
-        push_line(&mut out, line, color);
+    // A long net name can push a line past 80 columns; the rest of it goes
+    // on under the message column, where the swap's remark already sits.
+    for line in p.lines.iter().flat_map(|l| l.lines()) {
+        let mut words = line.split(' ');
+        let folded = wrap(words.next().unwrap_or(""), words, 15);
+        push_line(&mut out, &folded, color);
     }
     out
 }
@@ -611,7 +615,7 @@ pub fn tests_line(n: &Netlist, rows: &[u32]) -> String {
     let mut rows = rows.to_vec();
     rows.sort_unstable();
     let patterns = rows.iter().map(|&r| bits(r, names.len()));
-    wrap(&format!("tests ({}):", names.join(" ")), patterns)
+    wrap(&format!("tests ({}):", names.join(" ")), patterns, 2)
 }
 
 /// The redundant line: how many stuck wires no test can ever see, out of
@@ -629,20 +633,22 @@ pub fn redundant_line(faults: &[String], total: usize) -> Option<String> {
             "redundant: {} of {total} stuck wires can never change an output:",
             faults.len()
         );
-        wrap(&head, faults)
+        wrap(&head, faults, 2)
     })
 }
 
 /// Joins `head` and `words` with single spaces, breaking before any word
-/// that would end past column 80 and starting each continuation with a
-/// 2-space indent. Returns the lines joined by `\n`, with no final newline.
+/// that would end past column 80 and starting each continuation with
+/// `indent` spaces. Returns the lines joined by `\n`, with no final newline.
+/// Split on single spaces, a line's runs of spaces come back as empty
+/// words, so a line that already fits comes back unchanged.
 ///
 /// Greedy filling is enough here: the words are short (a pattern is at most
 /// 4 characters, a fault name at most 10, an 8-letter net name and `/0`)
 /// and all the same kind, so there is no better break to look ahead for.
 /// I count characters, not bytes, though every word today is ASCII, so the
 /// count stays right if a name ever isn't.
-fn wrap<S: AsRef<str>>(head: &str, words: impl IntoIterator<Item = S>) -> String {
+fn wrap<S: AsRef<str>>(head: &str, words: impl IntoIterator<Item = S>, indent: usize) -> String {
     let mut out = head.to_string();
     let mut col = head.chars().count();
     for w in words {
@@ -652,8 +658,8 @@ fn wrap<S: AsRef<str>>(head: &str, words: impl IntoIterator<Item = S>) -> String
             out.push(' ');
             col += 1 + len;
         } else {
-            out.push_str("\n  ");
-            col = 2 + len;
+            out.push_str(&format!("\n{:indent$}", ""));
+            col = indent + len;
         }
         out.push_str(w);
     }
@@ -680,7 +686,7 @@ mod tests {
         for (lead, width) in [("bbbb", WIDTH), ("bbb", WIDTH - 1)] {
             let mut words = vec!["a".repeat(77), lead.to_owned()];
             words.extend(std::iter::repeat_n("x".to_owned(), 38));
-            let text = wrap("h:", &words);
+            let text = wrap("h:", &words, 2);
             let lines: Vec<&str> = text.lines().collect();
             assert_eq!(lines.len(), 3, "{text}");
             assert_eq!((lines[0].len(), lines[1].len()), (WIDTH, width));

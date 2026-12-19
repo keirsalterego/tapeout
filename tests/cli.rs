@@ -551,7 +551,10 @@ fn verify_same_seed_same_output() {
 /// `short`, `open` and `swap` on the hero and the 6-gate full adder all exit
 /// 0 (the fault was caught), with the `planted:` line right before the check
 /// lines, exactly one FAIL, the later checks `not run`, the last line saying
-/// who caught it, and every line of the block within 80 columns.
+/// who caught it, and every line of the block within 80 columns. With
+/// 8-character names, the longest the README allows, a DRC, LVS or
+/// `planted:` line runs past 80; the rest of it goes on under the message,
+/// so every line of every kind still fits.
 #[test]
 fn break_verdict_lines() {
     for src in [HERO, "s = a^b^c; co = a&b | c&(a^b)"] {
@@ -585,6 +588,20 @@ fn break_verdict_lines() {
                 format!("caught: the planted {kind} was found by {by}"),
                 "{src} {kind}"
             );
+        }
+    }
+    let long = "carry_ou = carry_in ^ input_bb; sum_bits = carry_in & input_bb";
+    for kind in ["short", "open", "swap", "stuck"] {
+        let r = tapeout(["--no-color", long, "--break", kind]);
+        assert_eq!(r.code, 0, "{kind}: {}", r.stderr);
+        assert!(
+            r.stdout.lines().all(|l| l.chars().count() <= 80),
+            "{}",
+            r.stdout
+        );
+        if kind == "swap" {
+            let fold = "found net\n               input_bb\n               (functional";
+            assert!(r.stdout.contains(fold), "{}", r.stdout);
         }
     }
 }
