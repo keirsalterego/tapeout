@@ -36,7 +36,7 @@ That line itself was corrected by a review. The fresh-clone review agent, readin
 
 The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score with every survivor explained, the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 113 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
 
-The numbers carry the commit they were measured at, `b0a4150` for all of them except the mutation score, one 40-minute run at `304a088`, because the code kept moving after I measured. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
+The numbers carry the commit they were measured at, `b0a4150` for all of them except the mutation score, one 25-minute run at `0391f8d`, because the code kept moving after I measured. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
 
 ## Platform notes
 
