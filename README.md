@@ -184,6 +184,7 @@ Every row below is a test. Every user error exits 1 with a hint saying how to fi
 | an input or output named `n3` | refused: `n0`, `n1`, ... name the chip's internal wires, and one label must mean one wire | `notation_hints` |
 | `--break` or `--seed` twice; `verify +5` | refused: plant one fault per run; one seed per run; counts and seeds are plain digits | `break_unknown_kind_usage`, `every_user_error_has_hint` |
 | a tautology, `a \| ~a` | built, with a note that the output is always 1 (tautologies aren't detected; see Known limits) | `rejects_constant`, `constant_output_note` |
+| `a & a`, `a \| a&b` | built, with a note that the output always equals input a | `wire_by_logic_note` |
 | **The environment** | | |
 | a closed pipe, `\| head -1` | exit 0, quietly | `broken_pipe_no_panic` |
 | stdout on a full disk (`> /dev/full`) | exit 1 with the OS's reason, and a hint to check where the output goes | `stdout_full_errors_cleanly` |
@@ -243,7 +244,7 @@ Colour turns off for a pipe or a file, with `NO_COLOR` set, with `TERM=dumb`, an
 ## Known limits
 
 - No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice.
-- No tautology detection: `a & 0` folds to a constant and is refused, but `a & ~a` is built, with a note that its output is always 0.
+- No tautology detection: `a & 0` folds to a constant and is refused, but `a & ~a` is built, with a note that its output is always 0. Likewise `a & a` is built, with a note that it always equals input a, while `a & 1` folds to a wire and is refused.
 - Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (one fault per net, plus one per fan-out branch) on this netlist, not for the formula in general.
 - Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns; the designs on this page all fit 80 × 40 (test: `showcase_fits_80x40`).
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency.

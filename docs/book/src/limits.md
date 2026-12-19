@@ -88,7 +88,7 @@ note: input a does not affect the output
 note: the output is always 0, so some stuck wires can never change it
 ```
 
-(The drawing and the verdict lines left out.) tapeout notices afterwards, from the truth table, and says so, but it builds a chip with two gates for a function that needs none.
+(The drawing and the verdict lines left out.) tapeout notices afterwards, from the truth table, and says so, but it builds a chip with two gates for a function that needs none. The same goes for a formula that is a wire by logic: `a & a` is built as an AND gate, and its note reads `the output always equals input a: the gates simplify to a wire`, while `a & 1`, which folds to `a`, is refused.
 
 ## Big dies
 

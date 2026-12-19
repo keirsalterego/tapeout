@@ -146,10 +146,15 @@ pub fn run(src: &str) -> Result<Report, Error> {
 /// ignore some inputs, so those lines were noise around the one fact worth
 /// telling, an input nothing uses.
 ///
+/// An output whose every row equals one input's (`a & a`, `a | a&b`) gets a
+/// note too: its gates simplify to a wire. Synthesis refuses a formula that
+/// *folds* to a wire (`~~a`, `a&1`), but it doesn't simplify by logic, so
+/// these get built as written, and the note says what the chip amounts to.
+///
 /// The order is fixed, so the output is the same on every run: the inputs in
-/// sorted order, then one line per constant output, in formula order. An
-/// input of a constant output can get both kinds of line, because both
-/// statements are true.
+/// sorted order, then one line per constant output or wire, in formula
+/// order. An input of a constant output can get both kinds of line, because
+/// both statements are true.
 ///
 /// Notes never change the exit code: a design with notes still passes.
 ///
@@ -195,6 +200,23 @@ pub fn notes(d: &Design) -> Vec<String> {
                 )
             } else {
                 format!("note: the output is always {v}, so some stuck wires can never change it")
+            });
+            continue;
+        }
+        // The input this output copies, if any: bit `i` of the row is input
+        // `i`'s value. A constant output was handled above, so at most one
+        // input can match.
+        let copies =
+            (0..vars.len()).find(|&i| (0..rows).all(|r| eval(e, &vars, r) == (r >> i & 1 == 1)));
+        if let Some(input) = copies.and_then(|i| vars.get(i)) {
+            out.push(if named {
+                format!(
+                    "note: output {name} always equals input {input}: its gates simplify to a wire"
+                )
+            } else {
+                format!(
+                    "note: the output always equals input {input}: the gates simplify to a wire"
+                )
             });
         }
     }
@@ -333,10 +355,38 @@ mod tests {
 
     /// `b | ~b` is always 1, so `b` has a pin but can't change the answer. No
     /// constant appears in the formula, so only the truth table can find this.
+    /// What's left is `a & 1`, so the output is just `a`, and says so.
     #[test]
     fn cancelled_input_note() {
         let d = parse("a & (b|~b)").unwrap();
-        assert_eq!(notes(&d), ["note: input b does not affect the output"]);
+        assert_eq!(
+            notes(&d),
+            [
+                "note: input b does not affect the output",
+                "note: the output always equals input a: the gates simplify to a wire",
+            ]
+        );
+    }
+
+    /// `a & a` and `a | a&b` are just `a` by logic, though nothing folds
+    /// away, so they're built; the note says the chip amounts to a wire. An
+    /// output that equals an input inverted is a real inverter and gets none.
+    #[test]
+    fn wire_by_logic_note() {
+        for f in ["a & a", "a | a&b", "b & (a | b)"] {
+            let want = if f.starts_with('b') { "b" } else { "a" };
+            assert_eq!(
+                notes(&parse(f).unwrap()).last().map(String::as_str),
+                Some(
+                    format!(
+                        "note: the output always equals input {want}: the gates simplify to a wire"
+                    )
+                    .as_str()
+                ),
+                "{f}"
+            );
+        }
+        assert!(notes(&parse("~(a & a)").unwrap()).is_empty());
     }
 
     /// A formula where every input matters gets no notes at all, so the
@@ -363,7 +413,8 @@ mod tests {
     /// With two or more outputs, an input that some output ignores is
     /// normal and gets no note; only an input that no output uses does
     /// (`d` here, which cancels in `s` and is absent from `co`). A constant
-    /// output still gets its own line, naming it.
+    /// output still gets its own line, naming it, and so does `s`, which is
+    /// just input `a` once `d` cancels.
     #[test]
     fn two_output_notes_name_the_output() {
         let d = design(&["s = a & (d | ~d)", "co = a & b", "z = b & ~b"]);
@@ -371,6 +422,7 @@ mod tests {
             notes(&d),
             [
                 "note: input d does not affect any output",
+                "note: output s always equals input a: its gates simplify to a wire",
                 "note: output z is always 0, so some stuck wires can never change it",
             ]
         );
