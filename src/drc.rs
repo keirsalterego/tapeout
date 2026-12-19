@@ -291,13 +291,13 @@ fn meeting(g: &Grid, table: &[(&Pin, Option<usize>)], c: usize) -> Option<usize>
 
 // ANCHOR: gap
 /// Where piece `piece` of a broken net comes closest to the source's piece
-/// `home`: the first node of `piece`, in scan order, whose neighbour along
-/// its layer's direction, or whose other layer on the same tile, is on
-/// `home` without being linked to it. The tile returned is the north or
-/// west one of the pair, which for a cut wire is the tile `--break open`
-/// marks.
+/// `home`: the first node of `piece`, in scan order, whose other layer on
+/// the same tile, or whose neighbour along its layer's direction, is on
+/// `home` without being linked to it. For a neighbour, the tile returned is
+/// the north or west one of the pair, which for a cut wire is the tile
+/// `--break open` marks.
 ///
-/// That's where a wire was cut, or a via left out. `None` when the pieces
+/// That's where a via was left out, or a wire cut. `None` when the pieces
 /// are nowhere next to each other (a whole stretch of wire is missing), and
 /// then the caller reports at the broken pin instead. Time O(w · h).
 fn gap(g: &Grid, e: &Extraction, home: usize, piece: usize) -> Option<(usize, usize)> {
@@ -305,6 +305,17 @@ fn gap(g: &Grid, e: &Extraction, home: usize, piece: usize) -> Option<(usize, us
     let on = |n: usize, c: usize| e.component.get(n) == Some(&Some(c));
     for n in (0..e.component.len()).filter(|&n| on(n, piece)) {
         let (x, y, layer) = ((n / 2) % w, n / 2 / w, layer_of(n));
+        // Two layers of one tile in different pieces: a missing via. I look
+        // for this before the sideways neighbours because the router can
+        // draw two vias of one net side by side (`●●` where a track turns),
+        // and with the east one pulled out, its M1 also sits next to the
+        // west one's M1, unlinked. Checking sideways first reported that
+        // OPEN a tile west of the hole. On a clean layout a tile with both
+        // layers of one net always has its via, so a cut wire never reaches
+        // this branch and its mark doesn't move.
+        if on(n ^ 1, home) {
+            return Some((x, y));
+        }
         let dirs = match layer {
             Layer::M1 => [E, W],
             Layer::M2 => [N, S],
@@ -314,10 +325,6 @@ fn gap(g: &Grid, e: &Extraction, home: usize, piece: usize) -> Option<(usize, us
             if let Some((nx, ny)) = across.filter(|&(nx, ny)| on(node(w, nx, ny, layer), home)) {
                 return Some(if (ny, nx) < (y, x) { (nx, ny) } else { (x, y) });
             }
-        }
-        // Two layers of one tile in different pieces: a missing via.
-        if on(n ^ 1, home) {
-            return Some((x, y));
         }
     }
     None
@@ -675,6 +682,36 @@ mod tests {
         let (_, n) = hero();
         assert_eq!(check(&blank(0, 0), &n), []);
         assert_eq!(check(&blank(4, 3), &n), []);
+    }
+
+    /// Taking out any one via on a routed fixture is OPEN at that via's own
+    /// tile, and nothing else. The via climbing out of a driver's M1 pin is
+    /// the case that matters: there the source's piece is the M1 side and the
+    /// cut-off piece is the M2 track, so [`gap`] only finds the tile by
+    /// looking from an M2 node down to its M1 twin (`n ^ 1`). Mutation
+    /// testing showed nothing pinned that direction: with `n | 1` an M2 node
+    /// looked at itself, missed the via, and the OPEN fell back to the far
+    /// pin.
+    #[test]
+    fn removed_via_is_open_at_the_via() {
+        let mut vias = 0;
+        for n in fixtures::all() {
+            let clean = layout(&n);
+            let g = &clean.grid;
+            let tiles = (0..g.height()).flat_map(|y| (0..g.width()).map(move |x| (x, y)));
+            for (x, y) in tiles.filter(|&(x, y)| g.at(x, y).is_some_and(|t| t.via)) {
+                let mut l = clean.clone();
+                apply(&mut l, &Edit::Via { x, y, add: false });
+                assert_eq!(
+                    check(&l, &n),
+                    [(Rule::Open, x, y)],
+                    "via at x={x} y={y}: {n:?}"
+                );
+                vias += 1;
+            }
+        }
+        // Not vacuous: the fixtures have vias to take out.
+        assert!(vias > 20, "only {vias} vias");
     }
 
     /// The six names, as reports print them.
