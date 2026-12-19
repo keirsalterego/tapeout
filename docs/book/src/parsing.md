@@ -189,11 +189,11 @@ A hostile input can hold characters a terminal would act on: an escape that clea
 
 | Error | Message | Hint |
 |---|---|---|
-| too long | `formula is 300 bytes; the limit is 256` | `4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms` |
+| too long | `formula is 300 bytes; the limit is 256` | `4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms` |
 | too deep | `nesting deeper than 32 (parentheses and ~ both count)` | `remove redundant ( ) or ~~ pairs` |
 | long name | `name at column 1 is 9 characters long; the limit is 8` | `use a shorter name, e.g. 'a1'` |
-| five inputs | `5 inputs (a b c d e); the limit is 4` | `at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see "Why the limits"` |
-| name clash | `output name 'a' at column 1 is also an input` | `rename the output: inputs and outputs need different names, and outputs can't feed each other` |
+| five inputs | `5 inputs (a b c d e); the limit is 4` | `4 inputs keep every proof exhaustive (2^4 = 16 rows); see "Why the limits"` |
+| name clash | `output name 'a' at column 1 is also an input` | `rename the output; an output can't be an input or feed another output` |
 | `out` clash | `input 'out' clashes with the default output name` | `name the output, e.g. 'y = out & a'` |
 
 The numbers in the messages come from the same constants the checks use, so a message can't drift from its limit. The hints are fixed text, pinned word for word by that test.

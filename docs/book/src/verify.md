@@ -119,7 +119,7 @@ error: verify takes a count from 1 to 100000, got '200000'
 hint: tapeout verify 500
 
 $ tapeout verify 500 --seed zz
-error: --seed takes a number from 0 to 2^64 - 1 (decimal or 0x hex), got 'zz'
+error: --seed takes a number from 0 to 2^64 - 1, got 'zz'
 hint: tapeout verify 500 --seed 0x5EED
 ```
 

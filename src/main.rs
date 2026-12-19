@@ -86,7 +86,7 @@ options:
   -h, --help     this help          -V, --version   version and build
 
 exit codes: 0 all checks pass (or --break was caught) · 1 bad input ·
-            2 tapeout rejected its own layout (a bug; it says where to report it)
+            2 tapeout rejected its own layout (a bug; it says where to report)
 
 examples:
   tapeout '(a&b)|~c'
@@ -527,7 +527,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
         };
         if let Some(text) = seed_text {
             let msg = format!(
-                "--seed takes a number from 0 to 2^64 - 1 (decimal or 0x hex), got '{}'",
+                "--seed takes a number from 0 to 2^64 - 1, got '{}'",
                 echoed(text)
             );
             // A second `--seed` is refused like a second `--break`: one of
@@ -1095,14 +1095,14 @@ mod tests {
         ("a + b", "'+' is not an operator here: use | for OR"),
         ("a * b", "'*' is not an operator here: use & for AND"),
         ("a'", "use ~a for NOT"),
-        ("'a&b'", "the quotes reached tapeout, so your shell kept them; in cmd use \"...\""),
-        ("\"a&b\"", "the quotes reached tapeout, so your shell kept them; quote the formula only once"),
+        ("'a&b'", "your shell kept these quotes; in cmd use \"...\""),
+        ("\"a&b\"", "your shell kept these quotes; quote the formula only once"),
         ("a - b", "'-' is not an operator here: for NOT write ~a"),
         (")a", "remove it, or add the matching '(' before it"),
         ("=a", "write 'name = formula', e.g. 'y = a & b'"),
-        ("a & 0", "it simplifies to always 0; use a formula whose output can change, e.g. 'a & b'"),
+        ("a & 0", "it simplifies to always 0; use one whose output can change, e.g. 'a & b'"),
         ("p=a&b; q=a|b; r=a", "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'"),
-        ("y = a&b; z = y|c", "rename the output: inputs and outputs need different names, and outputs can't feed each other"),
+        ("y = a&b; z = y|c", "rename the output; an output can't be an input or feed another output"),
         ("‘a & b’", "that is a typographic quote from a document; type a plain ' instead"),
         ("“a & b”", "that is a typographic quote from a document; type a plain ' instead"),
         ("a\u{a0}& b", "retype the spaces; copy-paste brought in a non-breaking space"),
@@ -1117,14 +1117,14 @@ mod tests {
         ("a & 10", "the constants are the single digits 0 and 1"),
         ("a ^ 0x1", "the constants are the single digits 0 and 1; there's no hex"),
         ("abcdefghi & b", "use a shorter name, e.g. 'a1'"),
-        ("a&b&c&d&e", "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""),
-        ("a = a & b", "rename the output: inputs and outputs need different names, and outputs can't feed each other"),
+        ("a&b&c&d&e", "4 inputs keep every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""),
+        ("a = a & b", "rename the output; an output can't be an input or feed another output"),
         ("out & a", "name the output, e.g. 'y = out & a'"),
         ("a&b|c&d|a&c|b&d|a&d|b&c", "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates"),
         ("a|a|a|a|a|a|a|a|a|a", "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates"),
         ("1", "give it at least one input, e.g. 'a & b'"),
         ("s = a^b; co = 0", "give it at least one input, e.g. 'a & b'"),
-        ("a", "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"),
+        ("a", "if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'"),
         ("~~a", "it simplifies to just input a; use a formula with a gate, e.g. 'a & b'"),
         ("s = a^b; a&b", "write 'name = formula' for each, e.g. 's = a^b; co = a&b'"),
         ("s = a; s = b", "give each output its own name"),
@@ -1143,7 +1143,7 @@ mod tests {
             .collect();
         all.push((
             "a|".repeat(150),
-            "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms",
+            "4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms",
         ));
         all.push((
             format!("{}a{}", "(".repeat(33), ")".repeat(33)),
@@ -1157,6 +1157,10 @@ mod tests {
         let (code, text) = reported(err, formula);
         assert_eq!(code, 1, "{text}");
         assert!(text.ends_with(&format!("\nhint: {hint}\n")), "{text}");
+        // Every line, the hint included, fits a classic 80-column terminal.
+        // (A pasted value is echoed cut to 40 characters, so one past about
+        // 30 can still push its line wider; none of these inputs is that.)
+        assert!(text.lines().all(|l| l.chars().count() <= 80), "{text}");
     }
 
     /// The command-line errors with their hints: options and text,

@@ -47,7 +47,7 @@ error: output is just input a: nothing to fabricate
 hint: it simplifies to just input a; use a formula with a gate, e.g. 'a & b'
 $ tapeout 'a'
 error: output is just input a: nothing to fabricate
-hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'
+hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'
 $ tapeout '1'
 error: constant output (always 1): nothing to fabricate
 hint: give it at least one input, e.g. 'a & b'

@@ -441,9 +441,7 @@ mod tests {
         assert_eq!(err, Error::TooLong { len: 278 });
         assert_eq!(
             err.hint().as_deref(),
-            Some(
-                "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms"
-            )
+            Some("4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms")
         );
     }
 

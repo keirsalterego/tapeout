@@ -361,19 +361,17 @@ impl Error {
                 return self.synth_hint();
             }
             Error::TooLong { .. } => {
-                "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms"
+                "4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms"
             }
             Error::TooDeep => "remove redundant ( ) or ~~ pairs",
             Error::IdentTooLong { .. } => "use a shorter name, e.g. 'a1'",
             Error::TooManyInputs { .. } => {
-                "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""
+                "4 inputs keep every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""
             }
             Error::NameClash {
                 default_output: false,
                 ..
-            } => {
-                "rename the output: inputs and outputs need different names, and outputs can't feed each other"
-            }
+            } => "rename the output; an output can't be an input or feed another output",
             Error::NameClash {
                 default_output: true,
                 ..
@@ -417,9 +415,7 @@ impl Error {
             }
             Error::JustWire {
                 simplified: false, ..
-            } => {
-                "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"
-            }
+            } => "if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'",
             Error::TooLarge { .. } => {
                 "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates"
             }
@@ -429,7 +425,7 @@ impl Error {
                 ..
             } => {
                 return Some(format!(
-                    "it simplifies to always {}; use a formula whose output can change, e.g. 'a & b'",
+                    "it simplifies to always {}; use one whose output can change, e.g. 'a & b'",
                     u8::from(*value)
                 ));
             }
@@ -678,7 +674,7 @@ mod tests {
             (
                 Error::TooLong { len: 300 },
                 "formula is 300 bytes; the limit is 256",
-                "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms",
+                "4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms",
             ),
             (
                 Error::TooDeep,
@@ -690,7 +686,7 @@ mod tests {
                     names: ["a", "b", "c", "d", "e"].map(String::from).to_vec(),
                 },
                 "5 inputs (a b c d e); the limit is 4",
-                "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\"",
+                "4 inputs keep every proof exhaustive (2^4 = 16 rows); see \"Why the limits\"",
             ),
             (
                 Error::NameClash {
@@ -699,7 +695,7 @@ mod tests {
                     col: Some(1),
                 },
                 "output name 'a' at column 1 is also an input",
-                "rename the output: inputs and outputs need different names, and outputs can't feed each other",
+                "rename the output; an output can't be an input or feed another output",
             ),
             (
                 Error::NameClash {
@@ -730,8 +726,7 @@ mod tests {
             input: "a".to_owned(),
             simplified,
         };
-        let shell =
-            "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'";
+        let shell = "if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'";
         let gate = "give it at least one input, e.g. 'a & b'";
         let cases = [
             (

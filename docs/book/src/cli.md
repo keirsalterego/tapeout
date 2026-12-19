@@ -160,7 +160,7 @@ A hint is only useful if it's about the actual mistake, and the same error can c
 ```text
 $ tapeout a
 error: output is just input a: nothing to fabricate
-hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'
+hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'
 ```
 
 A bare name is almost always that accident, so the hint talks about the shell. But `~~a` and `a&1` reduce to `a` too, and someone who typed those did quote them; the shell advice would only confuse them. So `Error::JustWire` carries a `simplified` flag, and those get `it simplifies to just input a; use a formula with a gate, e.g. 'a & b'` instead (`wire_hint_matches_input`). With two or more outputs, the `;` in the formula proves it was quoted, so a bare-wire output among several gets the gate hint, never the shell one. The same goes for anything more than the bare name: in `y = a` the `=` reached me, and in `(a)` or `a;` the bracket or the `;` did, so the shell kept the text. The parser records whether the whole formula was one name and nothing else (`Design::bare_name`), and only that case keeps the shell hint; the others name their output (`output y is just input a`, `output out is just input a`) and get the gate hint. And `verify` in the wrong place gets its own:

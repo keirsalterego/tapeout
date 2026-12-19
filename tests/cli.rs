@@ -52,7 +52,7 @@ options:
   -h, --help     this help          -V, --version   version and build
 
 exit codes: 0 all checks pass (or --break was caught) · 1 bad input ·
-            2 tapeout rejected its own layout (a bug; it says where to report it)
+            2 tapeout rejected its own layout (a bug; it says where to report)
 
 examples:
   tapeout '(a&b)|~c'
@@ -250,14 +250,15 @@ fn version_wins() {
     assert_eq!(r.stdout.lines().count(), 1, "no chip after the version");
 }
 
-/// `-h` prints exactly the help, on stdout, and exits 0; `-V` prints the
-/// one-line build identity.
+/// `-h` prints exactly the help, on stdout, within 80 columns, and exits 0;
+/// `-V` prints the one-line build identity.
 #[test]
 fn help_and_version() {
     let r = tapeout(["-h"]);
     assert_eq!(r.code, 0);
     assert_eq!(r.stdout, HELP);
     assert_eq!(r.stderr, "");
+    assert!(HELP.lines().all(|l| l.chars().count() <= 80), "{HELP}");
 
     let r = tapeout(["-V"]);
     assert_eq!(r.code, 0);
@@ -373,7 +374,7 @@ fn huge_arg() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        "error: formula is 30000 bytes; the limit is 256\nhint: 4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms\n"
+        "error: formula is 30000 bytes; the limit is 256\nhint: 4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms\n"
     );
 }
 
@@ -506,7 +507,7 @@ fn verify_bad_args_exit_1() {
         ),
         (
             vec!["verify", "--seed", "zz"],
-            "error: --seed takes a number from 0 to 2^64 - 1 (decimal or 0x hex), got 'zz'",
+            "error: --seed takes a number from 0 to 2^64 - 1, got 'zz'",
         ),
         (
             vec!["verify", "5", "x"],
@@ -885,7 +886,7 @@ fn bare_wire_hints_quoting() {
     assert_eq!(r.code, 1);
     assert!(
         r.stderr.ends_with(
-            "hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'\n"
+            "hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'\n"
         ),
         "{}",
         r.stderr
@@ -1005,7 +1006,7 @@ fn piped_output_has_no_color() {
 /// gate. (The fourth, for the word `verify`, has its own test.)
 #[test]
 fn wire_hint_matches_input() {
-    let shell = "hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'\n";
+    let shell = "hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'\n";
     let simplifies =
         "hint: it simplifies to just input a; use a formula with a gate, e.g. 'a & b'\n";
     // An `=`, a bracket or a `;` reached me, so the formula was quoted and
