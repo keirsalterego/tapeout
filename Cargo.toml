@@ -48,6 +48,11 @@ strip = true
 # The spell checker (typos) reads the standard-cell names ND2, NR2 and XR2 as
 # misspellings of AND, NOR and XOR. They are the usual short cell names, so I
 # allow the prefixes here instead of adding another file to the repo root.
+[package.metadata.typos.default]
+# Commit hashes in backticks, like the README's evidence stamps, are hex, and
+# a 7-character one can contain a "word" (bf2ba) the checker would flag.
+extend-ignore-re = ["`[0-9a-f]{7,40}`"]
+
 [package.metadata.typos.default.extend-words]
 nd = "nd"
 nr = "nr"

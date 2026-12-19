@@ -36,7 +36,7 @@ const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer ch
 
 usage:
   tapeout '<formula>' [--no-color] [--break KIND]
-  tapeout verify [N] [--seed S]  check N random chips (default 10000, 2 to 3 s)
+  tapeout verify [N] [--seed S]  check N random chips (default 10000, 1 to 3 s)
 
 formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1

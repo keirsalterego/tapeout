@@ -22,7 +22,7 @@ curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/dow
 ./tapeout '(a&b)|~c'                  # a chip, its proof and its factory test
 ./tapeout '(a&b)|~c' --break swap     # plant a wiring bug; only LVS can catch it
 ./tapeout verify                      # self-check 10,000 random chips, no Rust needed
-cargo test                            # every default test, in about 2 s (Rust 1.87+)
+cargo test                            # every default test, in 1 to 2 s (Rust 1.87+)
 # now try to break it:
 ./tapeout ''                          # exit 1: expected operand at column 1
 ./tapeout 'a&b&c&d&e'                 # exit 1: 5 inputs; the limit is 4
@@ -38,7 +38,7 @@ cargo test                            # every default test, in about 2 s (Rust 1
 
 - **macOS or Linux:** the `curl` line above, then `./tapeout 's = a^b^c; co = a&b | c&(a^b)'`. That's a full adder: it adds the bits a+b+c, with `s` the sum and `co` the carry. `a^b` is built twice, because each output is synthesised separately (see Known limits). Check it yourself: the layout, re-read from its metal, adds. Row 111 gives co=1 s=1, binary 11, which is 3. (test: `truth_tables_match_extracted`)
 - **Windows (PowerShell or cmd):** `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`. Run it from a terminal; double-clicking a console app only flashes a window.
-- **Tests:** `./tapeout verify` (about 3 s) or `cargo test`. `cargo test` runs the whole suite in about 2 s once built (the count is under Evidence); cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
+- **Tests:** `./tapeout verify` (1 to 3 s) or `cargo test`. `cargo test` runs the whole suite in 1 to 2 s once built (the count is under Evidence); cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
 
 Limits: 4 inputs, 8 gates, 256 bytes. See [Why the limits](#why-the-limits).
 
@@ -195,17 +195,17 @@ Every row below is a test. Every user error exits 1 with a hint saying how to fi
 
 ## Evidence
 
-Measured at commit `61ea8ac` on my laptop (Linux, x86-64), each with the command that reproduces it, except the mutation score, which is one 40-minute run at `304a088`.
+Measured at commit `94bf2ba` on my laptop (Linux, x86-64, 16 threads), each with the command that reproduces it, except the mutation score, which is one 40-minute run at `304a088`. On the older laptop I started on, every time below is about twice as long.
 
-- **Tests:** 335 in the default run, about 2 s after the build: 239 unit tests, 51 CLI tests that run the binary, 12 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 20 doc tests: `cargo test`.
-- **Coverage:** 98.6% of lines, 98.4% of regions: `cargo llvm-cov --summary-only`. CI fails below 97%.
+- **Tests:** 335 in the default run, 1.1 s after the build: 238 unit tests, 52 CLI tests that run the binary, 12 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 20 doc tests: `cargo test`.
+- **Coverage:** 98.8% of lines, 98.7% of regions: `cargo llvm-cov --summary-only`. CI fails below 97%.
 - **Mutation testing:** cargo-mutants made 1,333 small changes to the code at commit `304a088`, and the tests caught 1,243 of the 1,266 that compile: 98.2% (3 of them by hanging in a loop, which counts as caught). I checked each of the 23 survivors by hand, and none can change what tapeout does: 11 swap `|` and `^` on bits that never overlap, 6 sit behind a guard that already rules their case out, 4 change arithmetic whose result is only compared, in a way that keeps every comparison's order, and 2 add a pair of a thing with itself, which a later step skips. About 40 minutes: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`.
 - **The corruption sweep:** 5,615 single edits on the 8 smallest layouts: 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by the union-find extractor, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 207,790 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of input pins with different nets swaps labels before routing. 6,149 swaps on 179 designs: 3,322 caught by LVS, 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
-- **verify:** `tapeout verify` checks 10,000 random designs and 20,220 edits in about 3 s with the static release binary (1.7 s built from source with `cargo build --release`): `tapeout verify`.
+- **verify:** `tapeout verify` checks 10,000 random designs and 20,220 edits in 1.2 s with the static release binary (0.8 s built from source with `cargo build --release`): `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
 - **Routing can't fail:** every one of 432 generated designs routes and passes, in 111 die sizes from 11×6 to 78×20 tiles: `cargo test --test properties prop_always -- --nocapture`.
-- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, about 70 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.
+- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, 30 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.
 - **Same output on every OS:** the showcase output is byte-identical on Linux, macOS and Windows (test: `snapshots_match`, run on all three in CI).
 
 ## What already exists
@@ -218,7 +218,7 @@ Production chips go through these steps in tools like [OpenROAD](https://theopen
 cargo run --release -- '(a&b)|~c'
 ```
 
-A cold build takes about 3 seconds; there is nothing to download. Built with Rust 1.98; CI also runs `cargo test` on 1.87, the oldest supported version.
+A cold build takes under 3 seconds; there is nothing to download. Built with Rust 1.98; CI also runs `cargo test` on 1.87, the oldest supported version.
 
 ## Platform notes
 
