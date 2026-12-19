@@ -181,7 +181,15 @@ pub fn notes(d: &Design) -> Vec<String> {
         // `i` is below `vars.len()`, which is below 32 once `rows` exists,
         // so this shift can't overflow.
         let mask = 1u32 << i;
-        let ignored = |e: &Expr| (0..rows).all(|r| eval(e, &vars, r) == eval(e, &vars, r ^ mask));
+        // Each row with this input off, against the same row with it on.
+        // `r + mask` sets the bit because it's clear; `r ^ mask` over every
+        // row said the same, but `|` there compared a row with itself and
+        // still got every answer right, a mutant no test could catch.
+        let off = (0..rows).filter(|r| r & mask == 0);
+        let ignored = |e: &Expr| {
+            off.clone()
+                .all(|r| eval(e, &vars, r) == eval(e, &vars, r + mask))
+        };
         if d.outputs.iter().all(|(_, e)| ignored(e)) {
             out.push(if named {
                 format!("note: input {input} does not affect any output")
