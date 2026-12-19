@@ -53,7 +53,7 @@ Limits: 4 inputs, 8 gates, 256 bytes. See [Why the limits](#why-the-limits).
 |---|---|---|---|
 | The chip | every stuck wire in your layout | exhaustive fault simulation, then the exact minimum test set, checked against every smaller set | `minimum_cross_check` |
 | The checker | DRC and LVS themselves | every single wire and via edit near the metal on every layout is caught or proved harmless by a second, independent extractor; every swap of two pins' wires is caught; `--break` shows one live, and all four kinds are caught on every random design | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
-| tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
+| tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing (98.2% of code changes caught, each survivor explained under Evidence) | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
 
 **Why not test every input?** Here you could: 8 rows for the formula above. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
@@ -160,7 +160,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
 | right-to-left override, zero-width space, combining accent, Hangul filler | named by code point; shown as `?` in the echo, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
-| a 100 KB `--break`, `--seed` or count value | echoed as its first 40 characters and `...`, one line | `echoed_cuts_long_values` |
+| a 100 KB `--break`, `--seed` or count value | echoed cut to 40 characters and `...`, one line | `echoed_cuts_long_values` |
 | uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
 | `&&`, `\|\|`, `==`, `!=` | a hint naming the operator to use | `notation_hints` |
 | non-UTF-8 argument | argument 1 is not valid UTF-8 | `non_utf8_arg_exit_1` |
@@ -189,8 +189,9 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 
 Measured at commit `81400c8` on my laptop (Linux, x86-64), each with the command that reproduces it. Two lines were re-measured since, when later commits changed them: the sweep's per-rule split (DRC now reports a fault where it is) and the `verify` edit count (seeds are now mixed so neighbouring seeds draw unrelated designs).
 
-- **Tests:** 328 in the default run (counted at `fb503ac`), about 1.2 s after the build: 232 unit tests, 51 CLI tests that run the binary, 12 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 20 doc tests: `cargo test`.
+- **Tests:** 333 in the default run (counted at `304a088`), about 1.2 s after the build: 237 unit tests, 51 CLI tests that run the binary, 12 property and fuzz tests, 9 oracle tests, 1 snapshot test, 3 tests of this README and the manifest, and 20 doc tests: `cargo test`.
 - **Coverage:** 98.4% of lines, 98.1% of regions: `cargo llvm-cov --summary-only`. CI fails below 97%.
+- **Mutation testing:** cargo-mutants made 1,333 small changes to the code at commit `304a088`, and the tests caught 1,243 of the 1,266 that compile: 98.2% (3 of them by hanging in a loop, which counts as caught). I checked each of the 23 survivors by hand, and none can change what tapeout does: 11 swap `|` and `^` on bits that never overlap, 6 sit behind a guard that already rules their case out, 4 change arithmetic whose result is only compared, in a way that keeps every comparison's order, and 2 add a pair of a thing with itself, which a later step skips. About 40 minutes: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`.
 - **The corruption sweep:** 5,615 single edits on the 8 smallest layouts: 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by the union-find extractor, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 195,931 edits on 200 layouts, 0 missed.
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of input pins with different nets swaps labels before routing. 6,090 swaps on 170 designs: 3,451 caught by LVS, 2,639 by DRC (SHORT or OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
 - **verify:** `tapeout verify` checks 10,000 random designs and 20,220 edits in 1.2 s: `tapeout verify`.
