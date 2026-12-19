@@ -45,7 +45,7 @@ use crate::oracle::partition;
 use crate::parse::Design;
 use crate::place::{Placement, place};
 use crate::rng::{Rng, splitmix64};
-use crate::route::{Layer, Layout, N, S};
+use crate::route::{Layer, Layout, S};
 use crate::synth::{NetId, Netlist};
 use crate::{layout_with, signoff};
 
@@ -180,11 +180,14 @@ pub fn sweep_edits(l: &Layout, index: u64) -> Vec<Edit> {
     for _ in 0..FAR_EDITS {
         let x = usize::try_from(rng.below(w as u64)).unwrap_or(0);
         let y = usize::try_from(rng.below(h as u64)).unwrap_or(0);
-        let mut here = toggles(l, x, y);
-        // Pick one of the (up to three) toggles at the random tile.
+        let here = toggles(l, x, y);
+        // Pick one of the (up to three) toggles at the random tile. `below`
+        // keeps `pick` under the length and every on-die tile has its via
+        // toggle, so `get` always finds one; it's `get` rather than an index
+        // only because a panic is never the answer here.
         let pick = usize::try_from(rng.below(here.len() as u64)).unwrap_or(0);
-        if pick < here.len() {
-            edits.push(here.swap_remove(pick));
+        if let Some(&edit) = here.get(pick) {
+            edits.push(edit);
         }
     }
     edits
@@ -200,9 +203,13 @@ fn toggles(l: &Layout, x: usize, y: usize) -> Vec<Edit> {
         return Vec::new();
     };
     let mut out = Vec::with_capacity(3);
+    // The sweep only runs on layouts that signed off, and DRC's half-edge
+    // rule means every link there is mutual: this tile's E bit is set
+    // exactly when its neighbour's W bit is (and S with N below). So this
+    // tile's own bit says whether the link is there. I used to read both
+    // halves; mutation testing showed the far half could never disagree.
     if g.at(x + 1, y).is_some() {
-        let linked = t.m1 & crate::route::E != 0
-            && g.at(x + 1, y).is_some_and(|e| e.m1 & crate::route::W != 0);
+        let linked = t.m1 & crate::route::E != 0;
         out.push(Edit::Link {
             x,
             y,
@@ -211,7 +218,7 @@ fn toggles(l: &Layout, x: usize, y: usize) -> Vec<Edit> {
         });
     }
     if g.at(x, y + 1).is_some() {
-        let linked = t.m2 & S != 0 && g.at(x, y + 1).is_some_and(|s| s.m2 & N != 0);
+        let linked = t.m2 & S != 0;
         out.push(Edit::Link {
             x,
             y,
@@ -435,5 +442,41 @@ mod tests {
         t.count(&Ok(n), || false);
         t.count(&Err(Error::Lvs("structural: ...".to_owned())), || true);
         assert_eq!((t.harmless, t.missed, t.lvs_only, t.total), (1, 1, 1, 3));
+    }
+
+    /// Adding tallies sums every field on its own. The real sweep never
+    /// misses, so `missed` is 0 in every total the other tests add up, and
+    /// `0 - 0` and `0 * 0` pass for `0 + 0`; here every field holds a
+    /// different nonzero count, so a wrong operator on any one shows.
+    #[test]
+    fn add_sums_every_field() {
+        let mut t = SweepTally {
+            per_rule: [1, 2, 3, 4, 5, 6],
+            lvs_only: 7,
+            harmless: 8,
+            missed: 9,
+            total: 45,
+        };
+        t.add(&t.clone());
+        let doubled = SweepTally {
+            per_rule: [2, 4, 6, 8, 10, 12],
+            lvs_only: 14,
+            harmless: 16,
+            missed: 18,
+            total: 90,
+        };
+        assert_eq!(t, doubled);
+    }
+
+    /// The relabel sweep swaps sinks only: each cell's input pins, then the
+    /// die's output pins, in checker order. The hero has two NANDs of three
+    /// pins (A, B, then Y) and the die pins a, b, c, out after them, so the
+    /// sinks are 0, 1, 3, 4 and 9. Swapping a driver would be a different
+    /// fault, one LVS reports differently, and the count would stop meaning
+    /// "pairs of sinks".
+    #[test]
+    fn sink_pins_are_cell_inputs_then_die_outputs() {
+        let n = crate::place::fixtures::hero();
+        assert_eq!(sink_pins(&place(&n), n.inputs.len()), [0, 1, 3, 4, 9]);
     }
 }
