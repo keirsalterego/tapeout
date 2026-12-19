@@ -90,7 +90,7 @@ jobs:
             *) kind=(--latest) ;;
           esac
           gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --title "tapeout $TAG" \
-            --notes "Binaries for Linux x86_64 (static, musl), macOS (Apple silicon and Intel) and Windows x86_64 (static C runtime), and SHA256SUMS to check them with \`sha256sum -c --ignore-missing SHA256SUMS\`. See the README for the one-line install and what to try first." \
+            --notes "Binaries for Linux x86_64 (static, musl), macOS (Apple silicon and Intel) and Windows x86_64 (static C runtime), and SHA256SUMS to check them with. A binary that keeps its release name checks with \`sha256sum -c --ignore-missing SHA256SUMS\`; the README's \`curl\` line saves it as \`tapeout\`, so there compare \`sha256sum tapeout\` (\`shasum -a 256 tapeout\` on macOS) with the line for \`tapeout-\$(uname -s)-\$(uname -m)\`. See the README for the one-line install and what to try first." \
             "${kind[@]}"
 
   smoke:

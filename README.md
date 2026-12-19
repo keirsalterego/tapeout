@@ -12,7 +12,7 @@ One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named 
 
 ![tapeout drawing a full adder, catching a planted short, and running its self-checks](docs/demo.gif)
 
-**Every claim on this page ends in a test name, and a test fails if that name doesn't exist. Every `tapeout` command in this page's shell blocks is run by the suite, with the exit code its comment gives; `verify` runs in its own tests instead, since one run takes a second or two.** (tests: `readme_claims_name_real_tests`, `readme_examples_run`, `verify_small_n`)
+**Every claim on this page about what tapeout does ends in a test name, and a test fails if that name doesn't exist. Every `tapeout` command in this page's shell blocks is run by the suite, with the exit code its comment gives; `verify` runs in its own tests instead, since one run takes a second or two.** (tests: `readme_claims_name_real_tests`, `readme_examples_run`, `verify_small_n`)
 
 ### The judge's 2-minute path
 
@@ -22,7 +22,7 @@ curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/dow
 ./tapeout '(a&b)|~c'                  # a chip, its proof and its factory test
 ./tapeout '(a&b)|~c' --break swap     # plant a wiring bug; only LVS can catch it
 ./tapeout verify                      # self-check 10,000 random chips, no Rust needed
-cargo test                            # every default test, in 1 to 2 s (Rust 1.87+)
+cargo test                            # every default test: ~10 s to build, then 1 to 2 s (Rust 1.87+)
 # now try to break it:
 ./tapeout ''                          # exit 1: expected operand at column 1
 ./tapeout 'a&b&c&d&e'                 # exit 1: 5 inputs; the limit is 4
@@ -36,7 +36,7 @@ cargo test                            # every default test, in 1 to 2 s (Rust 1.
 
 ### Try it in 30 seconds (no Rust needed)
 
-- **macOS or Linux:** the `curl` line above, then `./tapeout 's = a^b^c; co = a&b | c&(a^b)'`. That's a full adder: it adds the bits a+b+c, with `s` the sum and `co` the carry. `a^b` is built twice, because each output is synthesised separately (see Known limits). Check it yourself: the layout, re-read from its metal, adds. Row 111 gives co=1 s=1, binary 11, which is 3. (test: `truth_tables_match_extracted`)
+- **macOS or Linux:** the `curl` line above, then `./tapeout 's = a^b^c; co = a&b | c&(a^b)'`. That's a full adder: it adds the bits a+b+c, with `s` the sum and `co` the carry. `a^b` is built twice, because each output is synthesised separately (see Known limits). The suite checks it: the layout, re-read from its metal, adds. Row 111 gives co=1 s=1, binary 11, which is 3. (test: `truth_tables_match_extracted`)
 - **Windows (PowerShell or cmd):** `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`. Run it from a terminal; double-clicking a console app only flashes a window.
 - **Tests:** `./tapeout verify` (1 to 3 s) or `cargo test`. `cargo test` runs the whole suite in 1 to 2 s once built (the count is under Evidence); cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
 
@@ -117,7 +117,7 @@ At most 4 inputs keep every proof exhaustive: 2^4 = 16 rows, so LVS checks every
 One module per stage, each a function from the last stage's output to its own:
 
 - **parse** reads the formula with a hand-written recursive-descent parser. A formula over 256 bytes is turned away before a character is read, and the parser counts nesting and stops at 33 levels, so no formula can overflow the stack (tests: `rejects_too_deep`, `deep_unary_chain`).
-- **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks the cost of each node in both polarities, because CMOS gates invert.
+- **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks the cost of each node in both polarities, because CMOS gates invert: NAND and NOR take four transistors each, AND and OR six.
 - **place** puts each gate in a column by its logic depth and orders each column by where its outputs go.
 - **route** is a channel router where every wire gets its own private tracks, so routing can't fail: no search, no rip-up. The cost is area.
 - **extract** rediscovers every connection from the drawn metal alone: the grid stores no net names, so the checkers never trust the router (test: `grid_has_no_net_ids`).
@@ -234,11 +234,8 @@ Colour turns off for a pipe or a file, with `NO_COLOR` set, with `TERM=dumb`, an
 
 ## Design decisions
 
-- **Zero dependencies.** Everything, including the random number generator, is std-only; a test fails if the manifest grows a dependency (test: `no_dependencies_in_manifest`).
-- **A grid that stores only geometry.** Each tile records which of its sides the metal reaches, on each layer, and whether a via joins them. No net names: the extractor rediscovers every connection, so a router bug can't vouch for itself (test: `grid_has_no_net_ids`).
-- **A dynamic program for technology mapping**, tracking each node's cost in both polarities, since NAND and NOR (four transistors each) are cheaper than AND and OR (six).
-- **A private-track channel router.** Every wire gets its own vertical track and its own row above the cells, so routing can't fail and needs no search. The price is area: dies are larger than a search router would draw.
-- **"ATPG" here means exhaustive fault simulation plus an exact minimum test set:** every single stuck-at fault simulated on every row, bit-parallel, then the smallest cover found by checking every set of rows. That's only possible because of the 4-input limit, and it's what makes "minimal" a proof (test: `minimum_cross_check`).
+Each stage's choice, with its reason, is under [How it works](#how-it-works), and what it costs is under [Known limits](#known-limits): std only, a grid that stores no net names, a mapper that tracks both polarities, a router that can't fail, and ATPG by exhaustion. The decision that ties them together:
+
 - **The checkers are checked by something independent:** a union-find extractor written separately from the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, and textbook results: a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1 (tests: `nand2_textbook`, `atpg_textbook_and_or`).
 
 ## Known limits
