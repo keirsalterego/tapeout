@@ -32,7 +32,7 @@
 use crate::atpg::{Fault, FaultSite, atpg, simulate_with_fault};
 use crate::corrupt::{apply, open_edit, short_edits, swap_edit};
 use crate::error::Error;
-use crate::extract::{extract, pins};
+use crate::extract::{extract, node, pins};
 use crate::parse::parse;
 use crate::render::{
     DRC_PASS, bits, caught, lvs_pass, not_caught, planted_open, planted_short, planted_stuck,
@@ -206,10 +206,11 @@ fn checked(
 fn net_at(l: &Layout, (x, y): (usize, usize)) -> Option<NetId> {
     let e = extract(l);
     let w = l.grid.width();
-    let comp = [Layer::M1, Layer::M2].into_iter().find_map(|layer| {
-        let node = (y * w + x) * 2 + usize::from(layer == Layer::M2);
-        e.component.get(node).copied().flatten()
-    })?;
+    // M1 first, the same order `open_edit` searches its cuts in. I number
+    // the nodes with extraction's own `node`, not a copy of its formula.
+    let comp = [Layer::M1, Layer::M2]
+        .into_iter()
+        .find_map(|layer| e.component.get(node(w, x, y, layer)).copied().flatten())?;
     let at = e.pin_component.iter().position(|&c| c == Some(comp))?;
     pins(&l.placement).nth(at).map(|p| p.net)
 }
@@ -399,5 +400,37 @@ mod tests {
                 "{src} --break {kind}"
             );
         }
+    }
+
+    /// On a chip with two outputs, a `stuck` test row names the first output
+    /// that differs, not just the first output. Every other `stuck` test is
+    /// on one output, where both read the same, which is how mutation testing
+    /// found this unpinned. On the half adder (`s` is bit 0, `co` bit 1):
+    /// `co` stuck at 1 on row `a=1 b=0` changes only `co`, while `s` is 1 in
+    /// both chips, so a line that confused "is 1" with "differs" would name
+    /// `s`; `a` stuck at 0 on row `11` changes both, and the first is `s`.
+    #[test]
+    fn stuck_rows_name_the_first_output_that_differs() {
+        let n = synth(&parse("s = a^b; co = a&b").unwrap()).unwrap();
+        let co = n.outputs.iter().find(|(name, _)| name == "co").unwrap().1;
+        let a = n.inputs.first().unwrap().1;
+        let stuck = |net, stuck_at| Fault {
+            site: FaultSite::Stem(net),
+            stuck_at,
+        };
+        let (rows, first_fail) = stuck_rows(&n, &stuck(co, true), &[0b01]);
+        assert_eq!(
+            rows,
+            ["test 1 of 1 (10): co should be 0, chip gives 1  FAIL"]
+        );
+        assert_eq!(
+            first_fail.as_deref(),
+            Some("test 1 of 1 (10): co should be 0, chip gives 1")
+        );
+        let (rows, _) = stuck_rows(&n, &stuck(a, false), &[0b11]);
+        assert_eq!(
+            rows,
+            ["test 1 of 1 (11): s should be 0, chip gives 1  FAIL"]
+        );
     }
 }
