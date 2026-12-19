@@ -46,7 +46,7 @@
 
 use std::time::Instant;
 
-use crate::atpg::{Atpg, atpg, simulate_with_fault};
+use crate::atpg::{Atpg, Fault, FaultSite, atpg, simulate_with_fault};
 use crate::error::Error;
 use crate::generate::{DEFAULT_SEED, case_seed, fair_rejection, gen_design};
 use crate::parse::{Design, eval, parse};
@@ -268,19 +268,15 @@ fn run_checks(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<
         Err(Error::Lvs(_)) => return Some(Err(2)),
         Err(_) => return Some(Err(1)),
     };
-    let a = atpg(&extracted);
-    if !sound_and_minimal(&a, extracted.inputs.len()) {
-        return Some(Err(3));
-    }
-    if !injection_agrees(&extracted, &a) {
-        return Some(Err(4));
+    if let Err(check) = atpg_checks(&extracted, &atpg(&extracted)) {
+        return Some(Err(check));
     }
     if sweep_it {
         let t = sweep(&design, &netlist, &l, v.swept);
         v.edits.add(&t);
         v.swept += 1;
-        if !sweep_clean(&t) {
-            return Some(Err(5));
+        if let Err(check) = sweep_clean(&t) {
+            return Some(Err(check));
         }
     }
     Some(Ok(()))
@@ -371,17 +367,30 @@ fn sound_and_minimal(a: &Atpg, inputs: usize) -> bool {
 }
 // ANCHOR_END: sound_and_minimal
 
-/// Check 4: ATPG lists every fault, with one detection set each, and for
-/// every fault and row the scalar simulator with that one fault forced
-/// differs from the good circuit exactly on the rows ATPG's bit-parallel
-/// simulator said it would.
+/// Checks 3 and 4 on one design's factory test, in order, with the number of
+/// the first that fails, so a test can see each failure reported as itself.
+fn atpg_checks(n: &Netlist, a: &Atpg) -> Result<(), usize> {
+    sound_and_minimal(a, n.inputs.len())
+        .then_some(())
+        .ok_or(3_usize)?;
+    injection_agrees(n, a).then_some(()).ok_or(4)
+}
+
+/// Check 4: ATPG lists exactly the faults [`expected_faults`] builds, with
+/// one detection set each, and for every fault and row the scalar simulator
+/// with that one fault forced differs from the good circuit exactly on the
+/// rows ATPG's bit-parallel simulator said it would.
 ///
-/// The length checks come first because `zip` stops at the shorter list:
-/// without them a fault with no detection set, or a fault list that left
-/// some out, would pass by never being looked at.
+/// The list is compared by its contents, not only its length: a list with
+/// one fault twice in place of another would have the right length, and
+/// check 3 would then judge the tests against the wrong faults. Equal
+/// lengths and every expected fault present mean no duplicates either. The
+/// length checks also matter because `zip` stops at the shorter list.
 fn injection_agrees(n: &Netlist, a: &Atpg) -> bool {
     let rows = 1u32 << n.inputs.len();
-    a.faults.len() == fault_count(n)
+    let want = expected_faults(n);
+    a.faults.len() == want.len()
+        && want.iter().all(|f| a.faults.contains(f))
         && a.detect.len() == a.faults.len()
         && a.faults.iter().zip(&a.detect).all(|(f, &want)| {
             let got = (0..rows)
@@ -391,16 +400,22 @@ fn injection_agrees(n: &Netlist, a: &Atpg) -> bool {
         })
 }
 
-/// How many faults ATPG has to list, counted here by a different method from
-/// its own: two per net (its stem, stuck at 0 and at 1), and two per gate
-/// input pin whose net goes to two or more places (gate pins or die
-/// outputs). I search for each pin's other sinks instead of counting them in
-/// one pass, as ATPG does; at 8 gates the quadratic search costs nothing.
-fn fault_count(n: &Netlist) -> usize {
+/// The faults ATPG has to list, built here by a different method from its
+/// own: every net's stem, and every gate input pin whose net goes to two or
+/// more places (gate pins or die outputs), each stuck at 0 and at 1. I
+/// search for each pin's other sinks instead of counting them in one pass,
+/// as ATPG does; at 8 gates the quadratic search costs nothing.
+fn expected_faults(n: &Netlist) -> Vec<Fault> {
     let pins = || n.gates.iter().flat_map(|g| &g.inputs);
     let outputs = || n.outputs.iter().map(|(_, net)| net);
     let fans_out = |net: &NetId| pins().chain(outputs()).filter(|m| *m == net).count() >= 2;
-    2 * (n.net_count + pins().filter(|net| fans_out(net)).count())
+    let stems = (0..n.net_count).map(|i| FaultSite::Stem(NetId(i)));
+    let branches = n.gates.iter().enumerate().flat_map(|(gate, g)| {
+        let at = g.inputs.iter().enumerate().filter(|(_, net)| fans_out(net));
+        at.map(move |(pin, _)| FaultSite::Branch { gate, pin })
+    });
+    let both = |site| [false, true].map(|stuck_at| Fault { site, stuck_at });
+    stems.chain(branches).flat_map(both).collect()
 }
 
 /// The report `tapeout verify` prints: a header, one line per
@@ -455,10 +470,11 @@ pub fn report(v: &Verification) -> String {
 }
 
 /// Check 5: no edit got past every check while changing which pins are
-/// connected. Its own function, like the other checks, so a test can hand
-/// it a tally with a miss: the real sweep, being sound, never produces one.
-fn sweep_clean(t: &SweepTally) -> bool {
-    t.missed == 0
+/// connected, or `Err(5)`. Its own function, like the other checks, so a
+/// test can hand it a tally with a miss (the real sweep, being sound, never
+/// produces one) and see the failure come back under its own number.
+fn sweep_clean(t: &SweepTally) -> Result<(), usize> {
+    (t.missed == 0).then_some(()).ok_or(5)
 }
 
 #[cfg(test)]
@@ -607,9 +623,11 @@ mod tests {
     /// Each check really rejects what it should. A formula that doesn't
     /// parse, or a netlist that dropped a live input, fails check 0; an ATPG
     /// result with one test too many, one too few, or a catchable fault
-    /// listed as redundant fails check 3; detection sets with one bit wrong
-    /// fail check 4; a sweep with one missed edit fails check 5. Checks 1
-    /// and 2 are DRC and LVS themselves, whose failures their own modules'
+    /// listed as redundant fails check 3; detection sets with one bit wrong,
+    /// or a fault listed twice in place of another, fail check 4; a sweep
+    /// with one missed edit fails check 5. Checks 3 to 5 report their own
+    /// numbers, which `run_checks` passes on. Checks 1 and 2 are DRC and LVS
+    /// themselves, whose failures their own modules'
     /// negative tests and the sweeps produce; making them fail here would
     /// need a seam in `run_checks` that only a test would use.
     #[test]
@@ -630,6 +648,9 @@ mod tests {
             !sound_and_minimal(&weak, 3),
             "a test set that misses a fault"
         );
+        // Each failure comes back under its own check's number.
+        assert_eq!(atpg_checks(&n, &a), Ok(()));
+        assert_eq!(atpg_checks(&n, &weak), Err(3));
         let mut lying = a.clone();
         lying.redundant.push(0);
         assert!(
@@ -647,16 +668,24 @@ mod tests {
         missing.faults.pop();
         missing.detect.pop();
         assert!(!injection_agrees(&n, &missing));
+        // A fault list with one fault twice, in place of another, and its
+        // detection set copied too, has the right length and agrees with
+        // injection row for row; only comparing the contents catches it.
+        let mut doubled = a.clone();
+        doubled.faults[1] = doubled.faults[0];
+        doubled.detect[1] = doubled.detect[0];
+        assert!(!injection_agrees(&n, &doubled));
         a.detect[0] ^= 1;
         assert!(!injection_agrees(&n, &a));
+        assert_eq!(atpg_checks(&n, &a), Err(4));
         let mut tally = SweepTally {
             harmless: 1,
             total: 1,
             ..SweepTally::default()
         };
-        assert!(sweep_clean(&tally));
+        assert_eq!(sweep_clean(&tally), Ok(()));
         (tally.harmless, tally.missed) = (0, 1);
-        assert!(!sweep_clean(&tally));
+        assert_eq!(sweep_clean(&tally), Err(5));
     }
 
     /// A failure report names the case, the formula and the check, and ends
