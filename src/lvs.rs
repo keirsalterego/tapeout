@@ -135,10 +135,11 @@
 //!
 //! # Where it sits
 //!
-//! LVS comes after DRC and before ATPG in the pipeline. It takes the design, the synthesized netlist, the layout
-//! and its extraction, and hands the extracted netlist to ATPG, so the
-//! factory test is computed on what was drawn, not on what was meant. The
-//! two are equal whenever LVS passes, and that is why the hand-off is safe.
+//! LVS comes after DRC and before ATPG in the pipeline. It takes the design,
+//! the synthesized netlist, the layout and its extraction, and hands the
+//! extracted netlist to ATPG, so the factory test is computed on what was
+//! drawn, not on what was meant. The two are equal whenever LVS passes, and
+//! that is why the hand-off is safe.
 
 use crate::error::Error;
 use crate::extract::Extraction;

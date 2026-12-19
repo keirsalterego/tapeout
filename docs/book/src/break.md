@@ -185,13 +185,13 @@ error: --break short: needs two inputs to short together
 hint: use a formula with two inputs, e.g. 'a & b'
 ```
 
-A fault that passes every check would be a hole in a checker, which is a bug in tapeout. The last line of stdout would say `caught: NO, the planted short passed every check`, and stderr would get the exit-2 bug block from the command-line chapter, with a repro line that keeps the `--break` flag, since without it the command would run the clean path and pass. Sound checkers never take that path, so tests take it by hand: `planted_and_caught_lines_match_the_spec` pins the `caught: NO` line, and `unreachable_failures_still_report` sets `caught` to false on a real planted short and checks the exit code and the bug block.
+A fault that passes every check would be a hole in a checker, which is a bug in tapeout. The last line of stdout would say `caught: NO, the planted short passed every check`, and stderr would get the exit-2 bug block from the command-line chapter, with a repro line that keeps the `--break` flag, since without it the command would run the clean path and pass. Sound checkers never take that path, so tests take it by hand: `planted_and_caught_lines_word_for_word` pins the `caught: NO` line, and `unreachable_failures_still_report` sets `caught` to false on a real planted short and checks the exit code and the bug block.
 
 ## How I know every fault is caught
 
 The examples in this chapter are one formula. `every_kind_is_caught_on_the_examples` in `src/plant.rs` runs all four kinds on the six examples and the full adder. And `prop_every_planted_fault_caught` in `tests/properties.rs` runs all four kinds on every accepted design in the property corpus, two-output ones included: the regression file's formulas plus 500 generated ones by default, 10,000 in CI's tier 2. Each run must be caught or cleanly refused for having no site, and nothing else. It also checks that at least twice as many faults were planted as there were designs, so a change that made most kinds find no site couldn't pass while planting nothing. Commit `180ee5a` turned that into a property; before it, the review agent acting as a code judge had run 6,000 `--break` runs to check the same thing.
 
-`hero_break_blocks_match_the_spec` pins the running example's lines for all four kinds, character for character, coordinates included. From the outside, `break_marks_the_spot` checks the `X` lands on the named tile and appears exactly once, and `break_stuck_caught_on_examples` checks that every example's stuck wire fails at least one test row with the `X` on a cell's output pin.
+`hero_break_blocks_word_for_word` pins the running example's lines for all four kinds, character for character, coordinates included. From the outside, `break_marks_the_spot` checks the `X` lands on the named tile and appears exactly once, and `break_stuck_caught_on_examples` checks that every example's stuck wire fails at least one test row with the `X` on a cell's output pin.
 
 ## How it's tested
 

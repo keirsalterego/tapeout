@@ -140,12 +140,11 @@ pub fn run(src: &str) -> Result<Report, Error> {
 /// 16 rows per check, so I evaluate the tree directly each time instead of
 /// building and caching a truth table first.
 ///
-/// With two or more outputs, an input gets a note only when it changes
-/// *none* of them. My first version wrote one line per (input, output)
-/// pair, as my design said, and a reviewer counted 24 notes for eight
-/// inverters: it's normal for one output of several to ignore some inputs,
-/// so those lines were noise around the one fact worth telling, an input
-/// nothing uses.
+/// With two or more outputs, an input gets a note only when it changes *none*
+/// of them. My first version wrote one line per (input, output) pair, and
+/// eight inverters got 24 notes: it's normal for one output of several to
+/// ignore some inputs, so those lines were noise around the one fact worth
+/// telling, an input nothing uses.
 ///
 /// The order is fixed, so the output is the same on every run: the inputs in
 /// sorted order, then one line per constant output, in formula order. An
@@ -324,17 +323,16 @@ mod tests {
         }
     }
 
-    /// A constant switched `a` off, so the
-    /// chip has no pin for it, and the note says why.
+    /// A constant switched `a` off, so the chip has no pin for it, and the
+    /// note says why.
     #[test]
     fn folded_input_note() {
         let d = parse("a & 0 | b & c").unwrap();
         assert_eq!(notes(&d), ["note: input a does not affect the output"]);
     }
 
-    /// `b | ~b` is always 1, so `b` has a
-    /// pin but can't change the answer. No constant appears in the formula,
-    /// so only the truth table can find this.
+    /// `b | ~b` is always 1, so `b` has a pin but can't change the answer. No
+    /// constant appears in the formula, so only the truth table can find this.
     #[test]
     fn cancelled_input_note() {
         let d = parse("a & (b|~b)").unwrap();

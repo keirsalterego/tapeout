@@ -29,9 +29,9 @@ const HERO: &str = "(a&b)|~c";
 /// The key line printed directly under the drawing.
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
-/// The help text. I write it out in full here, instead of importing the binary's copy, so
-/// the test is an independent statement of the help: a typo in either copy
-/// fails it.
+/// The help text. I write it out in full here, instead of importing the
+/// binary's copy, so the test is an independent statement of the help: a typo
+/// in either copy fails it.
 const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer chip layout out
 
 usage:
@@ -237,8 +237,8 @@ fn version_wins() {
     assert!(r.stdout.starts_with("tapeout 0.1.0"), "{}", r.stdout);
 }
 
-/// `-h` prints exactly the help, on stdout, and
-/// exits 0; `-V` prints the one-line build identity.
+/// `-h` prints exactly the help, on stdout, and exits 0; `-V` prints the
+/// one-line build identity.
 #[test]
 fn help_and_version() {
     let r = tapeout(["-h"]);
@@ -429,9 +429,8 @@ fn full_adder_routes_and_passes() {
     }
 }
 
-/// With two outputs, a constant or bare-wire output is named in
-/// its error, so the user knows which
-/// of the outputs to fix.
+/// With two outputs, a constant or bare-wire output is named in its error, so
+/// the user knows which of the outputs to fix.
 #[test]
 fn per_output_constant_named() {
     let r = tapeout(["s = a^b; co = 0"]);
@@ -480,7 +479,8 @@ fn verify_small_n() {
     assert!(last.starts_with("verify: PASS  3 designs · "), "{last}");
 }
 
-/// Bad `verify` arguments exit 1, with a message naming the word that didn't fit.
+/// Bad `verify` arguments exit 1, with a message naming the word that didn't
+/// fit.
 #[test]
 fn verify_bad_args_exit_1() {
     for (args, first) in [

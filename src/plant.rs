@@ -341,7 +341,7 @@ mod tests {
     /// check, the `planted:` line sits right before the check lines, and
     /// the last line says who caught it.
     #[test]
-    fn hero_break_blocks_match_the_spec() {
+    fn hero_break_blocks_word_for_word() {
         let hero = "(a&b)|~c";
         let short = plant(hero, "short").unwrap();
         assert!(short.caught);

@@ -43,12 +43,13 @@
 //! # Where routing sits
 //!
 //! Routing is the fourth stage of the pipeline, after placement and before
-//! extraction. It takes the [`Placement`], where every pin carries the net it belongs to,
-//! and draws metal so that pins with the same label are joined and pins with
-//! different labels are not. It hands a [`Layout`], the placement plus the
-//! drawn grid, to extraction, which flood-fills the metal to find out what is
-//! really connected. Routing on a commercial chip is a search over millions of
-//! wires (<https://en.wikipedia.org/wiki/Routing_(electronic_design_automation)>);
+//! extraction. It takes the [`Placement`], where every pin carries the net it
+//! belongs to, and draws metal so that pins with the same label are joined and
+//! pins with different labels are not. It hands a [`Layout`], the placement
+//! plus the drawn grid, to extraction, which flood-fills the metal to find out
+//! what is really connected. Routing on a commercial chip is a search over
+//! millions of wires
+//! (<https://en.wikipedia.org/wiki/Routing_(electronic_design_automation)>);
 //! mine is a construction, simple enough to prove it never fails.
 //!
 //! # Every net on private tracks
@@ -271,8 +272,8 @@ impl Grid {
 
     /// Mutable access to the tile at `(x, y)`, or `None` off the die.
     ///
-    /// Crate-private: only the router and the
-    /// corruption injector may change a layout.
+    /// Crate-private: only the router and the corruption injector may change a
+    /// layout.
     pub(crate) fn at_mut(&mut self, x: usize, y: usize) -> Option<&mut Tile> {
         if x < self.w && y < self.h {
             self.tiles.get_mut(y * self.w + x)

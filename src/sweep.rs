@@ -348,10 +348,9 @@ mod tests {
         }
     }
 
-    /// Every edit to 8 small clean
-    /// layouts (the six examples, `~(a&b)` and the half adder) is caught by
-    /// DRC or LVS or proven harmless; none is missed. The tally is printed
-    /// (`--nocapture`) because the README quotes it.
+    /// Every edit to 8 small clean layouts (the six examples, `~(a&b)` and the
+    /// half adder) is caught by DRC or LVS or proven harmless; none is missed.
+    /// The tally is printed (`--nocapture`) because the README quotes it.
     #[test]
     // The tally goes to stderr for the README; the harness shows it only
     // with --nocapture, which is what this lint can't know.
@@ -391,8 +390,8 @@ mod tests {
         );
     }
 
-    /// The 6-gate full adder,
-    /// two outputs sharing three inputs, has no missed edit either.
+    /// The 6-gate full adder, two outputs sharing three inputs, has no missed
+    /// edit either.
     #[test]
     fn sweep_covers_two_output_design() {
         let r = crate::run("s = a^b^c; co = a&b | c&(a^b)").unwrap();

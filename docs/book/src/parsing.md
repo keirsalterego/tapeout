@@ -185,7 +185,7 @@ The tests `rejects_unbalanced` and `unclosed_paren_names_the_innermost_open_one`
 
 A hostile input can hold characters a terminal would act on: an escape that clears the screen, a right-to-left override that reverses the rest of the line. Those never go into a message as themselves. They're written as their code point instead, so `a & \x1b[2J` gives `unexpected U+001B at column 5`, and `a`, U+202E, `b` gives `unexpected U+202E at column 2` (`characters_quoted_safely_in_messages`).
 
-**The limits.** These variants build their own text, and `display_and_hint_texts_match_spec` in `src/error.rs` pins each message and hint:
+**The limits.** These variants build their own text, and `display_and_hint_texts_word_for_word` in `src/error.rs` pins each message and hint:
 
 | Error | Message | Hint |
 |---|---|---|

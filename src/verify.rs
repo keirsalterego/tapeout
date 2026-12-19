@@ -14,11 +14,11 @@
 //! # What one design goes through
 //!
 //! Designs come from the same generator the property tests use, seeded
-//! [`case_seed`]`(seed, i)` for draw `i`, so a seed names exactly one run,
-//! and neighbouring seeds name unrelated runs.
-//! Sizes grow from 1 operator to 8 across the run, small first. A draw that
-//! tapeout rightly rejects as bad input (a constant, a bare wire, too many
-//! gates) is skipped and counted. Each accepted design must pass, in order:
+//! [`case_seed`]`(seed, i)` for draw `i`, so a seed names exactly one run, and
+//! neighbouring seeds name unrelated runs. Sizes grow from 1 operator to 8
+//! across the run, small first. A draw that tapeout rightly rejects as bad
+//! input (a constant, a bare wire, too many gates) is skipped and counted.
+//! Each accepted design must pass, in order:
 //!
 //! 1. **Synthesis matches the formula**: the gates compute the formula on
 //!    every row of the formula's own inputs.
@@ -53,11 +53,11 @@ use crate::{layout, signoff};
 /// How many designs `tapeout verify` checks with no count given.
 ///
 /// I measured release builds on my laptop: the 20-layout corruption sweep
-/// costs about 0.3 s whatever the count, and each design adds about 0.1 ms,
-/// so 10,000 designs finish in 1.7 s from `cargo build --release` and in
-/// 2.7 s with the static musl binary the release page ships. A judge should see the verdict while still
-/// watching, on a slower laptop too, and 10,000 is the largest round number
-/// that stays within a couple of seconds.
+/// costs about 0.3 s whatever the count, and each design adds about 0.1 ms, so
+/// 10,000 designs finish in 1.7 s from `cargo build --release` and in 2.7 s
+/// with the static musl binary the release page ships. A judge should see the
+/// verdict while still watching, on a slower laptop too, and 10,000 is the
+/// largest round number that stays within a couple of seconds.
 pub const DEFAULT_N: u64 = 10_000;
 
 /// The largest count `verify` accepts. Far past anything useful in one

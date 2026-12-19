@@ -22,15 +22,15 @@
 //!
 //! # Where this sits
 //!
-//! tapeout is a pipeline, one module per stage (the crate docs draw it).
-//! This is the front of it. [`parse`] hands synthesis a [`Design`]: each
-//! output's name and its [`Expr`] tree. Synthesis walks each tree from the leaves up and
-//! chooses a gate for every node; everything after that works on gates and
-//! wires and never sees the text again. This module has one more job, for
-//! the end of the pipeline: [`eval`] computes the formula on one row of its
-//! truth table. That is the reference LVS (layout versus schematic:
-//! re-reading the drawn wires to check they compute the formula) needs to
-//! compare the drawn chip against, row by row.
+//! tapeout is a pipeline, one module per stage (the crate docs draw it). This
+//! is the front of it. [`parse`] hands synthesis a [`Design`]: each output's
+//! name and its [`Expr`] tree. Synthesis walks each tree from the leaves up
+//! and chooses a gate for every node; everything after that works on gates and
+//! wires and never sees the text again. This module has one more job, for the
+//! end of the pipeline: [`eval`] computes the formula on one row of its truth
+//! table. That is the reference LVS (layout versus schematic: re-reading the
+//! drawn wires to check they compute the formula) needs to compare the drawn
+//! chip against, row by row.
 //!
 //! # The language
 //!
@@ -892,8 +892,9 @@ impl<'s> Parser<'s> {
     ///   still open, naming the `(`.
     /// - `)` with nothing open: "unexpected ')'".
     /// - `=`: "write one 'name = formula' per output", unless another `=`
-    ///   follows right after it, which makes it the programmer's `==`. (Nothing to check before it: here the
-    ///   character before is always the end of an operand.)
+    ///   follows right after it, which makes it the programmer's `==`.
+    ///   (Nothing to check before it: here the character before is always the
+    ///   end of an operand.)
     /// - `!` followed by `=`: the programmer's `!=`, with the caret
     ///   on the `!`.
     /// - a name, constant, `(`, `~` or a lone `!`: two operands in a row,
@@ -1255,8 +1256,8 @@ mod tests {
         assert_eq!(col("a & é"), 5);
     }
 
-    /// A missing `)` names the `(` it
-    /// should close; a stray `)` is pointed at directly.
+    /// A missing `)` names the `(` it should close; a stray `)` is pointed at
+    /// directly.
     #[test]
     fn rejects_unbalanced() {
         let (c, msg, hint) = err("(a & b");
@@ -1389,8 +1390,7 @@ mod tests {
         assert_eq!(parse("a\t&\r\nb"), parse("a & b"));
     }
 
-    /// The two invisible copy-paste traps
-    /// get messages that say what they are.
+    /// The two invisible copy-paste traps get messages that say what they are.
     #[test]
     fn nbsp_and_smart_quotes_clear_error() {
         assert_eq!(
@@ -1411,9 +1411,9 @@ mod tests {
         );
     }
 
-    /// Operators from other
-    /// notations get a hint naming the one to use. The column of `&&`, `||`
-    /// and `==` is their second character; for `!=` it is the `!`.
+    /// Operators from other notations get a hint naming the one to use. The
+    /// column of `&&`, `||` and `==` is their second character; for `!=` it is
+    /// the `!`.
     #[test]
     fn notation_hints() {
         let cases = [
@@ -1524,8 +1524,7 @@ mod tests {
         );
     }
 
-    /// A name used twice points at its second
-    /// definition.
+    /// A name used twice points at its second definition.
     #[test]
     fn duplicate_output_rejected() {
         assert_eq!(
@@ -1651,8 +1650,8 @@ mod tests {
         }
     }
 
-    /// The missing-`)` error names the innermost `(` still open, and a `;` inside
-    /// parentheses ends the output too early, so it's the same error.
+    /// The missing-`)` error names the innermost `(` still open, and a `;`
+    /// inside parentheses ends the output too early, so it's the same error.
     #[test]
     fn unclosed_paren_names_the_innermost_open_one() {
         assert_eq!(
@@ -1847,8 +1846,7 @@ mod tests {
         );
     }
 
-    /// The two arms of `eval` that my test plan's tables leave out: XOR and the
-    /// constants.
+    /// `eval`'s XOR arm and its constants, each checked on its own.
     #[test]
     fn eval_xor_and_constants() {
         let e = expr("a ^ b");

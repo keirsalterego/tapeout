@@ -27,16 +27,17 @@
 //!    hex) or `0x5EED`.
 //!
 //! A formula `run` rejects with a user error (constant, just a wire, too
-//! large) is skipped by the properties and counted; `prop_at_least_half_accepted`
-//! makes sure those skips never quietly swallow the corpus.
+//! large) is skipped by the properties and counted;
+//! `prop_at_least_half_accepted` makes sure those skips never quietly swallow
+//! the corpus.
 //!
 //! # Reproducing a failure
 //!
-//! Every failure message ends with the case, the formula and the exact
-//! command that reruns it, e.g.
-//! `TAPEOUT_SEED=0x5EED TAPEOUT_CASES=500 cargo test --test properties prop_synth_preserves_function`.
-//! A formula that fails goes into `tests/regressions.txt`, and a unit test
-//! for it goes into the module that owns the bug.
+//! Every failure message ends with the case, the formula and the exact command
+//! that reruns it, e.g. `TAPEOUT_SEED=0x5EED TAPEOUT_CASES=500 cargo test
+//! --test properties prop_synth_preserves_function`. A formula that fails goes
+//! into `tests/regressions.txt`, and a unit test for it goes into the module
+//! that owns the bug.
 
 // The helpers here aren't `#[test]` functions, so clippy's "allow unwrap in
 // tests" setting doesn't reach them; a failed unwrap is a failed test, which

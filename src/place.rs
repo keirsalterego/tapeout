@@ -135,8 +135,8 @@ const OUTPUT_ROW: usize = 1;
 /// supposed to arrive there.
 ///
 /// Every pin is on the lower metal layer (M1) and is entered only from its
-/// outward side: from the west for a cell input or a die output, from the
-/// east for a cell output or a die input (the pin contract in the router's docs).
+/// outward side: from the west for a cell input or a die output, from the east
+/// for a cell output or a die input (the pin contract in the router's docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pin {
     /// Column of the pin's tile, counted from the die's west edge.
@@ -427,14 +427,14 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 /// the die inputs are in name order, and the roots are in output order.
 ///
 /// Why one backward sweep and not the four alternating sweeps the classic
-/// method (and my first design) describes: my first version ran all four, and while
-/// writing it up I worked out that the first three could never change the
-/// result. They can't, for a simple reason. A backward sweep keys column c
-/// only by rows in
-/// columns east of it, which this same sweep has already fixed, all the way
-/// back to the roots' column, which never moves; and ties go to the gate
-/// index, not to the previous order. So the last backward sweep reaches the
-/// same order from any starting order, and the earlier sweeps were dead work.
+/// method (and my first design) describes: my first version ran all four, and
+/// while writing it up I worked out that the first three could never change
+/// the result. They can't, for a simple reason. A backward sweep keys column c
+/// only by rows in columns east of it, which this same sweep has already
+/// fixed, all the way back to the roots' column, which never moves; and ties
+/// go to the gate index, not to the previous order. So the last backward sweep
+/// reaches the same order from any starting order, and the earlier sweeps were
+/// dead work.
 ///
 /// Means are compared exactly, as fractions, by cross-multiplying
 /// (a/b < c/d ⇔ a·d < c·b), so there is no floating point and no rounding
@@ -538,8 +538,8 @@ pub(crate) mod fixtures {
 
     /// The hero, `(a&b)|~c`. The root is an OR, cheapest as a NAND of its
     /// operands' complements: `~(a&b)` is one NAND (cost 1) and `~~c` is `c`
-    /// itself (cost 0), total 2, against 4 for a NOR plus an inverter. Post-order
-    /// emits `ND2(a, b) → n3`, then the root `ND2(n3, c) → n4`.
+    /// itself (cost 0), total 2, against 4 for a NOR plus an inverter.
+    /// Post-order emits `ND2(a, b) → n3`, then the root `ND2(n3, c) → n4`.
     pub(crate) fn hero() -> Netlist {
         netlist("a b c", "ND2 0 1, ND2 3 2", "out 4")
     }
@@ -725,8 +725,8 @@ mod tests {
         assert!(!cell.contains(9, 4) && !cell.contains(4, 6) && !cell.contains(3, 3));
     }
 
-    /// A gate sits in the column after the gates it reads. In the
-    /// hero, the root NAND reads the first NAND's output, so it is further east.
+    /// A gate sits in the column after the gates it reads. In the hero, the
+    /// root NAND reads the first NAND's output, so it is further east.
     #[test]
     fn columns_follow_depth() {
         let p = place(&hero());
@@ -795,9 +795,9 @@ mod tests {
         assert_eq!(outs, [(p.width - 1, s.y + 1), (p.width - 1, co.y + 1)]);
     }
 
-    /// The die sizes my plan predicted from the placement and routing rules,
-    /// separately from this code. Agreeing with an independent
-    /// model on five designs pins the demand count and the height rule.
+    /// Die sizes I worked out by hand from the placement and routing rules,
+    /// before this code existed. Agreeing with a count made without the code,
+    /// on five designs, pins the demand count and the height rule.
     #[test]
     fn die_sizes_match_model() {
         let size = |n: Netlist| {
@@ -820,9 +820,9 @@ mod tests {
         }
     }
 
-    /// The hero placed by hand from the rules above. Four top-routed nets (`a b c n3`)
-    /// make `top` 5. Gap 0 carries a, b, c out and a, b in (demand 5, 6
-    /// wide); gap 1 carries n3 out and n3, c in (demand 3, 4 wide); the last
+    /// The hero placed by hand from the rules above. Four top-routed nets (`a
+    /// b c n3`) make `top` 5. Gap 0 carries a, b, c out and a, b in (demand 5,
+    /// 6 wide); gap 1 carries n3 out and n3, c in (demand 3, 4 wide); the last
     /// gap only passes the root's output (1 wide).
     #[test]
     fn hero_placement_by_hand() {

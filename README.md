@@ -106,7 +106,7 @@ ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural)
 ```
 
-The functional check alone would have passed it: a NAND gives the same answer with its inputs swapped. The structural check, pin by pin, doesn't. (test: `hero_break_blocks_match_the_spec`)
+The functional check alone would have passed it: a NAND gives the same answer with its inputs swapped. The structural check, pin by pin, doesn't. (test: `hero_break_blocks_word_for_word`)
 
 ## Why the limits
 

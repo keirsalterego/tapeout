@@ -15,8 +15,8 @@ use crate::place::{Pin, fixtures};
 use crate::rng::Rng;
 use crate::route::Layer;
 
-/// Every glyph the drawing may use besides ASCII: box-drawing lines, the via and shade glyphs, plus
-/// the double lines of the die's outline.
+/// Every glyph the drawing may use besides ASCII: box-drawing lines, the via
+/// and shade glyphs, plus the double lines of the die's outline.
 const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗╚╝═║";
 
 /// The key line, exactly as printed (75 columns).
@@ -88,12 +88,12 @@ fn assert_fits(text: &str, rows: usize, cols: usize) {
     }
 }
 
-/// The README's claim that the picture *is* the checked geometry. For every tile of every layout, the character
-/// drawn there, decoded by [`decode`], equals that tile's M1, M2 and via
-/// occupancy, everywhere except the cell bodies; a body tile shows cell
-/// art only while it holds no metal. Pin tiles count as outside the
-/// body, so the wire is seen entering each cell. The label columns hold
-/// exactly each pin's net name, and nothing else.
+/// The README's claim that the picture *is* the checked geometry. For every
+/// tile of every layout, the character drawn there, decoded by [`decode`],
+/// equals that tile's M1, M2 and via occupancy, everywhere except the cell
+/// bodies; a body tile shows cell art only while it holds no metal. Pin tiles
+/// count as outside the body, so the wire is seen entering each cell. The
+/// label columns hold exactly each pin's net name, and nothing else.
 #[test]
 fn render_matches_grid() {
     for (i, n) in netlists().iter().enumerate() {
@@ -153,9 +153,8 @@ fn render_matches_grid() {
     }
 }
 
-/// Every non-ASCII character of
-/// the full report is one of the allowed glyphs, so the picture looks the same
-/// in any font with the box-drawing block.
+/// Every non-ASCII character of the full report is one of the allowed glyphs,
+/// so the picture looks the same in any font with the box-drawing block.
 #[test]
 fn render_uses_allowed_glyphs() {
     for src in EXAMPLES.iter().chain(&SHOWCASE) {
@@ -167,9 +166,9 @@ fn render_uses_allowed_glyphs() {
     }
 }
 
-/// The line right after the die's last
-/// row is the exact key line, and nothing above it has a `:` (the notes,
-/// tests and verdicts all do, so none of them crept above the key).
+/// The line right after the die's last row is the exact key line, and nothing
+/// above it has a `:` (the notes, tests and verdicts all do, so none of them
+/// crept above the key).
 #[test]
 fn key_line_under_die() {
     let r = crate::run(EXAMPLES[0]).unwrap();
@@ -183,10 +182,9 @@ fn key_line_under_die() {
     assert!(lines[..h].iter().all(|s| !s.contains(':')));
 }
 
-/// With colour on, every line that opens
-/// an SGR span closes it before its end, so a Ctrl-C between two lines
-/// never leaves the terminal coloured. It runs with an `X` marker too,
-/// and checks that each colour really appears.
+/// With colour on, every line that opens an SGR span closes it before its end,
+/// so a Ctrl-C between two lines never leaves the terminal coloured. It runs
+/// with an `X` marker too, and checks that each colour really appears.
 #[test]
 fn color_spans_reset() {
     let mut all = String::new();
@@ -219,9 +217,8 @@ fn color_spans_reset() {
     }
 }
 
-/// The hero's whole exit-0 output fits
-/// 80 × 24: the 11-row die inside its outline, the key, the tests line and
-/// the three verdicts.
+/// The hero's whole exit-0 output fits 80 × 24: the 11-row die inside its
+/// outline, the key, the tests line and the three verdicts.
 #[test]
 fn hero_fits_one_screen() {
     let text = rendered(EXAMPLES[0], false);
@@ -229,8 +226,8 @@ fn hero_fits_one_screen() {
     assert_fits(&text, 24, 80);
 }
 
-/// The designs the README and the GIF
-/// show, the full adder included, fit 80 × 40 with everything printed.
+/// The designs the README and the GIF show, the full adder included, fit 80 ×
+/// 40 with everything printed.
 #[test]
 fn showcase_fits_80x40() {
     for src in SHOWCASE {

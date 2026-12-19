@@ -24,11 +24,11 @@
 //!
 //! # The two algorithms
 //!
-//! [`splitmix64`] is Sebastiano Vigna's finaliser from Java's `SplittableRandom`
-//! (see Vigna, "An experimental exploration of Marsaglia's xorshift
-//! generators, scrambled", 2016, and <https://prng.di.unimi.it/>). It takes any
-//! 64-bit value and scrambles it thoroughly: flipping one input bit flips
-//! about half the output bits. I use it in two places. First, to turn
+//! [`splitmix64`] is Sebastiano Vigna's finaliser from Java's
+//! `SplittableRandom` (see Vigna, "An experimental exploration of Marsaglia's
+//! xorshift generators, scrambled", 2016, and <https://prng.di.unimi.it/>). It
+//! takes any 64-bit value and scrambles it thoroughly: flipping one input bit
+//! flips about half the output bits. I use it in two places. First, to turn
 //! "case number i under base seed s" into an independent-looking seed,
 //! `splitmix64(s ^ i)`, so neighbouring cases don't get neighbouring
 //! sequences. Second, to initialise the main generator's state, which fixes

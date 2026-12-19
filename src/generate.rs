@@ -75,8 +75,8 @@ pub const DEFAULT_SEED: u64 = 0x5EED;
 const VARS: [&str; 4] = ["a", "b", "c", "d"];
 
 /// The binary operators. `gen_node` writes each with or without surrounding
-/// spaces at random, so the parser keeps seeing both styles. The precedence of these three is what
-/// dropped parentheses exercise.
+/// spaces at random, so the parser keeps seeing both styles. The precedence of
+/// these three is what dropped parentheses exercise.
 const BINARY_OPS: [&str; 3] = ["&", "|", "^"];
 
 // ANCHOR: gen_expr
@@ -230,7 +230,8 @@ fn pick(rng: &mut Rng, len: usize) -> usize {
 }
 
 // ANCHOR: cases
-/// The size of case `index` out of `cases`: from 1 operator up to 8, small first.
+/// The size of case `index` out of `cases`: from 1 operator up to 8, small
+/// first.
 ///
 /// `1 + index * 8 / cases` puts the first eighth of the cases at size 1, the
 /// next eighth at size 2, and so on up to 8. Small cases come first, so a

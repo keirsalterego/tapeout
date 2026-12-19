@@ -11,11 +11,11 @@
 //! is tapeout's layout viewer: it paints the routed die in the terminal, one
 //! character per grid tile, and writes the report lines under it.
 //!
-//! It is the last stage of the pipeline, after ATPG. It takes the netlist (for names),
-//! the layout (the geometry) and the notes, and hands back one `String` that
-//! the CLI writes to stdout unchanged. Nothing here decides whether the
-//! chip passes: by the time anything is drawn, the checks have already run,
-//! and the verdict lines only report what they found.
+//! It is the last stage of the pipeline, after ATPG. It takes the netlist (for
+//! names), the layout (the geometry) and the notes, and hands back one
+//! `String` that the CLI writes to stdout unchanged. Nothing here decides
+//! whether the chip passes: by the time anything is drawn, the checks have
+//! already run, and the verdict lines only report what they found.
 //!
 //! # How a tile becomes a glyph
 //!
@@ -736,7 +736,7 @@ mod tests {
     /// padded to 6 columns, `pass`, two spaces, the message. LVS counts
     /// rows over the *drawn* inputs, and switches to the k-output wording.
     #[test]
-    fn verdict_lines_match_the_spec() {
+    fn verdict_lines_word_for_word() {
         assert_eq!(
             verdict("DRC", DRC_PASS),
             "DRC   pass  wiring rules: 0 violations"
@@ -755,11 +755,11 @@ mod tests {
         );
     }
 
-    /// The ATPG verdict in all its grammatical forms, plus the
-    /// two widths my design pins: the full adder's line is 78 columns, and the
+    /// The ATPG verdict in all its grammatical forms, plus the two widths
+    /// that matter: the full adder's line is 78 columns, and the
     /// worst case (16 tests, 56 faults) is exactly 80.
     #[test]
-    fn atpg_verdict_matches_the_spec() {
+    fn atpg_verdict_word_for_word() {
         assert_eq!(
             verdict("ATPG", &atpg_pass(4, 10)),
             "ATPG  pass  factory test: 4 tests catch all 10 catchable stuck wires; no 3 can"
@@ -785,7 +785,7 @@ mod tests {
     /// plus 2 spaces, so `pass`, `FAIL` and `not run` line up, and the DRC
     /// message built from the first violation.
     #[test]
-    fn break_lines_match_the_spec() {
+    fn break_lines_word_for_word() {
         let short = Violation {
             rule: Rule::Short,
             x: 2,
@@ -817,7 +817,7 @@ mod tests {
     /// The `planted:` and `caught:` lines, one per kind, and
     /// the line for a fault no check caught.
     #[test]
-    fn planted_and_caught_lines_match_the_spec() {
+    fn planted_and_caught_lines_word_for_word() {
         assert_eq!(
             [
                 planted_short("a", "b", (0, 5)),

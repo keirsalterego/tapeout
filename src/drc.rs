@@ -47,14 +47,14 @@
 //!
 //! # The labels come from the placement
 //!
-//! Each pin in the [`Placement`](crate::place::Placement) carries the net the router was told to
-//! connect it to, and DRC judges the metal against those labels. The
-//! [`Netlist`] it also takes supplies display names (`a`, `n3`, `out`) and
-//! nothing else. So DRC answers "did the router draw what it was asked to
-//! draw?", and LVS answers "was that what the formula needs?". The split
-//! is what lets `--break swap` work: exchange two pin labels before routing,
-//! and the router faithfully wires the swapped labels, so DRC passes the
-//! layout and only LVS can catch the swap.
+//! Each pin in the [`Placement`](crate::place::Placement) carries the net the
+//! router was told to connect it to, and DRC judges the metal against those
+//! labels. The [`Netlist`] it also takes supplies display names (`a`, `n3`,
+//! `out`) and nothing else. So DRC answers "did the router draw what it was
+//! asked to draw?", and LVS answers "was that what the formula needs?". The
+//! split is what lets `--break swap` work: exchange two pin labels before
+//! routing, and the router faithfully wires the swapped labels, so DRC passes
+//! the layout and only LVS can catch the swap.
 //!
 //! # Bits that point the wrong way
 //!
@@ -71,12 +71,12 @@
 //!
 //! # Where it sits, and what it promises
 //!
-//! DRC comes after extraction in the pipeline. [`drc`] takes the layout, the netlist (for names) and the
-//! [`Extraction`], and returns every violation it finds; an empty list means
-//! the layout meets every rule. DRC comes before LVS in that order on
-//! purpose: LVS on a shorted layout would report the short as "the output
-//! differs", which is true and useless, where DRC can say which net touches
-//! which, and where.
+//! DRC comes after extraction in the pipeline. [`drc`] takes the layout, the
+//! netlist (for names) and the [`Extraction`], and returns every violation it
+//! finds; an empty list means the layout meets every rule. DRC comes before
+//! LVS in that order on purpose: LVS on a shorted layout would report the
+//! short as "the output differs", which is true and useless, where DRC can say
+//! which net touches which, and where.
 //!
 //! Every violation carries a tile and a fixed text, and the
 //! list is sorted by row, then column, then rule in [`Rule`] order. So the
@@ -462,8 +462,8 @@ fn edges(g: &Grid) -> Vec<Violation> {
 }
 // ANCHOR_END: rule_edges
 
-// The negative tests from my test plan's table, over the hand-drawn and the
-// routed hero.
+// The negative tests: every rule broken on purpose, over the hand-drawn and
+// the routed hero.
 #[cfg(test)]
 mod negative;
 

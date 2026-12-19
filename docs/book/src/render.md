@@ -127,7 +127,7 @@ Each line's wording lives in one small function with a test that compares it cha
 - **The verdict is a word, never a `✓`.** A word survives every font, a pipe into a file and a screen reader, and `grep pass` finds it. `verdict` pads the check name to 6 columns, so the three messages start in the same column.
 - **The test patterns read left to right in input order.** The tests line prints `101` for row 5, a = 1, b = 0, c = 1. That's the reverse of how 5 is written in binary, on purpose: each pattern lines up under `tests (a b c):`, so a reader can read each column as one input. `tests_line_orders_rows_and_bits` pins it, and sorts its input rows first, so the line is the same however the set was found.
 - **Long lines wrap at 80 columns.** The tests line and the redundant line can grow: all 16 patterns of a 4-input design take 96 columns. `wrap` breaks before any word that would end past column 80 and indents the rest by two spaces. Greedy filling is enough, because the words are short and all the same kind. `long_lines_wrap_at_80_columns` checks both lines, including the redundant line you saw in the factory-test chapter for `a | ~a`.
-- **The verdict lines never wrap.** The longest possible ATPG line, 16 tests and 56 stuck wires, is exactly 80 columns with its `ATPG  pass  ` prefix (`atpg_verdict_matches_the_spec`), and the full adder's is 78. The property `verdict_lines_fit_80_cols` checks every accepted random design too.
+- **The verdict lines never wrap.** The longest possible ATPG line, 16 tests and 56 stuck wires, is exactly 80 columns with its `ATPG  pass  ` prefix (`atpg_verdict_word_for_word`), and the full adder's is 78. The property `verdict_lines_fit_80_cols` checks every accepted random design too.
 
 The test `key_line_under_die` checks the order from the other end: the line right after the die's last row is the exact key line, 75 columns, and nothing above it contains a `:`. Every note, tests line and verdict has a colon, so none of them can have crept above the key.
 
@@ -168,7 +168,7 @@ A snapshot is not evidence that anything is correct. A wrong drawing would be sn
 
 ## How it's tested
 
-At commit `57f7a65` the render module has 14 tests, 6 beside the line formatters in `render.rs` and 8 picture tests in `render/picture.rs`, plus the snapshot test, and CI passed on that commit. Besides the ones above, `verdict_lines_match_the_spec`, `break_lines_match_the_spec` and `planted_and_caught_lines_match_the_spec` pin every fixed line word for word, including the LVS line's row count over the *drawn* inputs: `a & 0 | b & c` reports `4/4`, not `8/8`, because synthesis folded `a` away.
+At commit `57f7a65` the render module has 14 tests, 6 beside the line formatters in `render.rs` and 8 picture tests in `render/picture.rs`, plus the snapshot test, and CI passed on that commit. Besides the ones above, `verdict_lines_word_for_word`, `break_lines_word_for_word` and `planted_and_caught_lines_word_for_word` pin every fixed line word for word, including the LVS line's row count over the *drawn* inputs: `a & 0 | b & c` reports `4/4`, not `8/8`, because synthesis folded `a` away.
 
 ## What's next
 

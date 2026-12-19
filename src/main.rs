@@ -11,11 +11,10 @@
 //!
 //! # Where this sits
 //!
-//! The pipeline, from parsing to rendering, lives in the library (the
-//! crate docs draw it). This file wraps the
-//! whole thing: the formula it builds from the arguments goes into the front
-//! of the pipeline, and whatever comes out the back (a drawing, or an error)
-//! leaves through here.
+//! The pipeline, from parsing to rendering, lives in the library (the crate
+//! docs draw it). This file wraps the whole thing: the formula it builds from
+//! the arguments goes into the front of the pipeline, and whatever comes out
+//! the back (a drawing, or an error) leaves through here.
 //!
 //! # The three promises this file keeps
 //!
@@ -57,9 +56,9 @@ use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
 
 /// The help text, printed to stdout by `-h` or `--help`.
 ///
-/// I keep it as one literal rather than building it line by line: my design
-/// fixes every character, including the column the example descriptions
-/// start at, and a literal is the only form where what I read in the source
+/// I keep it as one literal rather than building it line by line: every
+/// character is fixed, including the column the example descriptions start
+/// at, and a literal is the only form where what I read in the source
 /// is exactly what the user gets. `tests/cli.rs` holds an independent copy
 /// and compares the two.
 // ANCHOR: help
@@ -513,9 +512,9 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     Ok(text)
 }
 
-/// Checks the word after `--break` against [`KINDS`], with a usage error
-/// for a missing or unknown kind. The kind comes back as the `&'static str` from the list, so the
-/// rest of the program never holds a kind that isn't one.
+/// Checks the word after `--break` against [`KINDS`], with a usage error for a
+/// missing or unknown kind. The kind comes back as the `&'static str` from the
+/// list, so the rest of the program never holds a kind that isn't one.
 fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
     const HINT: &str = "tapeout '(a&b)|~c' --break short";
     let Some(value) = value else {
@@ -581,13 +580,13 @@ fn unknown_option(arg: &str) -> Error {
 /// ```
 ///
 /// The middle two lines appear only for errors that point at a column
-/// (`Parse`, `IdentTooLong` and `NameClash`), and only when there's a formula to echo.
-/// The caret line is (column − 1) spaces and a `^`: the parser counts
-/// columns in characters, and [`printable`] turns every character into
-/// exactly one character, so the caret lands under the right one whatever
-/// the formula holds. The bare no-formula usage is the one exception to the
-/// layout: it's printed as is, with no `error:` and no hint, because the
-/// usage already says everything.
+/// (`Parse`, `IdentTooLong` and `NameClash`), and only when there's a formula
+/// to echo. The caret line is (column − 1) spaces and a `^`: the parser counts
+/// columns in characters, and [`printable`] turns every character into exactly
+/// one character, so the caret lands under the right one whatever the formula
+/// holds. The bare no-formula usage is the one exception to the layout: it's
+/// printed as is, with no `error:` and no hint, because the usage already says
+/// everything.
 ///
 /// An error with exit code 2 is tapeout refusing its own layout, a bug in my
 /// code, and gets the bug block instead:
@@ -1042,8 +1041,8 @@ mod tests {
         ("a != b", "'!=' is not an operator here: for not-equal write a ^ b"),
     ];
 
-    /// [`FORMULA_HINTS`] plus the length and depth errors, whose inputs are too long to
-    /// write out: 300 bytes, and 33 nested parentheses.
+    /// [`FORMULA_HINTS`] plus the length and depth errors, whose inputs are
+    /// too long to write out: 300 bytes, and 33 nested parentheses.
     fn formula_hints() -> Vec<(String, &'static str)> {
         let mut all: Vec<_> = FORMULA_HINTS
             .iter()
@@ -1128,11 +1127,11 @@ mod tests {
         ]
     }
 
-    /// Every exit-1 error prints its exact hint as its last line,
-    /// through the real code path: the library for formula errors,
-    /// `parse_args` for command-line ones, `plant` for a `--break` with no
-    /// site. The two exceptions, the bare
-    /// usage and a write failure, are checked to have no hint at all.
+    /// Every exit-1 error prints its exact hint as its last line, through the
+    /// real code path: the library for formula errors, `parse_args` for
+    /// command-line ones, `plant` for a `--break` with no site. The two
+    /// exceptions, the bare usage and a write failure, are checked to have no
+    /// hint at all.
     #[test]
     fn every_user_error_has_hint() {
         for (f, hint) in formula_hints() {

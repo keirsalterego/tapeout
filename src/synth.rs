@@ -51,11 +51,12 @@
 //!
 //! # Where this sits
 //!
-//! Synthesis is the second stage of the pipeline. [`synth`] takes the parser's [`Design`] and hands on a [`Netlist`].
-//! Placement gives each gate a spot on the die, routing draws its nets, and
-//! the layout checks compare the drawing against this netlist, so it has to
-//! be exactly right. [`simulate`] runs a netlist on one row of its truth
-//! table; the tests here compare it with the formula on every row.
+//! Synthesis is the second stage of the pipeline. [`synth`] takes the parser's
+//! [`Design`] and hands on a [`Netlist`]. Placement gives each gate a spot on
+//! the die, routing draws its nets, and the layout checks compare the drawing
+//! against this netlist, so it has to be exactly right. [`simulate`] runs a
+//! netlist on one row of its truth table; the tests here compare it with the
+//! formula on every row.
 //!
 //! # Step 1: fold the constants away
 //!
@@ -157,7 +158,7 @@
 //! machine. A direct gate beats the INV fallback. A positive XOR keeps both
 //! operands as written. A negative XOR inverts the right operand. `~(a^b)`
 //! costs 2 three ways, and comes out as INV(b), then XR2(a, INV(b)). Each
-//! node and polarity has exactly one kind of direct gate, so my design's
+//! node and polarity has exactly one kind of direct gate, so the tie
 //! order "NAND, then NOR, then XOR, then INV" only ever decides direct
 //! against INV. All of the rules come down to argument order in one small
 //! function, `cheaper`.
@@ -643,7 +644,7 @@ fn gate_over<'e>(l: &'e Expr, r: &'e Expr) -> impl Fn(GateKind, bool, bool) -> C
 // ANCHOR: cheaper
 /// The cheaper of two choices, and the `first` one on a tie.
 ///
-/// Every tie rule in my design is an argument order at a call site of
+/// Every tie rule in synthesis is an argument order at a call site of
 /// this one function: the direct gate goes first against the INV fallback,
 /// and the preferred XOR form first against the other. Keeping the tie
 /// decision here, with a strict `<`, means the same input always gives the
@@ -1106,10 +1107,10 @@ mod tests {
         assert_eq!(counts, [2, 1, 5, 2, 4, 6]);
     }
 
-    /// Bit `k` of `simulate`'s answer is output `k`. I build the half adder
-    /// `s = a^b; co = a&b` by hand rather than parse it, so this tests
-    /// `simulate` alone: on row 3 (a=1, b=1) only `co` is 1, on row 1 only `s` is.
-    /// Each output also gets its own driving gate (no sharing).
+    /// Bit `k` of `simulate`'s answer is output `k`. I build the half adder `s
+    /// = a^b; co = a&b` by hand rather than parse it, so this tests `simulate`
+    /// alone: on row 3 (a=1, b=1) only `co` is 1, on row 1 only `s` is. Each
+    /// output also gets its own driving gate (no sharing).
     #[test]
     fn two_output_simulate_bits() {
         let var = |name: &str| Box::new(Expr::Var(name.into()));
@@ -1125,12 +1126,12 @@ mod tests {
         assert_eq!(simulate(&n, 1), 0b01);
     }
 
-    /// The property every later check rests on, over 500 generated formulas
-    /// of 1 to 8 operators (seeds and sizes as in the property tests): an accepted design
-    /// keeps the netlist invariants and computes its formula on every row,
-    /// and a refused one really is the constant or the wire the error names.
-    /// A failure prints the seed and the formula, so the case can be
-    /// replayed.
+    /// The property every later check rests on, over 500 generated formulas of
+    /// 1 to 8 operators (seeds and sizes as in the property tests): an
+    /// accepted design keeps the netlist invariants and computes its formula
+    /// on every row, and a refused one really is the constant or the wire the
+    /// error names. A failure prints the seed and the formula, so the case can
+    /// be replayed.
     #[test]
     fn generated_formulas_keep_their_function() {
         const CASES: u64 = 500;

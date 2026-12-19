@@ -201,9 +201,9 @@ fn prop_demorgan_equivalent() {
     assert!(compared > 200, "only {compared} pairs compared");
 }
 
-/// The scalar fault simulator, on every fault of 300 designs: forcing each stuck wire in
-/// the scalar simulator, row by row, changes the output on exactly the rows
-/// the bit-parallel fault simulator said it would.
+/// The scalar fault simulator, on every fault of 300 designs: forcing each
+/// stuck wire in the scalar simulator, row by row, changes the output on
+/// exactly the rows the bit-parallel fault simulator said it would.
 #[test]
 fn prop_fault_sim_matches_literal_injection() {
     for (f, r) in designs() {

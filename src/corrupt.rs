@@ -230,9 +230,9 @@ pub fn short_edits(l: &Layout) -> Option<(Vec<Edit>, (usize, usize))> {
 // ANCHOR_END: short_edits
 
 // ANCHOR: open_edit
-/// The `--break open` fault: the edit that cuts one wire, and the tile `--break`
-/// marks (the west tile of an M1 link, the north tile of an M2 link, which
-/// is the edit's own `(x, y)` in both cases).
+/// The `--break open` fault: the edit that cuts one wire, and the tile
+/// `--break` marks (the west tile of an M1 link, the north tile of an M2 link,
+/// which is the edit's own `(x, y)` in both cases).
 ///
 /// It cuts the first M1 link in scan order whose two tiles are neither pin
 /// tiles nor via tiles, or, if there is none, the first such M2 link (the

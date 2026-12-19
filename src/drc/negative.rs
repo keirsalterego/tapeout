@@ -23,9 +23,9 @@ fn heroes() -> [(Layout, Netlist); 2] {
     [hero(), (layout(&n), n)]
 }
 
-/// The router draws exactly the hero and `~(a|b)` I derived by hand from
-/// the placement and routing rules: same placement, same metal on every
-/// tile. Two derivations of one set of rules that agree are worth more than either.
+/// The router draws exactly the hero and `~(a|b)` I derived by hand from the
+/// placement and routing rules: same placement, same metal on every tile. Two
+/// derivations of one set of rules that agree are worth more than either.
 // ANCHOR: hand_drawn_layouts_match_the_router
 #[test]
 fn hand_drawn_layouts_match_the_router() {
@@ -35,10 +35,10 @@ fn hand_drawn_layouts_match_the_router() {
 }
 // ANCHOR_END: hand_drawn_layouts_match_the_router
 
-/// The `--break open` cut lands on net `a`'s top-row wire, as `--break open` says,
-/// with the marker on its west tile, and DRC reports the OPEN on that same
-/// tile: the gap between the piece the die input still reaches and the piece
-/// that runs on to the cell pin.
+/// The `--break open` cut lands on net `a`'s top-row wire, as `--break open`
+/// says, with the marker on its west tile, and DRC reports the OPEN on that
+/// same tile: the gap between the piece the die input still reaches and the
+/// piece that runs on to the cell pin.
 #[test]
 fn cut_wire_is_open() {
     for (mut l, n) in heroes() {

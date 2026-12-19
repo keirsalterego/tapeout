@@ -65,18 +65,18 @@
 //! grows on the heap instead, so its only limit is memory.
 //!
 //! I rejected union-find for this file, although it is the other textbook way
-//! to label components. The corruption sweep checks the
-//! extractor against an independent oracle, and union-find is that oracle. Two different
-//! algorithms that agree on thousands of damaged layouts is evidence; the
-//! same algorithm written twice is not.
+//! to label components. The corruption sweep checks the extractor against an
+//! independent oracle, and union-find is that oracle. Two different algorithms
+//! that agree on thousands of damaged layouts is evidence; the same algorithm
+//! written twice is not.
 //!
 //! # Where it sits, and what it promises
 //!
-//! Extraction comes after routing in the pipeline, and reads only the [`Layout`] (the grid and the
-//! pin positions) and hands an [`Extraction`] to DRC, which judges the
-//! connections against the wiring rules, and to LVS, which rebuilds a
-//! netlist from the components the pins landed on. The invariants they rely
-//! on:
+//! Extraction comes after routing in the pipeline, and reads only the
+//! [`Layout`] (the grid and the pin positions) and hands an [`Extraction`] to
+//! DRC, which judges the connections against the wiring rules, and to LVS,
+//! which rebuilds a netlist from the components the pins landed on. The
+//! invariants they rely on:
 //!
 //! - `component[i]` is `Some` exactly when node `i` has metal, that is, when
 //!   the tile has side bits on that layer.

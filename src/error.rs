@@ -37,9 +37,9 @@
 //! the CLI decides how a line starts, and the tests compare messages
 //! directly.
 //!
-//! The wording is fixed by my build plan and quoted word
-//! for word in the README, so the tests pin every text exactly. If I change a
-//! message, a test fails, and that's how I remember the README.
+//! The README and the book quote the wording word for word, so the tests pin
+//! every text exactly. If I change a message, a test fails, and that's how I
+//! remember the README.
 //!
 //! # Characters inside messages
 //!
@@ -82,8 +82,9 @@ pub enum Error {
     /// This one variant covers every "the text isn't a formula" case: a
     /// missing operand, an unbalanced parenthesis, a stray character, an
     /// operator from another language (`&&`, `!=`), the naming rules for
-    /// designs with several outputs. They differ only in their wording, so I keep the
-    /// wording in the variant rather than inventing a variant for each text.
+    /// designs with several outputs. They differ only in their wording, so I
+    /// keep the wording in the variant rather than inventing a variant for
+    /// each text.
     Parse {
         /// The 1-based character column the caret points at.
         ///
@@ -102,7 +103,8 @@ pub enum Error {
         ///
         /// Every `Parse` error the parser builds carries `Some` hint; the
         /// README promises that every user error says how to fix it. It's an
-        /// `Option` only because my design's error table declares it that way.
+        /// `Option` only so that it shares one match arm with `Usage`'s hint,
+        /// which can be `None` (see `Error::hint`).
         hint: Option<String>,
     },
     /// The formula is longer than [`MAX_LEN`] bytes.
@@ -231,9 +233,7 @@ pub enum Error {
         /// and only folded down to the wire (`~~a`, `a&1`); `false` when it
         /// was the bare name. Only the hint depends on it: the shell-quoting
         /// advice fits a bare name, and would only confuse someone who typed
-        /// `~~a` on purpose. This is the one field I added to my design's
-        /// variant, because the hint can't be chosen
-        /// without it.
+        /// `~~a` on purpose.
         simplified: bool,
     },
     /// The layout I drew breaks my own wiring rules: DRC (design rule
@@ -264,10 +264,10 @@ pub enum Error {
         /// The seed the run drew its designs from.
         seed: u64,
     },
-    /// `--break KIND` found no place in this formula's chip to plant that
-    /// kind of fault: a one-input formula has no two inputs to short, a lone
-    /// inverter no two-input gate to swap. The
-    /// user's to fix by picking another formula, so it exits 1.
+    /// `--break KIND` found no place in this formula's chip to plant that kind
+    /// of fault: a one-input formula has no two inputs to short, a lone
+    /// inverter no two-input gate to swap. The user's to fix by picking
+    /// another formula, so it exits 1.
     BreakNotApplicable {
         /// The `--break` kind, one of `plant::KINDS`.
         kind: String,
@@ -648,11 +648,11 @@ pub(crate) fn quote_char(c: char) -> String {
 mod tests {
     use super::*;
 
-    /// The error line (after `error: `) and
-    /// the hint of every parse-time variant that builds its own text. The
-    /// README quotes these lines, so they are pinned word for word.
+    /// The error line (after `error: `) and the hint of every parse-time
+    /// variant that builds its own text. The README quotes these lines, so
+    /// they are pinned word for word.
     #[test]
-    fn display_and_hint_texts_match_spec() {
+    fn display_and_hint_texts_word_for_word() {
         let cases = [
             (
                 Error::IdentTooLong { col: 1, len: 9 },
@@ -701,12 +701,12 @@ mod tests {
         }
     }
 
-    /// Synthesis's three errors, each in its
-    /// one-output and its named-output form, with both of the bare-wire hints.
-    /// The shell-quoting hint is for a bare name; the "simplifies to" hint is
-    /// for a formula that only folded down to a wire.
+    /// Synthesis's three errors, each in its one-output and its named-output
+    /// form, with both of the bare-wire hints. The shell-quoting hint is for a
+    /// bare name; the "simplifies to" hint is for a formula that only folded
+    /// down to a wire.
     #[test]
-    fn synthesis_error_texts_match_spec() {
+    fn synthesis_error_texts_word_for_word() {
         let wire = |output: Option<&str>, simplified| Error::JustWire {
             output: output.map(String::from),
             input: "a".to_owned(),
