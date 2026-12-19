@@ -22,13 +22,19 @@ const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗�
 /// The key line, exactly as printed (75 columns).
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
-/// The designs the README, the GIF and the launch video show.
-const SHOWCASE: [&str; 5] = [
+/// The designs the README, the GIF and the launch video show, including
+/// the 2-bit comparator from "Why not test every input?" and the formulas
+/// under Known limits.
+const SHOWCASE: [&str; 9] = [
     "~(a&b)",
     "y = s&a | ~s&b",
     "a^b^c",
     "y = a&b | a&c | b&c",
     "s = a^b^c; co = a&b | c&(a^b)",
+    "eq = ~(a1^b1) & ~(a0^b0)",
+    "~a&b | ~a&c",
+    "a & ~a",
+    "a & a",
 ];
 
 /// The full exit-0 text for a formula, exactly as the CLI prints it.
@@ -226,8 +232,8 @@ fn hero_fits_one_screen() {
     assert_fits(&text, 24, 80);
 }
 
-/// The designs the README and the GIF show, the full adder included, fit 80 ×
-/// 40 with everything printed.
+/// Every design the README, the GIF and the video show fits 80 × 40 with
+/// everything printed, notes included.
 #[test]
 fn showcase_fits_80x40() {
     for src in SHOWCASE {

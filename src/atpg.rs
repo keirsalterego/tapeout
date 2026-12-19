@@ -730,7 +730,8 @@ mod tests {
         for n in every() {
             let t = atpg(&n);
             let caught = t.detect.iter().filter(|&&d| d != 0).count();
-            assert_eq!(coverage(&t), (caught, t.faults.len()));
+            let listed = t.faults.len() - t.redundant.len();
+            assert_eq!(coverage(&t), (listed, t.faults.len()));
             assert_eq!(caught + t.redundant.len(), t.faults.len());
             assert!(t.redundant.iter().all(|&i| t.detect[i] == 0));
         }

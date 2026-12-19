@@ -470,6 +470,7 @@ mod tests {
         let outputs = (n.outputs.iter()).map(|(name, net)| (name.clone(), expr(n, *net)));
         Design {
             outputs: outputs.collect(),
+            bare_name: false,
         }
     }
 

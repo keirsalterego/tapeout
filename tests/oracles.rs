@@ -84,7 +84,7 @@ fn truth_tables_match_extracted() {
 /// cycle 1 to 8 by case number instead of following its `case_size`, so
 /// this corpus overlaps that one without repeating it.
 fn designs() -> Vec<(String, Report)> {
-    (0..600)
+    let v = (0..600)
         .map(|i| {
             gen_design(
                 &mut Rng::new(case_seed(DEFAULT_SEED, i)),
@@ -100,7 +100,13 @@ fn designs() -> Vec<(String, Report)> {
             Err(e) => panic!("'{f}': {e}"),
         })
         .take(300)
-        .collect()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        v.len(),
+        300,
+        "600 draws gave fewer than 300 accepted designs"
+    );
+    v
 }
 
 /// Rewrites every input name in a formula through `map`, by rebuilding it
@@ -357,7 +363,8 @@ fn all_exprs_up_to_2_ops() {
     let (ok, rejected) = run_all(&all, |e| {
         matches!(e, Error::Constant { .. } | Error::JustWire { .. })
     });
-    assert_eq!(ok + rejected, 2565);
+    // The split, pinned: a change in what folds or what is refused shows here.
+    assert_eq!((ok, rejected), (1437, 1128));
 }
 
 /// Tier 2: every expression with at most 3 operators over `a, b, c` (no

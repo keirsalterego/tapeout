@@ -598,10 +598,14 @@ mod tests {
         assert!((0..5).all(|a| swept_here(a, 5)));
     }
 
-    /// Each check really rejects what it should. A netlist that dropped a
-    /// live input fails check 0; an ATPG result with one test too many
-    /// fails check 3; detection sets with one bit wrong fail check 4; a
-    /// sweep with one missed edit fails check 5.
+    /// Each check really rejects what it should. A formula that doesn't
+    /// parse, or a netlist that dropped a live input, fails check 0; an ATPG
+    /// result with one test too many, one too few, or a catchable fault
+    /// listed as redundant fails check 3; detection sets with one bit wrong
+    /// fail check 4; a sweep with one missed edit fails check 5. Checks 1
+    /// and 2 are DRC and LVS themselves, whose failures their own modules'
+    /// negative tests and the sweeps produce; making them fail here would
+    /// need a seam in `run_checks` that only a test would use.
     #[test]
     fn each_check_can_fail() {
         let d = parse("~a & (b ^ c)").unwrap();
@@ -614,6 +618,20 @@ mod tests {
         let mut padded = a.clone();
         padded.tests.push(1);
         assert!(!sound_and_minimal(&padded, 3));
+        let mut weak = a.clone();
+        weak.tests.pop();
+        assert!(
+            !sound_and_minimal(&weak, 3),
+            "a test set that misses a fault"
+        );
+        let mut lying = a.clone();
+        lying.redundant.push(0);
+        assert!(
+            !sound_and_minimal(&lying, 3),
+            "a catchable fault called redundant"
+        );
+        let mut v = verify(0, SEED);
+        assert_eq!(run_checks("a &", &mut v, false), Some(Err(0)));
         // A fault without its detection set, or a fault list that left one
         // out, fails check 4 too, instead of passing by not being looked at.
         let mut short = a.clone();

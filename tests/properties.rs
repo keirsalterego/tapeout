@@ -47,6 +47,7 @@
 use std::panic::catch_unwind;
 use std::sync::OnceLock;
 
+use tapeout::atpg::simulate_with_fault;
 use tapeout::error::Error;
 use tapeout::extract::extract;
 use tapeout::generate::{
@@ -251,11 +252,14 @@ fn atpg_sound_and_minimal(r: &Report) -> Result<(), String> {
         .filter(|i| !a.redundant.contains(i))
         .collect();
     let mask: u32 = a.tests.iter().fold(0, |m, &t| m | 1 << t);
+    // Redundant is checked by injecting the fault, not by reading the
+    // detection sets ATPG built its list from.
+    let n = &r.extracted;
     for &i in &a.redundant {
-        if a.detect[i] != 0 {
+        let differs = |&row: &u32| simulate_with_fault(n, &a.faults[i], row) != simulate(n, row);
+        if let Some(row) = (0..rows).find(differs) {
             return Err(format!(
-                "fault {i} is listed redundant but rows {:b} catch it",
-                a.detect[i]
+                "fault {i} is listed redundant but row {row:b} catches it"
             ));
         }
     }
@@ -337,7 +341,9 @@ fn oracle_partition_matches_extract() {
 /// accepted (routed, DRC-clean, LVS-clean) or cleanly rejected as a user
 /// error. That's the "routing cannot fail" claim, checked on the whole
 /// corpus. It also prints the histogram of die sizes the README quotes
-/// (`cargo test --test properties prop_always -- --nocapture`).
+/// (`cargo test --test properties prop_always -- --nocapture`), and on the
+/// default corpus pins the three numbers the README gives, as the sweep
+/// pins its tally.
 #[test]
 #[allow(clippy::print_stderr)] // shown only with --nocapture
 fn prop_always_routes_and_passes() {
@@ -359,11 +365,18 @@ fn prop_always_routes_and_passes() {
         }
     }
     let widest = sizes.keys().map(|&(w, _)| w).max().unwrap_or(0);
+    let layouts = sizes.values().sum::<usize>();
     eprintln!(
-        "{} layouts, {} die sizes, widest {widest} tiles: {sizes:?}",
-        sizes.values().sum::<usize>(),
+        "{layouts} layouts, {} die sizes, widest {widest} tiles: {sizes:?}",
         sizes.len()
     );
+    if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
+        assert_eq!(
+            (layouts, sizes.len(), widest),
+            (432, 111, 78),
+            "the README quotes these"
+        );
+    }
 }
 
 /// Every kind of `--break` on every accepted case is either caught by a

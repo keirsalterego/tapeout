@@ -235,6 +235,11 @@ pub struct Design {
     /// The outputs in the order the formula gave them, each as
     /// `(name, formula)`. An unnamed output is called `out`.
     pub outputs: Vec<(String, Expr)>,
+    /// Whether the whole formula text was one name and nothing else, `a`:
+    /// what a shell leaves of an unquoted `a&b`. Only the error for an
+    /// output that is just a wire reads it. Anything more, even `(a)`, `a;`
+    /// or a space, can't have come through the shell unquoted.
+    pub bare_name: bool,
 }
 // ANCHOR_END: design
 
@@ -303,7 +308,8 @@ pub fn parse(src: &str) -> Result<Design, Error> {
     // error anywhere, even inside a later output, is the one reported.
     let outputs = Parser::new(src).input()?;
     check_names(&outputs)?;
-    finish(outputs)
+    let bare_name = src.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    finish(outputs, bare_name)
 }
 // ANCHOR_END: parse
 
@@ -370,8 +376,10 @@ fn check_names(outputs: &[Assignment]) -> Result<(), Error> {
 /// [`Error::TooManyInputs`] with every input name, sorted; or
 /// [`Error::NameClash`] for the first output, in source order, whose name
 /// is also an input.
+///
+/// `bare_name` goes into the design as it is (see [`Design::bare_name`]).
 // ANCHOR: finish
-fn finish(outputs: Vec<Assignment>) -> Result<Design, Error> {
+fn finish(outputs: Vec<Assignment>, bare_name: bool) -> Result<Design, Error> {
     let mut inputs = BTreeSet::new();
     for a in &outputs {
         collect_vars(&a.expr, &mut inputs);
@@ -400,7 +408,7 @@ fn finish(outputs: Vec<Assignment>) -> Result<Design, Error> {
             (name, a.expr)
         })
         .collect();
-    Ok(Design { outputs })
+    Ok(Design { outputs, bare_name })
 }
 // ANCHOR_END: finish
 
@@ -979,13 +987,19 @@ mod tests {
         assert_eq!(expr("!a"), expr("~a"));
     }
 
-    /// Nothing to parse is an `expected operand` error whose caret
-    /// sits at the end of the input, after any spaces.
+    /// Nothing to parse is an `expected operand` error whose caret sits at
+    /// the end of the input, after any spaces. With nothing typed at all the
+    /// hint shows a whole command; after `y =` it asks for the formula.
     #[test]
     fn rejects_empty() {
-        assert_eq!(col(""), 1);
-        assert_eq!(col("   "), 4);
-        assert_eq!(col("y ="), 4);
+        let typed = "type a formula, e.g. tapeout '(a&b)|~c'";
+        let after_eq = "put a formula after '=', e.g. 'y = a & b'";
+        for (src, at, hint) in [("", 1, typed), ("   ", 4, typed), ("y =", 4, after_eq)] {
+            let (c, msg, h) = err(src);
+            assert_eq!(c, at, "{src:?}");
+            assert_eq!(msg, format!("expected operand at column {at}"), "{src:?}");
+            assert_eq!(h, hint, "{src:?}");
+        }
     }
 
     /// A dangling operator points just past itself.

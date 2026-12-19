@@ -205,10 +205,10 @@ pub enum Error {
     /// finds (`a & 0`, `1`); a tautology such as `a | ~a` is not detected and
     /// becomes 2 real gates.
     Constant {
-        /// The output's name when the design has two or more outputs or the
-        /// user named its one output, so the message can say which one;
-        /// `None` for a single output left with the default name `out`,
-        /// which would only be noise.
+        /// The output's name when the design has two or more outputs or its
+        /// one output has a name other than the default `out`, so the
+        /// message can say which one; `None` for a single `out`, where the
+        /// name would only be noise.
         output: Option<String>,
         /// The value the output is stuck at.
         value: bool,
@@ -227,8 +227,11 @@ pub enum Error {
     /// which reads `&` and `|` as its own operators. The two cases get
     /// different hints, which is what `simplified` is for.
     JustWire {
-        /// The output's name, or `None` for a single output left with the
-        /// default name (as in [`Error::Constant`]).
+        /// The output's name, as in [`Error::Constant`], and also for a
+        /// single `out` whose formula text was more than the bare name
+        /// (`(a)`, `out = a`): that text was quoted, and the name moves the
+        /// error off the shell-quoting hint. `None` only for `out` typed as
+        /// the bare name alone, or one that folded down to the wire.
         output: Option<String>,
         /// The input the output reduces to.
         input: String,
@@ -388,8 +391,8 @@ impl Error {
                     "it simplifies to just input {input}; use a formula with a gate, e.g. 'a & b'"
                 ));
             }
-            // A named output was quoted: the `;` between several outputs or
-            // the `=` of a named one reached me, so the shell kept the text.
+            // A named output was quoted: a `;`, an `=`, a bracket or a space
+            // reached me, so the shell kept the text.
             Error::JustWire {
                 output: Some(_),
                 simplified: false,

@@ -244,6 +244,7 @@ fn version_wins() {
     let r = tapeout(["-V", "a&b"]);
     assert_eq!(r.code, 0);
     assert!(r.stdout.starts_with("tapeout 0.1.0"), "{}", r.stdout);
+    assert_eq!(r.stdout.lines().count(), 1, "no chip after the version");
 }
 
 /// `-h` prints exactly the help, on stdout, and exits 0; `-V` prints the
@@ -280,6 +281,7 @@ fn broken_pipe_no_panic() {
     drop(reader);
     let r = finish(tapeout_cmd().arg("--help").stdout(writer).output().unwrap());
     assert_eq!(r.code, 0, "{}", r.stderr);
+    assert_eq!(r.stderr, "", "a closed reader gets no error");
 }
 
 /// stdout on a full disk (`/dev/full` answers every write with ENOSPC) is
@@ -574,15 +576,19 @@ fn break_verdict_lines() {
             // Which check fails, by kind: a short or a cut is a wiring
             // fault DRC sees; a swap leaves the wiring legal, so DRC passes
             // and LVS catches it.
-            if kind == "swap" {
+            let by = if kind == "swap" {
                 assert!(lines[n - 4].starts_with("DRC   pass "), "{lines:?}");
                 assert!(lines[n - 3].starts_with("LVS   FAIL "), "{lines:?}");
+                "LVS (structural)"
             } else {
                 assert!(lines[n - 4].starts_with("DRC   FAIL "), "{lines:?}");
-            }
-            assert!(lines[n - 2].contains("not run"), "{src} {kind}");
-            assert!(
-                lines[n - 1].starts_with("caught: the planted "),
+                assert_eq!(lines[n - 3], "LVS   not run  the layout failed DRC");
+                "DRC"
+            };
+            assert!(lines[n - 2].starts_with("ATPG  not run "), "{src} {kind}");
+            assert_eq!(
+                lines[n - 1],
+                format!("caught: the planted {kind} was found by {by}"),
                 "{src} {kind}"
             );
         }
@@ -763,16 +769,6 @@ fn hero_fits_one_screen() {
     assert_fits(&r, 24, 80);
 }
 
-/// The showcase designs fit 80 × 40, the size the README and GIF use.
-#[test]
-fn showcase_fits_80x40() {
-    for f in ["~(a&b)", "y = s&a | ~s&b", "a^b^c", "y = a&b | a&c | b&c"] {
-        let r = tapeout(["--no-color", f]);
-        assert_eq!(r.code, 0, "{f}: {}", r.stderr);
-        assert_fits(&r, 40, 80);
-    }
-}
-
 /// A verdict line is a promise that the checks ran and passed, so a run
 /// that exits 1 (a constant output, a syntax error) prints none.
 #[test]
@@ -946,18 +942,34 @@ fn a_panic_prints_the_bug_block_and_exits_2() {
     assert!(!stderr.contains("RUST_BACKTRACE"), "{stderr}");
 }
 
-/// `NO_COLOR=1` (no-color.org) keeps escape codes out of stdout.
+/// `NO_COLOR=1` (no-color.org) keeps escape codes out of stdout, even on a
+/// terminal. A pipe turns colour off by itself, so this runs the binary under
+/// `script`, which gives it a pseudo-terminal, and checks both sides: colour
+/// with `NO_COLOR` empty, none with it set. Linux only, where `script` comes
+/// with util-linux; a machine without it skips the test and says so.
+#[cfg(target_os = "linux")]
+#[allow(clippy::print_stderr)] // the skip note, shown with --nocapture
 #[test]
 fn no_color_env() {
-    let r = finish(
-        tapeout_cmd()
-            .env("NO_COLOR", "1")
-            .arg(HERO)
-            .output()
-            .unwrap(),
+    let escapes = |no_color: &str| {
+        let cmd = format!("'{}' '{HERO}'", env!("CARGO_BIN_EXE_tapeout"));
+        let out = std::process::Command::new("script")
+            .args(["-qec", &cmd, "/dev/null"])
+            .env("NO_COLOR", no_color)
+            .env("TERM", "xterm")
+            .output();
+        out.map(|o| String::from_utf8_lossy(&o.stdout).matches("\x1b[").count())
+    };
+    let Ok(on) = escapes("") else {
+        eprintln!("no_color_env: skipped, `script` is not installed");
+        return;
+    };
+    assert!(on > 0, "a terminal with NO_COLOR empty gets colour");
+    assert_eq!(
+        escapes("1").unwrap(),
+        0,
+        "NO_COLOR=1 keeps escape codes out"
     );
-    assert_eq!(r.code, 0, "{}", r.stderr);
-    assert!(!r.stdout.contains("\x1b["), "{:?}", r.stdout);
 }
 
 /// Output going to a pipe or a file has no escape codes, even without
@@ -986,6 +998,9 @@ fn wire_hint_matches_input() {
         ("~~a", simplifies),
         ("a&1", simplifies),
         ("y = a", named),
+        ("out = a", named),
+        ("(a)", named),
+        ("a;", named),
     ] {
         let r = tapeout([f]);
         assert_eq!(r.code, 1, "{f}");

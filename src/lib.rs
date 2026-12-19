@@ -341,6 +341,7 @@ mod tests {
         let outputs = outputs.iter().flat_map(|s| parse(s).unwrap().outputs);
         Design {
             outputs: outputs.collect(),
+            bare_name: false,
         }
     }
 
@@ -373,6 +374,7 @@ mod tests {
     #[test]
     fn wire_by_logic_note() {
         for f in ["a & a", "a | a&b", "b & (a | b)"] {
+            assert!(run(f).is_ok(), "{f} is built, not refused");
             let want = if f.starts_with('b') { "b" } else { "a" };
             assert_eq!(
                 notes(&parse(f).unwrap()).last().map(String::as_str),

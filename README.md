@@ -117,18 +117,18 @@ At most 4 inputs keep every proof exhaustive: 2^4 = 16 rows, so LVS checks every
 One module per stage, each a function from the last stage's output to its own:
 
 - **parse** reads the formula with a hand-written recursive-descent parser. A formula over 256 bytes is turned away before a character is read, and the parser counts nesting and stops at 33 levels, so no formula can overflow the stack (tests: `rejects_too_deep`, `deep_unary_chain`).
-- **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks the cost of each node in both polarities, because CMOS gates invert: NAND and NOR take four transistors each, AND and OR six.
-- **place** puts each gate in a column by its logic depth and orders each column by where its outputs go.
-- **route** is a channel router where every wire gets its own private tracks, so routing can't fail: no search, no rip-up. The cost is area.
+- **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks the cost of each node in both polarities, because CMOS gates invert: NAND and NOR take four transistors each, AND and OR six (test: `dp_gate_counts`).
+- **place** puts each gate in a column by its logic depth and orders each column by where its outputs go (tests: `hero_placement_by_hand`, `every_column_follows_its_sinks`).
+- **route** is a channel router where every wire gets its own private tracks, so routing can't fail: no search, no rip-up. The cost is area (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
 - **extract** rediscovers every connection from the drawn metal alone: the grid stores no net names, so the checkers never trust the router (test: `grid_has_no_net_ids`).
-- **drc** checks six wiring rules; **lvs** rebuilds the netlist from the metal and compares it with the formula, structurally and on every row.
-- **atpg** simulates every single stuck-at fault on every row at once (16 rows per machine word), then finds the smallest set of rows that catches them all.
-- **render** draws the die; **plant** (`--break`) damages it on purpose; **sweep** and **verify** attack the checkers.
+- **drc** checks six wiring rules, and the sweep makes each of them fire (test: `sweep_breakdown_has_no_misses`); **lvs** rebuilds the netlist from the metal and compares it with the formula, structurally and on every row (tests: `extracted_netlist_equals_the_netlist_laid_out`, `lvs_two_outputs`).
+- **atpg** simulates every single stuck-at fault on every row at once (16 rows per machine word), then finds the smallest set of rows that catches them all (tests: `prop_fault_sim_matches_literal_injection`, `minimum_cross_check`).
+- **render** draws the die; **plant** (`--break`) damages it on purpose; **sweep** and **verify** attack the checkers (tests: `snapshots_match`, `prop_every_planted_fault_caught`, `verify_small_n`).
 
 | Stage | File | Code lines | Contract |
 |---|---|---|---|
-| parse | `src/parse.rs`, `src/parse/hints.rs` | 545 | formula text → named outputs, or an error with a column and a hint |
-| synth | `src/synth.rs` | 252 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
+| parse | `src/parse.rs`, `src/parse/hints.rs` | 547 | formula text → named outputs, or an error with a column and a hint |
+| synth | `src/synth.rs` | 253 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
 | place | `src/place.rs` | 193 | netlist → cells and pins on a grid |
 | route | `src/route.rs` | 216 | placement → two-layer metal, with no net names stored |
 | extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
@@ -136,13 +136,13 @@ One module per stage, each a function from the last stage's output to its own:
 | lvs | `src/lvs.rs` | 156 | metal + pins → the netlist drawn, checked against the formula |
 | atpg | `src/atpg.rs` | 166 | netlist → fault list, detection sets, minimum test set |
 | render | `src/render.rs` | 245 | report → the drawing and the lines under it |
-| plant | `src/plant.rs` | 221 | `--break`: a planted fault and which check caught it |
+| plant | `src/plant.rs` | 219 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 351 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 436 | `tapeout verify`: random designs and the self-checks, inside the binary |
 | CLI | `src/main.rs`, `src/error.rs` | 771 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 114 | formula → report: the stages above in order, and the checks between them |
 
-3,999 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every module opens with what its stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
+4,000 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every module opens with what its stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
 
 ## Try to break it
 
@@ -262,4 +262,4 @@ I can walk through every stage; the book is that walk-through.
 
 ## Licence
 
-MIT. 3,999 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).
+MIT. 4,000 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).

@@ -48,10 +48,8 @@ pub const KINDS: [&str; 4] = ["short", "open", "swap", "stuck"];
 /// messages.
 #[must_use]
 pub fn kinds_list() -> String {
-    match KINDS.split_last() {
-        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-        None => String::new(),
-    }
+    let [a, b, c, d] = KINDS;
+    format!("{a}, {b}, {c} or {d}")
 }
 
 /// The result of `--break`: the chip to draw, where to put the `X`, and the
@@ -422,23 +420,28 @@ mod tests {
         let short = plant(hero, "short").unwrap();
         assert!(short.caught);
         assert_eq!(
-            short.lines[0],
-            "planted: a short between nets a and b at x=0 y=6"
+            short.lines,
+            [
+                "planted: a short between nets a and b at x=0 y=6",
+                "DRC   FAIL     SHORT at x=0 y=6: one piece of metal touches nets a and b",
+                "LVS   not run  the layout failed DRC",
+                "ATPG  not run  the layout failed DRC",
+                "caught: the planted short was found by DRC",
+            ]
         );
-        assert!(
-            short.lines[1].starts_with("DRC   FAIL     SHORT at "),
-            "{:?}",
-            short.lines
-        );
-        assert_eq!(short.lines[2], "LVS   not run  the layout failed DRC");
-        assert_eq!(short.lines[3], "ATPG  not run  the layout failed DRC");
-        assert_eq!(short.lines[4], "caught: the planted short was found by DRC");
 
         let open = plant(hero, "open").unwrap();
         assert!(open.caught);
-        assert_eq!(open.lines[0], "planted: a cut in net a at x=3 y=0");
-        assert!(open.lines[1].contains(" OPEN at "), "{:?}", open.lines);
-        assert_eq!(open.lines[4], "caught: the planted open was found by DRC");
+        assert_eq!(
+            open.lines,
+            [
+                "planted: a cut in net a at x=3 y=0",
+                "DRC   FAIL     OPEN at x=3 y=0: net a is broken into separate pieces",
+                "LVS   not run  the layout failed DRC",
+                "ATPG  not run  the layout failed DRC",
+                "caught: the planted open was found by DRC",
+            ]
+        );
 
         let swap = plant(hero, "swap").unwrap();
         assert_eq!(
@@ -471,20 +474,44 @@ mod tests {
     }
 
     /// Every kind is caught on every example and on the full adder: no
-    /// planted fault ever slips past the checks.
+    /// planted fault ever slips past the checks. Each of the 28 pairs has a
+    /// site, so none is skipped; `no_site_is_a_clean_error` covers the
+    /// formulas that have none.
     #[test]
     fn every_kind_is_caught_on_the_examples() {
         let mut formulas = crate::generate::EXAMPLES.to_vec();
         formulas.push("s = a^b^c; co = a&b | c&(a^b)");
         for src in formulas {
             for kind in KINDS {
-                match plant(src, kind) {
-                    Ok(p) => assert!(p.caught, "{src} --break {kind}: {:?}", p.lines),
-                    Err(Error::BreakNotApplicable { .. }) => {}
-                    Err(e) => panic!("{src} --break {kind}: {e}"),
-                }
+                let p = plant(src, kind).unwrap_or_else(|e| panic!("{src} --break {kind}: {e}"));
+                assert!(p.caught, "{src} --break {kind}: {:?}", p.lines);
             }
         }
+    }
+
+    /// The stuck line's tile is the stuck net's own, on random designs as
+    /// well as the hero: the net the extractor finds under the `X` is the
+    /// net the `planted:` line names. Without this, a tile computed from the
+    /// wrong cell would still draw an `X` and print a plausible line.
+    #[test]
+    fn stuck_tile_is_on_the_stuck_net() {
+        use crate::generate::{DEFAULT_SEED, case_seed, gen_design};
+        let mut checked = 0;
+        for i in 0..300u32 {
+            let mut rng = crate::rng::Rng::new(case_seed(DEFAULT_SEED, u64::from(i)));
+            let src = gen_design(&mut rng, 1 + i % 8);
+            let p = match plant(&src, "stuck") {
+                Ok(p) => p,
+                // No site, or nothing to build: fine. A bug is not.
+                Err(e) if e.exit_code() == 1 => continue,
+                Err(e) => panic!("{src}: {e}"),
+            };
+            let under_x = net_at(&p.layout, p.mark).map(|n| p.netlist.net_name(n));
+            let named = p.lines[0].split(' ').nth(2).map(str::to_owned);
+            assert_eq!(under_x, named, "{src}: {}", p.lines[0]);
+            checked += 1;
+        }
+        assert!(checked >= 150, "only {checked} designs had a stuck site");
     }
 
     /// A formula with no site for a kind gets the clean error, not a panic

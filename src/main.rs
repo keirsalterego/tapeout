@@ -1441,7 +1441,13 @@ mod tests {
         let Err(Error::Usage { msg, .. }) = err else {
             panic!("{err:?}")
         };
-        assert!(msg.len() < 120, "{msg}");
+        assert_eq!(
+            msg,
+            format!(
+                "unknown --break kind '{}...': use short, open, swap or stuck",
+                &huge[..40]
+            )
+        );
         // The same cut for `verify`'s seed and count.
         let digits = "9".repeat(100_000);
         for args in [

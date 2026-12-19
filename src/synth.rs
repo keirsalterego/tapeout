@@ -392,8 +392,9 @@ impl Netlist {
 ///
 /// The output's name is in the first two errors whenever the user gave one
 /// (several outputs, or one written `y = …`), so the message can say which
-/// output is at fault. An output left with the default name `out` goes
-/// unnamed.
+/// output is at fault, and for a wire typed as more than the bare name
+/// (`(a)`), which can't be the shell's doing. Otherwise the default `out`
+/// goes unnamed.
 ///
 /// # Examples
 ///
@@ -426,9 +427,12 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
                 });
             }
             Expr::Var(input) => {
-                // Two hints: a bare name was probably cut short by the
-                // shell; anything else really did simplify to the wire.
+                // Three hints. A formula that folded down to the wire is told
+                // what it became. A bare name typed as more than the name
+                // (`(a)`, `out = a`) was quoted, so it's named and asked for a
+                // gate. Only the text `a` alone is the shell's doing.
                 let simplified = !matches!(e, Expr::Var(_));
+                let output = output.or_else(|| (!simplified && !d.bare_name).then(|| name.clone()));
                 return Err(Error::JustWire {
                     output,
                     input,
@@ -994,18 +998,18 @@ mod tests {
         }
     }
 
-    /// The `simplified` flag picks the bare-wire hint: a bare name, with or
-    /// without parentheses, is the shell-quoting case; anything that needed
-    /// folding is not.
+    /// A bare name is not a simplified wire, and the text around it picks
+    /// the hint: `a` alone is the shell-quoting case (no output name), while
+    /// `(a)`, `a;`, ` a ` and `out = a` were quoted and name their output.
     #[test]
     fn bare_input_is_an_unsimplified_wire() {
-        for src in ["a", "(a)"] {
+        for src in ["a", "(a)", "a;", " a ", "out = a"] {
             let wire = Error::JustWire {
-                output: None,
+                output: (src != "a").then(|| "out".into()),
                 input: "a".into(),
                 simplified: false,
             };
-            assert_eq!(try_synth(src), Err(wire), "{src}");
+            assert_eq!(try_synth(src), Err(wire), "{src:?}");
         }
     }
 
@@ -1016,6 +1020,7 @@ mod tests {
         let a = || Box::new(Expr::Var("a".into()));
         let design = |second: Expr| Design {
             outputs: vec![("s".into(), Expr::Not(a())), ("co".into(), second)],
+            bare_name: false,
         };
         let wire = synth(&design(Expr::Var("a".into())));
         let constant = synth(&design(Expr::And(a(), Box::new(Expr::Const(false)))));
@@ -1127,6 +1132,7 @@ mod tests {
                 ("s".into(), Expr::Xor(var("a"), var("b"))),
                 ("co".into(), Expr::And(var("a"), var("b"))),
             ],
+            bare_name: false,
         };
         let n = synth(&half_adder).unwrap();
         assert_ne!(n.outputs[0].1, n.outputs[1].1);
