@@ -416,8 +416,9 @@ fn finish(outputs: Vec<Assignment>, bare_name: bool) -> Result<Design, Error> {
 ///
 /// This lists the names the formula *mentions*, which isn't always the
 /// inputs the function *depends on*: `a & 0 | b` mentions `a`, and synthesis
-/// will fold it away. Comparing against a synthesized chip walks every row
-/// of this list and projects each onto the chip's inputs (see [`eval`]).
+/// will fold it away. Synthesis calls this on each folded tree to collect
+/// the chip's input pins; comparisons against a chip walk
+/// [`Design::inputs`] instead (see [`eval`]).
 pub fn vars(e: &Expr) -> Vec<String> {
     let mut names = BTreeSet::new();
     collect_vars(e, &mut names);
@@ -457,11 +458,12 @@ fn collect_vars<'e>(e: &'e Expr, names: &mut BTreeSet<&'e str>) {
 /// that case can't panic.
 ///
 /// Callers comparing a formula against a chip (LVS, `verify` and the
-/// property tests) pass the formula's own [`vars`] and map each row onto the
-/// chip's inputs: `verify` and the tests with `project_row`, LVS with the same
-/// mapping written inline. Walking the chip's input list instead
-/// would read an input synthesis wrongly dropped as 0 on every row, and the
-/// two sides would agree on a broken chip.
+/// property tests) pass the design's own inputs ([`Design::inputs`], every
+/// name the formula mentions) and map each row onto the chip's inputs:
+/// `verify` and the tests with `project_row`, LVS with the same mapping
+/// written inline. Walking the chip's input list instead would read an
+/// input synthesis wrongly dropped as 0 on every row, and the two sides
+/// would agree on a broken chip.
 ///
 /// # Examples
 ///
@@ -1175,13 +1177,17 @@ mod tests {
         for (src, c, msg, hint) in NOTATIONS {
             assert_eq!(err(src), (c, msg.to_owned(), hint.to_owned()), "{src}");
         }
+        assert!(
+            parse("y = n & n3x & nb").is_ok(),
+            "only n<digits> is reserved"
+        );
     }
 
     /// (formula, column, message, hint) for [`notation_hints`].
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 36] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 40] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1207,6 +1213,10 @@ mod tests {
         ("a ∨ b", 3, "unexpected '∨' (U+2228) at column 3", "'∨' is OR in logic notation: write |"),
         ("a ⊕ b", 3, "unexpected '⊕' (U+2295) at column 3", "'⊕' is XOR in logic notation: write ^"),
         ("a ⊻ b", 3, "unexpected '⊻' (U+22BB) at column 3", "'⊻' is XOR in logic notation: write ^"),
+        ("y = a = b", 7, "unexpected '=' at column 7", "write one 'name = formula' per output"),
+        ("= a", 1, "expected an output name before '=' at column 1", "write 'name = formula', e.g. 'y = a & b'"),
+        ("'a&b'", 1, "unexpected \"'\" at column 1", "the quotes reached tapeout, so your shell kept them; in cmd use \"...\""),
+        ("\"a&b\"", 1, "unexpected '\"' at column 1", "the quotes reached tapeout, so your shell kept them; quote the formula only once"),
         ("−a", 1, "unexpected '−' (U+2212) at column 1", "'-' is not an operator here: for NOT write ~a"),
         ("a -> b", 3, "unexpected '-' at column 3", "there's no implication operator: for a -> b write ~a | b"),
         ("a & -> b", 5, "unexpected '-' at column 5", "there's no implication operator: for a -> b write ~a | b"),
@@ -1240,8 +1250,8 @@ mod tests {
         assert_eq!(rows, [false, true, false, false]);
     }
 
-    /// A variable missing from `vars` reads as 0. Synthesis folds `a & 0`
-    /// away, and the comparison with the folded netlist relies on it.
+    /// A variable missing from `vars` reads as 0 instead of panicking:
+    /// `eval` is public, and a caller's list may not name every variable.
     #[test]
     fn eval_unknown_var_is_false() {
         let e = expr("a | z");

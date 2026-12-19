@@ -11,10 +11,11 @@
 //!   long, it nests too deeply, it uses five inputs where the limit is four.
 //!   You can fix these, so every one of them comes with a hint that says how.
 //! - **tapeout is wrong** (exit code 2): the layout I drew fails my own design
-//!   rule check ([`Error::Drc`]), or it doesn't compute the formula
-//!   ([`Error::Lvs`]). That's a bug in my code, never in yours, and the CLI
-//!   says so, with a line to reproduce it. A failed `verify` and a
-//!   `--break` fault that no check caught are exit 2 for the same reason.
+//!   rule check ([`Error::Drc`]), or it isn't wired the way the netlist says
+//!   or doesn't compute the formula ([`Error::Lvs`]). That's a bug in my
+//!   code, never in yours, and the CLI says so, with a line to reproduce it.
+//!   A failed `verify` and a `--break` fault that no check caught are exit 2
+//!   for the same reason.
 //!
 //! # One enum for the whole crate
 //!
@@ -119,11 +120,12 @@ pub enum Error {
     },
     /// Parentheses and NOTs nest more than [`MAX_DEPTH`] levels deep.
     ///
-    /// The parser counts depth before it nests, so 100,000 `(` are refused
-    /// without ever recursing past the limit. A chain of `~` is read with a
-    /// loop, but each `~` still counts a level, so 255 of them are refused
-    /// too, before they become a tree that deep for the stages after the
-    /// parser, which recurse over it.
+    /// The parser counts depth before it nests, so the 33rd `(` is refused
+    /// without ever recursing past the limit (100,000 of them never get that
+    /// far: [`Error::TooLong`] refuses them first). A chain of `~` is read
+    /// with a loop, but each `~` still counts a level, so 255 of them are
+    /// refused too, before they become a tree that deep for the stages after
+    /// the parser, which recurse over it.
     TooDeep,
     /// A name is longer than [`MAX_NAME`] characters.
     ///
@@ -171,7 +173,8 @@ pub enum Error {
     /// live in the same enum so `main` has one path from any error to its
     /// text, hint and exit code.
     Usage {
-        /// The whole error line, e.g. `unknown option '--frobnicate'`.
+        /// The whole error text, e.g. `unknown option '--frobnicate'`
+        /// followed by the usage on the lines after it.
         msg: String,
         /// The `hint:` line. `None` only for the bare no-arguments usage,
         /// where the usage text already says everything.
@@ -223,9 +226,10 @@ pub enum Error {
     ///
     /// That happens for a bare name (`a`) and for anything that folds down to
     /// one (`~~a`, `a & 1`, `a ^ 0`). A bare name is often a shell accident:
-    /// typed unquoted, `(a&b)|~c` loses everything after the `a` to the shell,
-    /// which reads `&` and `|` as its own operators. The two cases get
-    /// different hints, which is what `simplified` is for.
+    /// typed unquoted, `a&b` loses everything after the `a` to the shell,
+    /// which reads `&` as its own operator and runs `tapeout a` in the
+    /// background. The two cases get different hints, which is what
+    /// `simplified` is for.
     JustWire {
         /// The output's name, as in [`Error::Constant`], and also for a
         /// single `out` whose formula text was more than the bare name
@@ -274,7 +278,9 @@ pub enum Error {
     /// inverter no two-input gate to swap. The user's to fix by picking
     /// another formula, so it exits 1.
     BreakNotApplicable {
-        /// The `--break` kind, one of `plant::KINDS`.
+        /// The `--break` kind: one of `plant::KINDS` from the CLI, which
+        /// checks the word first; [`crate::plant::plant`] called directly
+        /// with an unknown kind also lands here.
         kind: String,
     },
     /// `--break KIND` found a place to plant its fault, then couldn't find
@@ -330,10 +336,11 @@ impl Error {
     /// The text of the `hint:` line: one sentence saying how to fix the
     /// input, or `None` if there's nothing useful to say.
     ///
-    /// The texts are fixed and quoted in the README. A `Parse`
-    /// error carries its own hint, because the parser is the only place that
-    /// knows which of a dozen mistakes it saw; every other variant's hint
-    /// depends only on the variant's fields, so it lives here.
+    /// The texts are fixed and quoted in the README. A `Parse` error carries
+    /// its own hint, because the parser is the only place that knows which
+    /// of its few dozen mistakes it saw, and a `Usage` error carries the one
+    /// the CLI chose; every other variant's hint depends only on the
+    /// variant's fields, so it lives here.
     pub fn hint(&self) -> Option<String> {
         let hint = match self {
             Error::Parse { hint, .. } | Error::Usage { hint, .. } => return hint.clone(),
@@ -476,8 +483,9 @@ impl fmt::Display for Error {
             }
             // A constant prints as the digit the formula would use for it,
             // 0 or 1, not as `false`/`true`: the user wrote formulas, not
-            // Rust. With one output there's no name worth printing (it's
-            // usually the default `out`), so the sentence changes shape.
+            // Rust. Without a name worth printing (one output left as the
+            // default `out`), the sentence changes shape; `y = a & 0` still
+            // gets "output y".
             Error::Constant { output, value, .. } => {
                 let bit = u8::from(*value);
                 match output {
@@ -709,10 +717,12 @@ mod tests {
         }
     }
 
-    /// Synthesis's three errors, each in its one-output and its named-output
-    /// form, with both of the bare-wire hints. The shell-quoting hint is for a
-    /// bare name; the "simplifies to" hint is for a formula that only folded
-    /// down to a wire.
+    /// Synthesis's three errors: too large, a constant in its one-output and
+    /// named-output forms, and three of the four bare-wire hints. The
+    /// shell-quoting hint is for a bare name, the named-output hint for a
+    /// name that was quoted, and the "simplifies to" hint for a formula that
+    /// only folded down to a wire; the fourth, for the word `verify`, is
+    /// pinned in `tests/cli.rs`.
     #[test]
     fn synthesis_error_texts_word_for_word() {
         let wire = |output: Option<&str>, simplified| Error::JustWire {
@@ -908,5 +918,36 @@ mod tests {
         assert_eq!(hint("open").unwrap(), "tapeout '(a&b)|~c' --break open");
         assert_eq!(hint("stuck").unwrap(), "tapeout '(a&b)|~c' --break stuck");
         assert_eq!(hint("frob").unwrap(), "tapeout '(a&b)|~c' --break short");
+    }
+
+    /// The `--break` and `verify` lines no other test reaches word for word:
+    /// "no site" for `open` and `stuck`, a lost site, and a failed `verify`,
+    /// which the book quotes.
+    #[test]
+    fn break_and_verify_texts_word_for_word() {
+        let kind = |k: &str| k.to_owned();
+        let cases = [
+            (
+                Error::BreakNotApplicable { kind: kind("open") },
+                "--break open: no wire long enough to cut",
+            ),
+            (
+                Error::BreakNotApplicable {
+                    kind: kind("stuck"),
+                },
+                "--break stuck: no stuck wire here can change an output",
+            ),
+            (
+                Error::BreakSiteLost { kind: kind("swap") },
+                "--break swap found a place to plant the fault, then lost track of it in the layout",
+            ),
+            (
+                Error::VerifyFailed { count: 20, seed: 7 },
+                "verify failed; the 'failed:' line above says where",
+            ),
+        ];
+        for (e, text) in cases {
+            assert_eq!(e.to_string(), text);
+        }
     }
 }

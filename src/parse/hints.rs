@@ -213,10 +213,12 @@ pub(super) fn syntax(col: usize, msg: String, hint: impl Into<String>) -> Error 
 /// is refused as a constant output). So they're refused, pointing at the
 /// digit to write.
 ///
-/// The `n<digits>` names are the names every report gives the chip's internal wires (see
-/// `Netlist::net_name`): the output of gate 3 is `n3`. If an input could
-/// be called `n3` too, two different wires would print with one label, and
-/// a line like `planted: net n3 (x=11 y=6) stuck at 0` could mean either. The checks
+/// The `n<digits>` names are the names every report gives the chip's
+/// internal wires (see `Netlist::net_name`): net `k` is `n<k>`, and the
+/// inputs take the first numbers, so in the hero `(a&b)|~c` the first
+/// NAND's output is `n3`. If an input could be called `n3` too, two
+/// different wires would print with one label, and a line like
+/// `planted: net n3 (x=11 y=6) stuck at 0` could mean either. The checks
 /// themselves compare net numbers, not names, so they'd still be right;
 /// it's the report that would lie, and the report is what a reader trusts.
 /// Renaming the internal wires instead would change every drawing and test
@@ -268,7 +270,7 @@ fn programmer_op(op: char, col: usize) -> Error {
         '&' => "'&&' is not an operator here: use a single & for AND",
         '|' => "'||' is not an operator here: use a single | for OR",
         '!' => "'!=' is not an operator here: for not-equal write a ^ b",
-        // The only other caller passes '='.
+        // The only other character the callers pass is '='.
         _ => "'==' is not an operator here: for equal write ~(a ^ b)",
     };
     unexpected(op, col, hint)
@@ -293,14 +295,17 @@ const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
 ///   what's wrong: a name starts with a-z.
 /// - `+`, `*` and `'`: OR, AND and NOT in other notations, and `¬ ∧ ∨ ⊕ ⊻`,
 ///   the textbook symbols. The minus sign `−` (U+2212), which a document
-///   puts where a `-` was typed, gets the hint the `-` gets. Arrows (`->`, `=>`, `<->`, `→`, `⇔`) get the
-///   formula that computes them, since there's no implication operator.
-///   `next` is the byte after `c`, which tells `->` from a lone `-`.
+///   puts where a `-` was typed, gets the hint the `-` gets. Arrows get the
+///   formula that computes them: `->`, `>`, `→` and `⇒` the implication,
+///   `<->`, `<`, `↔` and `⇔` the equivalence (`=>` never gets here: its `=`
+///   is a token, and `Parser::end_operand` catches it). `next` is the byte
+///   after `c`, which tells `->` from a lone `-`.
 /// - A letter outside ASCII (`é`, or a Cyrillic `а` that looks exactly like
 ///   a Latin `a`): names use the plain letters a-z.
 /// - Typographic quotes and the non-breaking space: what copy-paste from a
-///   document brings in. The non-breaking space gets named in words, since
-///   quoting it would show a blank.
+///   document brings in. The non-breaking space gets named in words: the
+///   code point `quote_char` would give it, `U+00A0`, is right but tells
+///   the reader less than "non-breaking space".
 /// - Anything else: the list of characters a formula can use.
 // ANCHOR: bad_char
 fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {

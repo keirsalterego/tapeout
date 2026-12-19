@@ -23,8 +23,9 @@
 //! rules, and each has a test:
 //!
 //! 1. **Every mistake gets its exact text, a hint and exit code 1.** The
-//!    texts are fixed and quoted in the README, so the tests compare them
-//!    byte for byte.
+//!    one exit 1 without a hint is a bare `tapeout`, which prints the usage
+//!    instead. The texts are fixed and quoted in the README, so the tests
+//!    compare them byte for byte.
 //! 2. **No Rust panic message ever reaches the user.** A `panicked at` line
 //!    and a backtrace hint tell a judge "this program fell over". A panic
 //!    would be a bug in my code, so if one ever happens, my own hook prints
@@ -161,8 +162,8 @@ enum Cmd {
         formula: String,
         /// `--no-color` was given at least once.
         no_color: bool,
-        /// A `--` came first, so every word after it is formula text. Only
-        /// the hint for a flag inside the formula reads it.
+        /// A `--` ended the flags, so every word after it is formula text.
+        /// Only the hint for a flag inside the formula reads it.
         dashes: bool,
         /// `--break KIND`: the kind of fault to plant, one of
         /// [`tapeout::plant::KINDS`], or `None` for a normal run.
@@ -222,9 +223,10 @@ fn main() -> ExitCode {
 
 /// Reads the arguments, does what they ask, and returns the exit code.
 ///
-/// All output goes through two functions: [`emit`] for stdout and
-/// [`report`] for stderr. That's what makes the output rules (closed pipe,
-/// full disk, failing stderr) hold everywhere without being repeated.
+/// All output but the `verify` progress line goes through two functions:
+/// [`emit`] for stdout and [`report`] for stderr. That's what makes the
+/// output rules (closed pipe, full disk, failing stderr) hold everywhere
+/// without being repeated.
 ///
 /// The formula goes into [`FORMULA`] before [`tapeout::run`] starts, so a
 /// panic anywhere in the pipeline can name it.
@@ -289,8 +291,9 @@ fn cli() -> i32 {
 /// the tests and the README pin. A run shorter than one interval never
 /// draws the line.
 ///
-/// This is the one write that skips [`emit`] and [`report`]. It's cosmetic:
-/// a progress line that can't be written must not change the exit code, so
+/// This is the one write in `cli` that skips [`emit`] and [`report`] (the
+/// panic hook in `main` is the other, outside it). It's cosmetic: a
+/// progress line that can't be written must not change the exit code, so
 /// its write errors are dropped, and the report after it still goes through
 /// [`emit`] as usual.
 fn run_verify(count: u64, seed: u64) -> i32 {
@@ -404,9 +407,9 @@ fn non_empty(v: Option<OsString>) -> bool {
 ///
 /// # Errors
 ///
-/// [`Error::Usage`] for a non-UTF-8 argument, a bad flag, or no formula at
-/// all. The last one has no hint: the usage it prints already says what to
-/// type.
+/// [`Error::Usage`] for a non-UTF-8 argument, a bad flag, a bad `verify`
+/// argument, flags with no formula, or no arguments at all. The last one
+/// has no hint: the usage it prints already says what to type.
 // ANCHOR: parse_args
 fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     let before_dashes = || args.iter().take_while(|a| *a != "--");
@@ -507,7 +510,8 @@ fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
 /// hex, as the reports print it, so a seed copied from a failure message
 /// works as is. `--no-color` is accepted for symmetry with the main command
 /// and changes nothing: the report has no colour. Anything else, including
-/// a second count, is refused with the exact word that didn't fit.
+/// a second count, is refused, quoting the word that didn't fit (cut to
+/// [`ECHO_MAX`] characters by [`echoed`]).
 fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     const HINT: &str = "tapeout verify 500 --seed 0x5EED";
     let mut count = None;
@@ -653,8 +657,9 @@ fn unknown_option(arg: &str) -> Error {
 /// printed as is, with no `error:` and no hint, because the usage already says
 /// everything.
 ///
-/// An error with exit code 2 is tapeout refusing its own layout, a bug in my
-/// code, and gets the bug block instead:
+/// An error with exit code 2 is a bug in my code (a layout I refused, a
+/// failed `verify`, a `--break` fault that got through or a site it lost),
+/// and gets the bug block instead:
 ///
 /// ```text
 /// error: tapeout rejected its own layout: DRC found 2 violations; first: SHORT at x=2 y=0: ...
@@ -1067,8 +1072,11 @@ mod tests {
         }
     }
 
-    /// The hint of every formula error the library can raise, as (formula,
-    /// hint) pairs. The two that need long inputs are built in
+    /// A formula for most of the hints the library can raise, as (formula,
+    /// hint) pairs. The rest of the notation hints (`¬ ∨ ⊕ ⊻`, the operator
+    /// words, the reserved names, a digit-first name) are pinned by
+    /// `notation_hints` and its neighbours in `parse.rs`, and the `verify`
+    /// hint by `tests/cli.rs`. The two that need long inputs are built in
     /// [`formula_hints`].
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
@@ -1217,11 +1225,11 @@ mod tests {
         ]
     }
 
-    /// Every exit-1 error prints its exact hint as its last line, through the
-    /// real code path: the library for formula errors, `parse_args` for
-    /// command-line ones, `plant` for a `--break` with no site. The two
-    /// exceptions, the bare usage and a write failure, are checked to have no
-    /// hint at all.
+    /// Every exit-1 error in the tables below prints its exact hint as its
+    /// last line, through the real code path: the library for formula
+    /// errors, `parse_args` for command-line ones, `plant` for a `--break`
+    /// with no site. A write failure is checked to get its hint like the
+    /// rest; the bare usage is the one exit 1 checked to have none.
     #[test]
     fn every_user_error_has_hint() {
         for (f, hint) in formula_hints() {
@@ -1254,10 +1262,12 @@ mod tests {
         assert!(!text.contains("hint:"), "{text}");
     }
 
-    /// The exit codes, through `report`: every user error exits 1 (the
-    /// user's input or the user's disk), and the two checkers' errors exit 2
-    /// (a layout tapeout drew wrong). When a stage adds a variant, it gets a
-    /// row here.
+    /// The exit codes, through `report`: the user errors exit 1 (the user's
+    /// input or the user's disk), and tapeout's own failures exit 2 (the two
+    /// checkers', and `--break`'s lost site and uncaught fault). The table
+    /// is a sample: synthesis's errors and `VerifyFailed` are checked where
+    /// they're built, and `exit_code`'s match, with no `_` arm, makes every
+    /// new variant choose its code.
     #[test]
     fn report_exit_codes() {
         let s = String::from;

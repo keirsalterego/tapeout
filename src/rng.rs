@@ -24,11 +24,12 @@
 //!
 //! # The two algorithms
 //!
-//! [`splitmix64`] is Sebastiano Vigna's finaliser from Java's
-//! `SplittableRandom` (see Vigna, "An experimental exploration of Marsaglia's
-//! xorshift generators, scrambled", 2016, and <https://prng.di.unimi.it/>). It
-//! takes any 64-bit value and scrambles it thoroughly: flipping one input bit
-//! flips about half the output bits. I use it in two places. First, to turn
+//! [`splitmix64`] is the finaliser of Java 8's `SplittableRandom` (Steele,
+//! Lea and Flood, "Fast splittable pseudorandom number generators", 2014),
+//! in the C form Sebastiano Vigna publishes as `splitmix64.c`
+//! (<https://prng.di.unimi.it/>). It takes any 64-bit value and scrambles it
+//! thoroughly: flipping one input bit flips about half the output bits. I
+//! use it in two places. First, to turn
 //! "case number i under base seed s" into an independent-looking seed,
 //! `splitmix64(splitmix64(s) ^ i)`, so neighbouring cases don't get neighbouring
 //! sequences. Second, to initialise the main generator's state, which fixes
@@ -47,8 +48,7 @@
 //! as short, but its low bits repeat with short periods, so every caller
 //! would have to remember to read only the high ones; xorshift64* is as short
 //! and has no such trap. A larger generator such as xoshiro256** (256 bits
-//! of state) is stronger than anything here needs, and its state no longer
-//! fits in one number I can print in a failure message.
+//! of state) is stronger than anything here needs.
 
 /// The step constant of splitmix64: 2^64 divided by the golden ratio, rounded
 /// to an odd number. Adding it each step walks through all 2^64 states before
@@ -57,9 +57,11 @@
 const GOLDEN_GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// The multiplier Vigna chose for the xorshift64* output scrambler. The raw
-/// xorshift state has weak low bits; multiplying by this odd constant mixes
-/// the high bits down into them, so every bit of the output is usable
-/// ([`Rng::below`] reads the high ones anyway).
+/// xorshift state is linear in every bit. Multiplying by this odd constant
+/// carries each bit up into every bit above it, so the high bits of the
+/// output are well mixed while the low ones barely change: bit 0 of the
+/// output is bit 0 of the state. That's why [`Rng::below`] reads the high
+/// bits.
 const XORSHIFT_STAR_MULTIPLIER: u64 = 0x2545_F491_4F6C_DD1D;
 
 /// The state I fall back to when `splitmix64(seed)` happens to be zero. Any
@@ -91,8 +93,9 @@ const NONZERO_FALLBACK: u64 = GOLDEN_GAMMA;
 pub fn splitmix64(x: u64) -> u64 {
     let mut z = x.wrapping_add(GOLDEN_GAMMA);
     // Two rounds of xor-shift-multiply. The shifts (30, 27, 31) and the two
-    // multipliers are Vigna's published constants; they were chosen by search
-    // so that every input bit affects every output bit.
+    // multipliers are David Stafford's "Mix13" constants, which
+    // SplittableRandom adopted; he chose them by search so that every input
+    // bit affects every output bit.
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
