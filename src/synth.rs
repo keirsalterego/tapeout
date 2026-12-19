@@ -982,6 +982,16 @@ mod tests {
         assert_eq!(netlist("a | ~a").gates.len(), 2);
     }
 
+    /// Synthesis shares no gates, the first of the README's Known limits:
+    /// a subformula used twice is built twice, `~a` in `~a&b | ~a&c` and
+    /// `a^b` in the full adder (two in the sum's chain, one in the carry).
+    #[test]
+    fn no_gate_sharing() {
+        let count = |n: &Netlist, k: GateKind| n.gates.iter().filter(|g| g.kind == k).count();
+        assert_eq!(count(&netlist("~a&b | ~a&c"), Inv), 2);
+        assert_eq!(count(&netlist("s = a^b^c; co = a&b | c&(a^b)"), Xor2), 3);
+    }
+
     /// `~~a` folds to `a` before the DP sees it, so `~~a & b` is the same
     /// chip as `a & b`, gate for gate.
     #[test]

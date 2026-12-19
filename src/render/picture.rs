@@ -235,11 +235,11 @@ fn hero_fits_one_screen() {
     assert_fits(&text, 24, 80);
 }
 
-/// Every design in [`SHOWCASE`] fits 80 × 40 with everything printed,
-/// notes included.
+/// Every design in [`SHOWCASE`], and every example (the hero among them),
+/// fits 80 × 40 with everything printed, notes included.
 #[test]
 fn showcase_fits_80x40() {
-    for src in SHOWCASE {
+    for src in EXAMPLES.iter().chain(&SHOWCASE) {
         assert_fits(&rendered(src, false), 40, 80);
     }
 }

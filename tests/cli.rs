@@ -368,7 +368,7 @@ fn huge_arg() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        "error: formula is 30000 bytes; the limit is 256\nhint: 4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms\n"
+        "error: formula is 30000 bytes; the limit is 256\nhint: 4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms\n"
     );
 }
 

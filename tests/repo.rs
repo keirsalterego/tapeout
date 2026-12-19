@@ -178,24 +178,31 @@ fn readme_claims_name_real_tests() {
     }
 }
 
-/// Every bullet under "How it works" says what a stage does, so each one
-/// names the tests behind it. `readme_claims_name_real_tests` checks that a
-/// named test exists; this checks that a claim names one at all.
+/// Every bullet under "How it works" says what a stage does, and every one
+/// under "Known limits" says what tapeout does at an edge, so each names the
+/// tests behind it. `readme_claims_name_real_tests` checks that a named test
+/// exists; this checks that a claim names one at all.
 #[test]
-fn how_it_works_bullets_name_tests() {
+fn claim_bullets_name_tests() {
     let readme = repo_file("README.md");
-    let section = readme
-        .split("## How it works")
-        .nth(1)
-        .and_then(|s| s.split("\n## ").next())
-        .expect("a How it works section");
-    let bullets: Vec<&str> = section.lines().filter(|l| l.starts_with("- **")).collect();
-    assert!(bullets.len() >= 8, "only {} bullets found", bullets.len());
-    for b in bullets {
+    for (heading, at_least) in [("## How it works", 8), ("## Known limits", 6)] {
+        let section = readme
+            .split(heading)
+            .nth(1)
+            .and_then(|s| s.split("\n## ").next())
+            .unwrap_or_else(|| panic!("no {heading} section"));
+        let bullets: Vec<&str> = section.lines().filter(|l| l.starts_with("- ")).collect();
         assert!(
-            b.contains("(test: `") || b.contains("(tests: `"),
-            "no test named: {b}"
+            bullets.len() >= at_least,
+            "{heading}: {} bullets",
+            bullets.len()
         );
+        for b in bullets {
+            assert!(
+                b.contains("test: `") || b.contains("tests: `"),
+                "no test named: {b}"
+            );
+        }
     }
 }
 

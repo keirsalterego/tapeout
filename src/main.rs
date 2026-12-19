@@ -1143,7 +1143,7 @@ mod tests {
             .collect();
         all.push((
             "a|".repeat(150),
-            "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms",
+            "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms",
         ));
         all.push((
             format!("{}a{}", "(".repeat(33), ")".repeat(33)),

@@ -409,6 +409,42 @@ mod tests {
                 "note: the output is always 1, so some stuck wires can never change it",
             ]
         );
+        // The contradiction is built too, and gets the always-0 note.
+        assert!(run("a & ~a").is_ok());
+        assert_eq!(
+            notes(&parse("a & ~a").unwrap()),
+            [
+                "note: input a does not affect the output",
+                "note: the output is always 0, so some stuck wires can never change it",
+            ]
+        );
+    }
+
+    /// The 256-byte limit fits the largest design the other limits allow,
+    /// if it's written without spaces: 8 one-gate outputs with 8-character
+    /// names come to 239 bytes and build. With the usual spaces the same
+    /// design is 278 bytes, and the refusal says what to shorten.
+    #[test]
+    fn eight_outputs_with_long_names_fit() {
+        let outputs: Vec<String> = (1..=8)
+            .map(|i| format!("result_{i}=~(input_aa&input_bb)"))
+            .collect();
+        let tight = outputs.join(";");
+        assert_eq!(tight.len(), 239);
+        assert!(run(&tight).is_ok(), "{tight}");
+        let spaced = tight
+            .replace('=', " = ")
+            .replace('&', " & ")
+            .replace(';', "; ");
+        assert_eq!(spaced.len(), 278);
+        let err = run(&spaced).expect_err("over 256 bytes");
+        assert_eq!(err, Error::TooLong { len: 278 });
+        assert_eq!(
+            err.hint().as_deref(),
+            Some(
+                "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms"
+            )
+        );
     }
 
     /// With two or more outputs, an input that some output ignores is

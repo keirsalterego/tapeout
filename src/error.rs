@@ -361,7 +361,7 @@ impl Error {
                 return self.synth_hint();
             }
             Error::TooLong { .. } => {
-                "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms"
+                "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms"
             }
             Error::TooDeep => "remove redundant ( ) or ~~ pairs",
             Error::IdentTooLong { .. } => "use a shorter name, e.g. 'a1'",
@@ -678,7 +678,7 @@ mod tests {
             (
                 Error::TooLong { len: 300 },
                 "formula is 300 bytes; the limit is 256",
-                "4 inputs and 8 gates fit easily in 256 bytes; remove repeated terms",
+                "4 inputs and 8 gates fit in 256 bytes: shorten names, drop spaces or repeated terms",
             ),
             (
                 Error::TooDeep,
