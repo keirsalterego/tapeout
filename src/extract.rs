@@ -65,10 +65,11 @@
 //! grows on the heap instead, so its only limit is memory.
 //!
 //! I rejected union-find for this file, although it is the other textbook way
-//! to label components. The corruption sweep checks the extractor against an
-//! independent oracle, and union-find is that oracle. Two different algorithms
-//! that agree on thousands of damaged layouts is evidence; the same algorithm
-//! written twice is not.
+//! to label components. Union-find is the independent oracle instead: the
+//! corruption sweep uses it to judge every edit the checks pass, and
+//! `oracle_partition_matches_extract` compares it with this extractor on
+//! thousands of damaged layouts. Two different algorithms that agree there
+//! is evidence; the same algorithm written twice is not.
 //!
 //! # Where it sits, and what it promises
 //!
@@ -141,9 +142,10 @@ pub(crate) fn layer_of(node: usize) -> Layer {
 /// the two really touch: `dir` is a direction this layer runs, and both tiles
 /// point at each other. `None` otherwise, including off the die.
 ///
-/// This is the single definition of "two tiles touch" in tapeout. The flood
-/// fill follows exactly these links, and DRC reports every side bit that
-/// isn't one, so a bit can never be both ignored by the extractor and
+/// This is the one definition of "two tiles touch" that the extractor and
+/// DRC share (the oracle in `oracle.rs` writes its own on purpose). The
+/// flood fill follows exactly these links, and DRC reports every side bit
+/// that isn't one, so a bit can never be both ignored by the extractor and
 /// accepted by the rules.
 pub(crate) fn link(g: &Grid, x: usize, y: usize, layer: Layer, dir: u8) -> Option<(usize, usize)> {
     let runs = match layer {

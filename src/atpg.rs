@@ -98,8 +98,8 @@
 //! so one word can hold a net's value on every row at once: bit `r` is the
 //! value on row `r`. Input `i` is 1 on the rows whose bit `i` is set, so `a`
 //! is `0xAAAA`, `b` is `0xCCCC`, `c` is `0xF0F0` and `d` is `0xFF00`. A NAND
-//! of two such words is `!(x & y)`, and that one machine instruction computes
-//! the gate on all 16 rows. This is parallel-pattern simulation, the
+//! of two such words is `!(x & y)`, and those two machine instructions
+//! compute the gate on all 16 rows. This is parallel-pattern simulation, the
 //! textbook trick; run with one fault at a time, as here, it is called PPSFP
 //! (parallel-pattern single-fault propagation).
 //!
@@ -604,7 +604,8 @@ mod tests {
 
     /// Every netlist the whole-table tests run on: the six examples, the
     /// adders and the [`HAND`] formulas as synthesis builds them, then 300
-    /// random netlists of every shape synthesis can produce.
+    /// random netlists with 1 or 2 outputs (synthesis can build up to 8;
+    /// the random ones stop at 2).
     fn every() -> Vec<Netlist> {
         let mut rng = Rng::new(DEFAULT_SEED);
         let hand = HAND.iter().map(|h| h.0);
@@ -707,8 +708,9 @@ mod tests {
     }
 
     /// `a | ~a` is 1 on every row, so 6 of its 10 faults can never show:
-    /// exactly the redundant line the README shows, in its order. The 4
-    /// left are the ones that pull the output to 0 somewhere.
+    /// exactly the redundant line the book's factory-test chapter shows, in
+    /// its order. The 4 left are the ones that pull the output to 0
+    /// somewhere.
     #[test]
     fn tautology_note() {
         let n = synthesized("a | ~a");
@@ -771,13 +773,13 @@ mod tests {
         assert_eq!(t.tests, [1, 2, 3]);
     }
 
-    /// Oracle 6 again: an n-input AND needs exactly n + 1 tests, all ones
-    /// and each row with a single zero, and an OR the dual, all zeros and
-    /// each single one. Synthesis builds these from several gates, but with
-    /// no fan-out, and by the checkpoint theorem the tests for the input
-    /// faults of a fan-out-free circuit catch every fault in it, so the
-    /// count stays n + 1 and the rows are forced. Rows are written in binary
-    /// with `a` as the lowest bit.
+    /// The same textbook oracle again: an n-input AND needs exactly n + 1
+    /// tests, all ones and each row with a single zero, and an OR the dual,
+    /// all zeros and each single one. Synthesis builds these from several
+    /// gates, but with no fan-out, and by the checkpoint theorem the tests
+    /// for the input faults of a fan-out-free circuit catch every fault in
+    /// it, so the count stays n + 1 and the rows are forced. Rows are written
+    /// in binary with `a` as the lowest bit.
     #[test]
     fn atpg_textbook_and_or() {
         let and3 = atpg(&synthesized("a&b&c"));
@@ -788,10 +790,11 @@ mod tests {
         assert_eq!(or4.tests, [0b0000, 0b0001, 0b0010, 0b0100, 0b1000]);
     }
 
-    /// The hero's factory test, as the README shows it: `tests (a b c): 000
-    /// 101 011 111`, rows 0, 5, 6 and 7, catching all 10 faults. Rows 5, 6
-    /// and 7 are forced (`b/1`, `a/1`, `a/0`); `c/1` needs one of rows 0, 1
-    /// or 2, and the smallest-mask rule picks 0.
+    /// The hero's factory test, as the book's factory-test chapter and every
+    /// hero run print it: `tests (a b c): 000 101 011 111`, rows 0, 5, 6 and
+    /// 7, catching all 10 faults. Rows 5, 6 and 7 are forced (`b/1`, `a/1`,
+    /// `a/0`); `c/1` needs one of rows 0, 1 or 2, and the smallest-mask rule
+    /// picks 0.
     #[test]
     fn hero_atpg_vectors() {
         let t = atpg(&synthesized("(a&b)|~c"));

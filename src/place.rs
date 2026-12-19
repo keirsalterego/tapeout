@@ -427,10 +427,10 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 /// final. Equal means go to the lower gate index. Columns 0 and L never move:
 /// the die inputs are in name order, and the roots are in output order.
 ///
-/// Why one backward sweep and not the four alternating sweeps the classic
-/// method (and my first design) describes: my first version ran all four, and
-/// while writing it up I worked out that the first three could never change
-/// the result. They can't, for a simple reason. A backward sweep keys column c
+/// Why one backward sweep and not the alternating sweeps of the classic
+/// method: my first version alternated four of them, ending on a backward
+/// one, and while writing it up I worked out that the first three could never
+/// change the result. They can't, for a simple reason. A backward sweep keys column c
 /// only by rows in columns east of it, which this same sweep has already
 /// fixed, all the way back to the roots' column, which never moves; and ties
 /// go to the gate index, not to the previous order. So the last backward sweep
@@ -478,8 +478,8 @@ fn sink_rows(n: &Netlist, stacks: &[Vec<usize>], top: usize) -> Vec<Vec<usize>> 
     sink
 }
 
-/// Netlists built by hand, so placement and routing can be tested before
-/// synthesis exists.
+/// Netlists built by hand, so placement and routing are tested on netlists
+/// that don't come from synthesis's own code.
 ///
 /// Each one follows the synthesis rules exactly: inputs are
 /// the sorted variable names, nets `0..k`; gate `i` drives net `k + i`; gates
@@ -539,8 +539,9 @@ pub(crate) mod fixtures {
 
     /// The hero, `(a&b)|~c`. The root is an OR, cheapest as a NAND of its
     /// operands' complements: `~(a&b)` is one NAND (cost 1) and `~~c` is `c`
-    /// itself (cost 0), total 2, against 4 for a NOR plus an inverter.
-    /// Post-order emits `ND2(a, b) → n3`, then the root `ND2(n3, c) → n4`.
+    /// itself (cost 0), total 2, against 5 for a NOR (1 + 2 + 1) plus an
+    /// inverter. Post-order emits `ND2(a, b) → n3`, then the root
+    /// `ND2(n3, c) → n4`.
     pub(crate) fn hero() -> Netlist {
         netlist("a b c", "ND2 0 1, ND2 3 2", "out 4")
     }
@@ -645,12 +646,14 @@ pub(crate) mod fixtures {
         ]
     }
 
-    /// A random netlist of the shape synthesis produces: 1 to 4 inputs, 1 to
-    /// 8 gates of any kinds, 1 or 2 outputs. Each output is a random tree of
-    /// gates, so every gate output feeds exactly one gate (no sharing) and
-    /// only the inputs fan out. It is written in [`netlist`]'s notation, so
-    /// it is numbered the way synthesis numbers nets. Synthesis never leaves
-    /// an input unread (folding drops it), so a draw that does is redrawn.
+    /// A random netlist shaped like the ones synthesis produces: 1 to 4
+    /// inputs, 1 to 8 gates of any kinds, and 1 or 2 outputs (synthesis
+    /// itself allows up to 8 outputs; this generator stops at 2). Each output
+    /// is a random tree of gates, so every gate output feeds exactly one gate
+    /// (no sharing) and only the inputs fan out. It is written in
+    /// [`netlist`]'s notation, so it is numbered the way synthesis numbers
+    /// nets. Synthesis never leaves an input unread (folding drops it), so a
+    /// draw that does is redrawn.
     pub(crate) fn random(rng: &mut Rng) -> Netlist {
         loop {
             let k = 1 + rng.below(4) as usize;
@@ -833,9 +836,10 @@ mod tests {
 
     /// Every column between the first and the last is stacked in the order
     /// of its gates' sinks, and each of those gates has exactly one sink,
-    /// as [`barycenter`] assumes. The adder above has sinks two rows apart;
-    /// random netlists also put two gates on the A and B pins of one cell,
-    /// one row apart, where an off-by-one in the comparison would swap them.
+    /// as [`barycenter`] assumes. The adder above has sinks in different
+    /// cells, two rows apart; random netlists also put two gates on the A
+    /// and B pins of one cell (rows 0 and 2 of that cell, also two apart),
+    /// where an off-by-one in the comparison would swap them.
     #[test]
     fn every_column_follows_its_sinks() {
         let mut rng = Rng::new(DEFAULT_SEED);

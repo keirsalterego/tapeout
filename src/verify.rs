@@ -21,6 +21,7 @@
 //! with 1 to 4 operators per output wherever it falls. A draw that tapeout
 //! rightly rejects as bad input (a constant, a bare wire, too many gates)
 //! is skipped and counted.
+//!
 //! Each accepted design must pass, in order (the code and the docs below
 //! number these checks 0 to 5, their indexes in [`CHECKS`]):
 //!

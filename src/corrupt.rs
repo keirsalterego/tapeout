@@ -56,10 +56,10 @@
 //!   together is the plainest short there is, and DRC must call it SHORT.
 //! - [`open_edit`] cuts the first wire that has room to be cut: the first
 //!   M1 link in scan order (else the first M2 link) between two tiles that
-//!   are neither pins nor vias.
-//!   Cutting beside a via would leave the via with metal on one layer only,
-//!   and DRC would rightly report VIA before OPEN; cutting beside a pin could
-//!   strip the pin bare. Away from both, the only thing wrong is the break.
+//!   are neither pins nor vias. Cutting beside a via would leave the via with
+//!   metal on one layer only, and DRC would rightly report VIA before OPEN;
+//!   cutting beside a pin could strip the pin bare. Away from both, the only
+//!   thing wrong is the break.
 //! - [`swap_edit`] exchanges the nets on the two input pins of the first cell
 //!   that has two different ones. It's the odd one out: it changes the
 //!   placement's labels before routing, not the metal after it, so the

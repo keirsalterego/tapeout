@@ -150,8 +150,8 @@
 //! pushes a gate only after the gates of its operands (post-order, left
 //! operand first). Outputs go in source order. A gate's output net is the
 //! next free number, so net ids follow emission order: in the hero, the
-//! inputs `a b c` are nets 0 to 2, the first NAND drives `n3` and the second
-//! `n4`.
+//! inputs `a b c` are nets 0 to 2, the first NAND drives net 3 (`n3`) and
+//! the second net 4, which messages call `out` because it drives the output.
 //!
 //! ## Ties
 //!
@@ -160,10 +160,10 @@
 //! direct gate beats the INV fallback. A positive XOR keeps both operands
 //! as written. A negative XOR inverts the right operand. `~(a^b)` costs 2
 //! three ways, and comes out as INV(b), then XR2(a, INV(b)). Each node and
-//! polarity has exactly one kind of direct gate, so the tie order "NAND,
-//! then NOR, then XOR, then INV" only ever decides direct against INV. All
-//! of the rules come down to argument order in one small function,
-//! `cheaper`.
+//! polarity has exactly one kind of direct gate, so a tie is never between
+//! two gate kinds: it is a direct gate against the INV fallback, or one XOR
+//! form against the other. All of the rules come down to argument order in
+//! one small function, `cheaper`.
 //!
 //! # No sharing
 //!
@@ -324,8 +324,8 @@ pub struct Gate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Netlist {
     /// The primary inputs, in sorted name order, with nets `0..inputs.len()`.
-    /// Only inputs that survive constant folding appear here, so `a & 0 | b`
-    /// has no `a`.
+    /// Only inputs that survive constant folding appear here, so `a & 0 | b &
+    /// c` has no `a`.
     pub inputs: Vec<(String, NetId)>,
     /// The outputs, in the order the formula defines them, each with the net
     /// that drives it.
@@ -427,10 +427,11 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
                 });
             }
             Expr::Var(input) => {
-                // Three hints. A formula that folded down to the wire is told
+                // Three cases. A formula that folded down to the wire is told
                 // what it became. A bare name typed as more than the name
                 // (`(a)`, `out = a`) was quoted, so it's named and asked for a
-                // gate. Only the text `a` alone is the shell's doing.
+                // gate. The text `a` alone gets the shell-quoting hint, unless
+                // the name is `verify` (see `Error::synth_hint`).
                 let simplified = !matches!(e, Expr::Var(_));
                 let output = output.or_else(|| (!simplified && !d.bare_name).then(|| name.clone()));
                 return Err(Error::JustWire {
@@ -722,16 +723,19 @@ fn emit(e: &Expr, neg: bool, inputs: &[String], gates: &mut Vec<Gate>) -> NetId 
 /// It's one pass over the gates, front to back, keeping one `bool` per net:
 /// the gates are in topological order, so every gate's inputs already hold
 /// their values when its turn comes. That is the whole simulator. Each gate's
-/// logic is [`GateKind::eval`], the root of trust every check shares.
+/// logic is [`GateKind::eval`], the root of trust that synthesis checks, LVS
+/// and the scalar fault simulator share (ATPG's bit-parallel simulator has
+/// its own word operators, cross-checked against the scalar one).
 ///
-/// LVS will run this on netlists rebuilt from a drawn layout, which may be
-/// broken in ways a synthesised netlist never is. So nothing here can panic:
-/// a net past `net_count` reads as 0 and a write to one is dropped, a gate
-/// with pins missing reads them as 0, and an output past the eighth has no
-/// bit in a `u8` and is left out (synthesis never makes one: each output
-/// needs a gate, and the limit is [`MAX_GATES`]). A broken netlist then gives
-/// some fixed answer, and the comparison that called this reports the
-/// mismatch.
+/// LVS runs this on netlists rebuilt from a drawn layout, which may be
+/// broken in ways a synthesised netlist never is. So nothing here can panic
+/// in a release build: a net past `net_count` reads as 0 and a write to one
+/// is dropped, a gate with pins missing reads them as 0, and an output past
+/// the eighth has no bit in a `u8` and is left out. A debug build asserts
+/// there are at most eight outputs instead, which every netlist synthesis or
+/// LVS builds keeps (each output needs a gate, and the limit is
+/// [`MAX_GATES`]). A broken netlist then gives some fixed answer, and the
+/// comparison that called this reports the mismatch.
 ///
 /// # Examples
 ///
@@ -889,10 +893,11 @@ mod tests {
         assert!(n.outputs.iter().all(|(_, net)| driven(net)), "{context}");
     }
 
-    /// The gate counts the dual-polarity DP must reach, and the
-    /// first formula past the 8-gate limit. Each count is the cheapest
-    /// NAND/NOR/XOR/INV tree for its formula, so one gate too many means a
-    /// polarity choice went wrong somewhere.
+    /// The gate counts the dual-polarity DP must reach, and one formula well
+    /// past the 8-gate limit (13 gates, the count the `TooLarge` docs
+    /// quote). Each count is the cheapest NAND/NOR/XOR/INV tree for its
+    /// formula, so one gate too many means a polarity choice went wrong
+    /// somewhere.
     #[test]
     fn dp_gate_counts() {
         let cases = [
@@ -932,8 +937,9 @@ mod tests {
         assert_eq!(netlist("(a&b)|~c"), expected);
     }
 
-    /// The netlist computes the formula on every row (the first oracle), for
-    /// an XOR, a NOR, a 4-input mix of every cell, and the six examples.
+    /// The netlist computes the formula on every row, for an XOR, a NOR and
+    /// a 4-input mix of NAND, XOR and INV (the last two are also examples),
+    /// and for the six examples.
     #[test]
     fn preserves_function_examples() {
         for src in ["a^b", "~(a|b)", "a&~b|c^d"].into_iter().chain(EXAMPLES) {
@@ -1013,8 +1019,8 @@ mod tests {
         }
     }
 
-    /// With two or more outputs, the error names the output at fault, and
-    /// the first bad output in source order is the one reported.
+    /// With two or more outputs, the error names the output at fault: here
+    /// the second one, `co`, behind a good first output `s`.
     #[test]
     fn named_outputs_name_the_culprit() {
         let a = || Box::new(Expr::Var("a".into()));
@@ -1109,8 +1115,7 @@ mod tests {
         }
     }
 
-    /// The gate counts the examples table in `generate.rs` (and the README)
-    /// quotes.
+    /// The gate counts the examples table in `generate.rs` quotes.
     #[test]
     fn examples_synthesize() {
         let counts: Vec<usize> = EXAMPLES
@@ -1120,10 +1125,11 @@ mod tests {
         assert_eq!(counts, [2, 1, 5, 2, 4, 6]);
     }
 
-    /// Bit `k` of `simulate`'s answer is output `k`. I build the half adder `s
-    /// = a^b; co = a&b` by hand rather than parse it, so this tests `simulate`
-    /// alone: on row 3 (a=1, b=1) only `co` is 1, on row 1 only `s` is. Each
-    /// output also gets its own driving gate (no sharing).
+    /// Bit `k` of `simulate`'s answer is output `k`. I build the half adder's
+    /// design, `s = a^b; co = a&b`, by hand rather than parse it, so the
+    /// parser plays no part (synthesis still builds the netlist): on row 3
+    /// (a=1, b=1) only `co` is 1, on row 1 only `s` is. Each output also
+    /// gets its own driving gate (no sharing).
     #[test]
     fn two_output_simulate_bits() {
         let var = |name: &str| Box::new(Expr::Var(name.into()));
@@ -1185,9 +1191,11 @@ mod tests {
     }
 
     /// Each cell computes its textbook truth table, on all input
-    /// combinations. Every simulation in tapeout (synthesis checks, LVS, fault
-    /// simulation) bottoms out in `GateKind::eval`, so this is the root of
-    /// trust for all of them.
+    /// combinations. `simulate` (synthesis checks, LVS) and the scalar fault
+    /// simulator `simulate_with_fault` bottom out in `GateKind::eval`, so
+    /// this is their root of trust. The bit-parallel simulator that finds
+    /// ATPG's detect sets uses word operators of its own, and
+    /// `prop_fault_sim_matches_literal_injection` ties it back to this one.
     #[test]
     fn gate_kinds_compute_their_truth_tables() {
         for a in [false, true] {

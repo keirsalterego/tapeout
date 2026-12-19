@@ -373,7 +373,7 @@ fn prop_always_routes_and_passes() {
     if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
         assert_eq!(
             (layouts, sizes.len(), widest),
-            (432, 111, 78),
+            (434, 113, 78),
             "the README quotes these"
         );
     }

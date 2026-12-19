@@ -20,11 +20,12 @@ use crate::route::{E, Layout, N, S, W};
 /// # Why a second extractor
 ///
 /// The corruption sweep makes thousands of small edits to good layouts. Most
-/// are caught by DRC or LVS. The rest pass every check, and for each of those
-/// I have to prove the edit really was harmless, not that the checkers missed
-/// it. "Harmless" means the edit didn't change which pins are electrically
-/// connected. But if I asked the extractor itself, a bug in the extractor
-/// would vouch for itself. So this function re-derives connectivity from
+/// are caught by DRC (a metal edit that DRC passes never fails LVS; the
+/// sweep's module docs say why). The rest pass every check, and for each of
+/// those I have to prove the edit really was harmless, not that the
+/// checkers missed it. "Harmless" means the edit didn't change which pins
+/// are electrically connected. But if I asked the extractor itself, a bug
+/// in the extractor would vouch for itself. So this function re-derives connectivity from
 /// scratch, a different way: instead of flood-filling components, it unions
 /// nodes pairwise, one tile at a time.
 ///
@@ -47,8 +48,9 @@ use crate::route::{E, Layout, N, S, W};
 /// so on. Numbering by first appearance makes two partitions equal exactly
 /// when they connect the same pins, whatever the internal node numbers were.
 ///
-/// Time is O(w · h · α), effectively linear: every node is touched a constant
-/// number of times and the union-find uses path halving.
+/// Time is O(w · h · log(w · h)) at worst: every node is touched a constant
+/// number of times, and path halving without union by rank keeps each find
+/// logarithmic, amortised. On dies this small that is as good as linear.
 #[must_use]
 pub fn partition(l: &Layout) -> Vec<usize> {
     let g = &l.grid;
@@ -107,8 +109,9 @@ fn union(parent: &mut [usize], a: usize, b: usize) {
 /// Renumbers per-pin group keys by first appearance, giving every `None` (a
 /// pin touching no metal) a group of its own.
 ///
-/// Both the oracle and [`crate::extract`]'s `pin_component` go through this,
-/// so the two partitions can be compared with `==`. It's bookkeeping, not
+/// The oracle numbers its groups with this, and the test that compares it
+/// with [`crate::extract`] runs `pin_component` through it too, so the two
+/// partitions can be compared with `==`. It's bookkeeping, not
 /// connectivity, which is why sharing it doesn't weaken the cross-check.
 #[must_use]
 pub fn canonical_groups(keys: &[Option<usize>]) -> Vec<usize> {
@@ -143,11 +146,12 @@ mod tests {
     /// grids is the evidence that "proven harmless" in the sweep means
     /// something.
     ///
-    /// A quarter of the edits flip a single side bit, which leaves half a
-    /// link: the tile says it connects east, its neighbour doesn't say west.
-    /// That's the only edit where the mutual-link rule decides anything, so
-    /// without it the rule could be weakened to "either side says so" and
-    /// this test would still pass.
+    /// A quarter of the edits flip a single side bit. When the bit runs the
+    /// layer's way, that leaves half a link: the tile says it connects east,
+    /// its neighbour doesn't say west. Otherwise it is a bit pointing the
+    /// wrong way for its layer. Only these edits can leave half a link, so
+    /// without them the mutual-link rule could be weakened to "either side
+    /// says so" and this test would still pass.
     #[test]
     fn oracle_partition_matches_extract() {
         use crate::extract::extract;

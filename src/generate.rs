@@ -6,9 +6,9 @@
 //!
 //! The first kind is [`EXAMPLES`]: six hand-picked formulas, each there for a
 //! reason (the hero, the smallest two-input chip, a mix of gate kinds, a
-//! folded input, a multiplexer, majority). Every "examples" test in the crate
-//! runs all six, so a regression in any stage shows up on inputs a person can
-//! read and reason about.
+//! folded input, a multiplexer, majority). Synthesis, routing, LVS, ATPG,
+//! the sweeps and every `--break` kind are tested on all six, so a regression
+//! in any stage shows up on inputs a person can read and reason about.
 //!
 //! The second kind is generated: [`gen_expr`] writes a random formula with an
 //! exact number of operators. The property tests, `tapeout verify` and the
@@ -29,22 +29,24 @@
 //! a constant `0` or `1`, so constant folding gets exercised all the time.
 //! One formula in four gets a named output (`y = ...`).
 //!
-//! Generation is recursive, and the recursion depth equals the size, which
-//! callers keep at 8 or below (the gate limit). So unlike the parser, which
-//! faces hostile input, this needs no explicit depth guard.
+//! Generation is recursive, and the recursion depth is at most one more
+//! than the size, which callers keep at 8 or below. So unlike the parser,
+//! which faces hostile input, this needs no explicit depth guard.
 //!
 //! # Reproducing a case
 //!
 //! Each case is named by a base seed and an index. [`case_seed`] and
-//! [`case_size`] turn them into the generator's seed and size. That's the
-//! recipe every failure message prints, so any failing formula can be
-//! regenerated exactly with `TAPEOUT_SEED=<base> TAPEOUT_CASES=<n>`.
+//! [`case_size`] turn them into the generator's seed and size. The property
+//! tests print that recipe on every failure, so any failing formula can be
+//! regenerated exactly with `TAPEOUT_SEED=<base> TAPEOUT_CASES=<n>`;
+//! `tapeout verify` prints its own, `tapeout verify N --seed S`.
 
 use crate::error::Error;
 use crate::rng::{Rng, splitmix64};
 
 // ANCHOR: examples
-/// The six formulas every "examples" test runs. All are single-output.
+/// The six formulas the example-driven tests loop over. All are
+/// single-output.
 ///
 /// | Formula | Gates | Why it is here |
 /// |---|---|---|
@@ -403,11 +405,13 @@ mod tests {
         );
     }
 
-    /// Over a few thousand draws the generator uses every feature it
-    /// promises: both NOT spellings, all three binary operators, both
-    /// constants, all four variables, named outputs, spaced and unspaced
-    /// operators, and dropped parentheses. A generator that silently stopped
-    /// producing one of these would leave a hole in every property test.
+    /// Over a few thousand draws the generator uses both NOT spellings, all
+    /// three binary operators, both constants, all four variables, named
+    /// outputs and spaced operators. Unspaced operators and dropped
+    /// parentheses are only loosely pinned: `&` also matches ` & `, and a
+    /// named or NOT-rooted formula never starts with `(`. A generator that
+    /// silently stopped producing a pinned feature would leave a hole in
+    /// every property test.
     #[test]
     fn gen_expr_reaches_every_feature() {
         let mut rng = Rng::new(DEFAULT_SEED);
@@ -517,8 +521,8 @@ mod tests {
         assert_ne!(case_seed(DEFAULT_SEED, 17), case_seed(DEFAULT_SEED, 18));
     }
 
-    /// The first eight designs from the default seed, one of each size. A
-    /// seed names a run forever: the README's numbers, every failure's
+    /// The first eight designs from the default seed, asked for sizes 1 to 8
+    /// (the two-output ones pick their own sizes). A seed names a run forever: the README's numbers, every failure's
     /// rerun command and the book's outputs all assume the same seed draws
     /// the same formulas on every machine and every later version. So any
     /// change to the generator, the seed mixing or the RNG under them has to

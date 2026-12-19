@@ -38,7 +38,7 @@
 //! rediscover every connection from the metal alone, exactly as a layout
 //! checker reads the shapes of a manufactured mask. The test
 //! `grid_has_no_net_ids` pins this: it destructures a [`Tile`] field by field,
-//! so adding a field breaks the build.
+//! so adding a field stops the test suite from compiling.
 //!
 //! # Where routing sits
 //!
@@ -831,10 +831,11 @@ mod tests {
         gaps_are_compact,
     ];
 
-    /// "Cannot fail", checked on 500 random netlists of every shape synthesis
-    /// can produce: 1 or 2 outputs, up to 4 inputs and 8 gates, any gate
-    /// kinds, no shared gates. Every check above must pass on every one. The
-    /// last line makes sure the generator really reached the largest shapes.
+    /// "Cannot fail", checked on 500 random netlists: 1 or 2 outputs, up to
+    /// 4 inputs and 8 gates, any gate kinds, no shared gates. Synthesis can
+    /// also build 3 to 8 outputs (`x = ~a; y = ~b; z = ~c`), which this
+    /// generator never draws. Every check above must pass on every one. The
+    /// last line makes sure the generator really reached its largest shapes.
     #[test]
     fn random_netlists_route_cleanly() {
         let mut rng = Rng::new(DEFAULT_SEED);
