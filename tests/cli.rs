@@ -920,9 +920,11 @@ fn a_panic_prints_the_bug_block_and_exits_2() {
         lines[0],
         "internal error: tapeout crashed (a bug in tapeout, not in your formula)"
     );
+    // The location is the compiler's own path, so Windows prints
+    // `src\main.rs`; I compare with `/` everywhere.
+    let at = lines[1].replace('\\', "/");
     assert!(
-        lines[1].starts_with("  at src/main.rs:")
-            && lines[1].ends_with(": TAPEOUT_TEST_PANIC is set"),
+        at.starts_with("  at src/main.rs:") && at.ends_with(": TAPEOUT_TEST_PANIC is set"),
         "{stderr}"
     );
     assert!(
