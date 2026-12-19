@@ -312,6 +312,30 @@ fn stuck_rows(n: &Netlist, fault: &Fault, tests: &[u32]) -> (Vec<String>, Option
 mod tests {
     use super::*;
 
+    /// The block for a planted fault that every check passes. No real plant
+    /// gets here (`prop_every_planted_fault_caught` shows each kind is caught
+    /// on every random design), so I hand [`checked`] the clean layout, as if
+    /// the plant had changed nothing. DRC and LVS pass, `caught` is false,
+    /// and the last line says so; the CLI turns that into a bug report.
+    #[test]
+    fn a_plant_that_passes_every_check_says_so() {
+        let d = parse("(a&b)|~c").unwrap();
+        let n = crate::synth::synth(&d).unwrap();
+        let l = crate::layout(&n);
+        let planted = "planted: nothing".to_owned();
+        let p = checked(&d, n, l, (0, 0), planted, "short").unwrap();
+        assert!(!p.caught);
+        assert_eq!(
+            p.lines,
+            [
+                "planted: nothing",
+                "DRC   pass     wiring rules: 0 violations",
+                "LVS   pass     the drawn chip computes your formula (pins + 8/8 rows)",
+                "caught: NO, the planted short passed every check",
+            ]
+        );
+    }
+
     /// The `--break` blocks, character for character on the hero (coordinates
     /// included, since the layout is fixed): each kind is caught by its
     /// check, the `planted:` line sits right before the check lines, and

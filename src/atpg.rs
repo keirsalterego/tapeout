@@ -512,7 +512,8 @@ pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u8 {
         value[gate.output.0] = stem(gate.output, gate.kind.eval(&[pin(0), pin(1)]));
     }
     // `take(8)`, as in `simulate`: a `u8` has eight bits, so the shift can't
-    // overflow.
+    // overflow, and no output is dropped because there are at most eight.
+    debug_assert!(n.outputs.len() <= crate::synth::MAX_GATES);
     let outputs = n.outputs.iter().enumerate().take(8);
     outputs.fold(0, |bits, (k, (_, net))| bits | u8::from(value[net.0]) << k)
 }

@@ -123,6 +123,14 @@ fn invisible_chars_escaped_in_error_echo() {
         ('\u{301}', "U+0301"),
         ('\u{3164}', "U+3164"),
         ('\u{fe0f}', "U+FE0F"),
+        // The combining marks outside U+0300-036F, one from each block,
+        // and the other zero-width attachers.
+        ('\u{1ab0}', "U+1AB0"),
+        ('\u{1dc0}', "U+1DC0"),
+        ('\u{20d0}', "U+20D0"),
+        ('\u{fe20}', "U+FE20"),
+        ('\u{17b4}', "U+17B4"),
+        ('\u{1bca1}', "U+1BCA1"),
     ] {
         let r = tapeout([format!("a {bad}& b")]);
         assert_eq!(r.code, 1);
@@ -859,11 +867,15 @@ fn verify_word_after_double_dash_is_expression() {
 
 /// `tapeout y = a ^ b` with no quotes arrives as five arguments; they're
 /// joined with single spaces into one formula. Running only the first word
-/// would fail (`y` is a bare wire), so exit 0 shows all five arrived.
+/// would fail (`y` is a bare wire), so exit 0 shows all five arrived, and
+/// the output pin drawn as `y` (not the default `out`) shows the `y =` part
+/// was read as the name, not dropped.
 #[test]
 fn multiple_args_are_joined() {
-    let r = tapeout(["y", "=", "a", "^", "b"]);
+    let r = tapeout(["--no-color", "y", "=", "a", "^", "b"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.stdout.lines().any(|l| l.ends_with("║ y")), "{}", r.stdout);
+    assert!(r.stdout.contains("computes your formula (pins + 4/4 rows)"));
 }
 
 /// `NO_COLOR=1` (no-color.org) keeps escape codes out of stdout.

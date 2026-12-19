@@ -428,6 +428,15 @@ mod tests {
         assert!(designs > 150, "only {designs} designs ran");
         assert!(all.lvs_only > all.caught() / 2, "{all:?}");
         eprintln!("relabel sweep on {designs} designs: {all:?}");
+        // Deterministic like the metal sweep above, so the README's numbers
+        // are pinned the same way: a change to the generator, the router,
+        // DRC or LVS that moves any of them fails here, not silently in the
+        // README.
+        assert_eq!(
+            (designs, all.lvs_only, all.per_rule, all.total),
+            (179, 3322, [571, 459, 1797, 0, 0, 0], 6149),
+            "the README quotes this tally"
+        );
     }
 
     /// The referee itself: a passing signoff counts as harmless only when

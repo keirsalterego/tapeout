@@ -757,7 +757,10 @@ pub fn simulate(n: &Netlist, row: u32) -> u8 {
         }
     }
     let mut bits = 0u8;
-    // `take(8)`: a `u8` has eight bits, so `1 << k` can't overflow.
+    // `take(8)`: a `u8` has eight bits, so `1 << k` can't overflow. It never
+    // drops an output: each one is driven by a gate of its own (a bare wire
+    // is refused), so there are at most `MAX_GATES` = 8 of them.
+    debug_assert!(n.outputs.len() <= MAX_GATES, "{} outputs", n.outputs.len());
     for (k, (_, net)) in n.outputs.iter().enumerate().take(8) {
         if value.get(net.0).copied().unwrap_or(false) {
             bits |= 1 << k;

@@ -343,6 +343,7 @@ fn pins(g: &Gate) -> impl Iterator<Item = NetId> {
 /// the eighth have no bit in [`simulate`]'s `u8`, and synthesis never makes
 /// one.
 fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
+    debug_assert!(d.outputs.len() <= crate::synth::MAX_GATES);
     let names = d.inputs();
     // Where each chip input's bit comes from in a formula row.
     let from: Vec<Option<usize>> = (ext.inputs.iter())

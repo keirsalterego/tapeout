@@ -310,9 +310,19 @@ pub fn env_count(name: &str, default: u64) -> Result<u64, String> {
         name,
         std::env::var(name),
         default,
-        |t| t.parse().ok(),
+        parse_count,
         "a whole number",
     )
+}
+
+/// A whole-number setting's value: decimal digits only, for the same reason
+/// as [`parse_seed`]: `u64::from_str` would also take `+5`, which the `N` of
+/// `tapeout verify` refuses, and one count should read the same everywhere.
+fn parse_count(text: &str) -> Option<u64> {
+    text.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| text.parse().ok())
+        .flatten()
 }
 
 /// Reads a seed setting such as `TAPEOUT_SEED` from the environment, in
@@ -447,20 +457,16 @@ mod tests {
     #[test]
     fn settings_parse_or_explain() {
         use std::env::VarError::NotPresent;
-        let count = |v| {
-            setting(
-                "TAPEOUT_CASES",
-                v,
-                500,
-                |t| t.parse().ok(),
-                "a whole number",
-            )
-        };
+        let count = |v| setting("TAPEOUT_CASES", v, 500, parse_count, "a whole number");
         assert_eq!(count(Err(NotPresent)), Ok(500));
         assert_eq!(count(Ok(" 7 ".into())), Ok(7));
         assert_eq!(
             count(Ok("1e6".into())),
             Err("TAPEOUT_CASES must be a whole number, got '1e6'".into())
+        );
+        assert_eq!(
+            count(Ok("+5".into())),
+            Err("TAPEOUT_CASES must be a whole number, got '+5'".into())
         );
         let seed = |v| {
             setting(
@@ -492,7 +498,7 @@ mod tests {
             "TAPEOUT_CASES",
             Err(std::env::VarError::NotUnicode(raw)),
             500,
-            |t| t.parse().ok(),
+            parse_count,
             "a whole number",
         );
         assert_eq!(
