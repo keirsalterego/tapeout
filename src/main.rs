@@ -351,16 +351,14 @@ fn progress_line(done: u64, count: u64) -> String {
 /// It's a function of its own so a test can hand it the failure that sound
 /// checkers never produce, and see the bug block it prints.
 fn verify_exit(v: &tapeout::verify::Verification, printed: i32, w: &mut impl Write) -> i32 {
-    match v.failure {
-        Some(_) => {
-            let err = Error::VerifyFailed {
-                count: v.count,
-                seed: v.seed,
-            };
-            report(&err, None, w)
-        }
-        _ => printed,
+    if v.failure.is_none() {
+        return printed;
     }
+    let err = Error::VerifyFailed {
+        count: v.count,
+        seed: v.seed,
+    };
+    report(&err, None, w)
 }
 
 /// The exit code after a `--break` report reached stdout. A planted fault
@@ -374,14 +372,13 @@ fn break_exit(
     printed: i32,
     w: &mut impl Write,
 ) -> i32 {
-    if !p.caught {
-        let err = Error::BreakNotCaught {
-            kind: kind.to_owned(),
-        };
-        report(&err, Some(formula), w)
-    } else {
-        printed
+    if p.caught {
+        return printed;
     }
+    let err = Error::BreakNotCaught {
+        kind: kind.to_owned(),
+    };
+    report(&err, Some(formula), w)
 }
 
 /// Whether an environment variable is set to something: `NO_COLOR` counts
