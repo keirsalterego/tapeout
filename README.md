@@ -84,18 +84,18 @@ ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can
 
 Each tile shows exactly its own metal: `─` is the lower wire layer, `│` the upper one, `┼` the two crossing without touching, `●` a via joining them. Cells are shaded blocks with their name (`XR2` is an XOR, `ND2` a NAND). The picture is drawn from the same grid the checkers read, tile for tile (test: `render_matches_grid`). The `tests` line is the factory test: six input rows, here read left to right as a b c. A test re-reads this layout from its metal and checks that it adds: on row 111 it gives co=1 s=1, binary 11, which is 3 (test: `truth_tables_match_extracted`).
 
-And a planted fault, `--break swap`, which swaps the two inputs of one NAND before routing. The router draws legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the formula, can catch it. Under the die, marked with an `X`, it prints:
+And a planted fault, `--break swap`, which crosses two wires before routing: on `(a&b)|~c`, inputs `a` and `c` trade places between the two NANDs. The router draws legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the netlist and the formula, can catch it. Under the die, with an `X` on each crossed pin, it prints:
 
 ```text
-planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5
+planted: nets a and c swapped at cell 0 (ND2) pin A and cell 1 (ND2) pin B
 DRC   pass     wiring rules: 0 violations
-LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b
-               (functional check passes: NAND is symmetric)
+LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net c
+               (functional: output out is 0 at a=1 b=0 c=0, should be 1)
 ATPG  not run  the layout failed LVS
-caught: the planted swap was found by LVS (structural)
+caught: the planted swap was found by LVS (structural and functional)
 ```
 
-A NAND gives the same answer with its inputs swapped, so the functional check alone would pass this chip; the structural check compares pin by pin and fails it (test: `hero_break_blocks_word_for_word`).
+Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). On a design where no crossing changes the answer, such as `a&b`, it swaps one NAND's own two inputs instead; the function survives (`functional check passes: NAND is symmetric`), and the structural check alone fails it (test: `break_swap_falls_back_to_one_gate`).
 
 ## How it is tested
 
@@ -155,7 +155,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | stderr on a full disk | still exits 1, no panic | `stderr_full_still_exits_1` |
 | `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `color_enabled_truth_table`, `piped_output_has_no_color` |
 | **The one that needs both checks** | | |
-| `--break swap` | DRC passes, LVS catches it (output above) | `break_verdict_lines` |
+| `--break swap` | DRC passes, both halves of LVS catch it (output above) | `break_verdict_lines` |
 
 ## Known limits
 

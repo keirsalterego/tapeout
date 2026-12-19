@@ -627,6 +627,33 @@ fn break_verdict_lines() {
     }
 }
 
+/// `a&b` is one NAND and an inverter, and no crossing of its wires changes
+/// the answer without feeding a gate its own output. So `--break swap` falls
+/// back to the NAND's own two inputs: the function survives, LVS says why,
+/// and only its structural half fails the chip. Both `X`s land on that cell.
+#[test]
+fn break_swap_falls_back_to_one_gate() {
+    let r = tapeout(["--no-color", "a&b", "--break", "swap"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let block: Vec<&str> = r
+        .stdout
+        .lines()
+        .skip_while(|l| !l.starts_with("planted: "))
+        .collect();
+    assert_eq!(
+        block,
+        [
+            "planted: nets a and b swapped at cell 0 (ND2) pin A and cell 0 (ND2) pin B",
+            "DRC   pass     wiring rules: 0 violations",
+            "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b",
+            "               (functional check passes: NAND is symmetric)",
+            "ATPG  not run  the layout failed LVS",
+            "caught: the planted swap was found by LVS (structural)",
+        ]
+    );
+    assert_eq!(drawing(&r.stdout).matches('X').count(), 2, "{}", r.stdout);
+}
+
 /// The drawing marks the fault with an `X` on the tile `planted:` names, so
 /// the picture shows the damage itself: the middle of the bridge on the west
 /// edge for a short, the cut wire for an open. Rows count from the top of

@@ -61,20 +61,20 @@ vhs is a tool run from outside the project. Like the coverage and mutation tools
 The script has three beats, about 30 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
 
 1. **"a full adder: 1+1+1 = 11 in binary. s = sum, co = carry"**, then `tapeout 's = a^b^c; co = a&b | c&(a^b)'`. I chose the full adder over the running example because it's a design a viewer can check in their head: two outputs, the sum and the carry, and 1+1+1 is 3, binary 11.
-2. **"now swap two wires: legal metal, wrong pins"**, then the same formula with `--break swap`. The X appears on the wire into the first XOR's A pin, and the verdict lines end:
+2. **"now swap two wires: legal metal, wrong pins"**, then the same formula with `--break swap`. An X appears on each of the two crossed pins, the first XOR's B pin and the carry NAND's A pin, and the verdict lines end:
 
    ```text
-   planted: nets a and b swapped on cell 0 (XR2) pins A and B at x=7 y=8
+   planted: nets b and a swapped at cell 0 (XR2) pin B and cell 2 (ND2) pin A
    DRC   pass     wiring rules: 0 violations
-   LVS   FAIL     structural: cell 0 (XR2) pin A: expected net a, found net b
-                  (functional check passes: XOR is symmetric)
+   LVS   FAIL     structural: cell 0 (XR2) pin B: expected net b, found net a
+                  (functional: output s is 0 at a=1 b=0 c=0, should be 1)
    ATPG  not run  the layout failed LVS
-   caught: the planted swap was found by LVS (structural)
+   caught: the planted swap was found by LVS (structural and functional)
    ```
 
-   I chose the swap over a short because a short is the fault every wiring check catches. A swap is legal metal, so DRC passes it, and an XOR gives the same answer either way round, so even the functional check passes. Only the structural check, pin by pin, sees it. (The GIF before commit `dc7d9ab` showed `--break short`; a later fresh-clone review pointed out that it hid the one fault only LVS can catch.)
+   I chose the swap over a short because a short is the fault every wiring check catches. A swap is legal metal, so DRC passes it, and only LVS, pin by pin and row by row, sees it: the sum is now wrong on row 100. (The GIF before commit `dc7d9ab` showed `--break short`; a later fresh-clone review pointed out that it hid the one fault only LVS can catch. Until commit `dea5ec8` the swap was the first XOR's own two inputs, which an XOR doesn't care about, so the functional check passed and the punchline was a chip that still worked.)
 
-3. **"now it checks itself on 20 random chips"**, then `tapeout verify 20`: six check lines and PASS.
+3. **"now it checks itself on 20 random chips"**, then `tapeout verify 20`: six check lines, the skipped count and PASS.
 
 That's the README's argument in three beats: it builds a chip, its checks catch a broken one that looks fine, and the checks themselves are checked. The window is 960 × 880 pixels, with a 16-point font and the Catppuccin Mocha theme.
 

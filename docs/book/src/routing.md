@@ -140,7 +140,7 @@ I rejected the two obvious alternatives anyway, because each one saves area by t
 {{#include ../../../src/lib.rs:layout}}
 ```
 
-`layout` is placement then routing. `layout_with` lets a caller edit the placement in between. `--break swap` uses it to plant a wiring fault on purpose and show that LVS catches it, and LVS's own sweep, in the corruption-sweep chapter, uses it for every pair of labels it swaps. It exchanges the net labels of a cell's two input pins *before* routing. The router wires every pin exactly as labelled, so the geometry stays legal and DRC passes; only a check against the formula can object. That's the whole reason the router takes every pin's net from the placement and never from the netlist.
+`layout` is placement then routing. `layout_with` lets a caller edit the placement in between. `--break swap` uses it to plant a wiring fault on purpose and show that LVS catches it, and LVS's own sweep, in the corruption-sweep chapter, uses it for every pair of labels it swaps. Both exchange the net labels of two input pins *before* routing. The router wires every pin exactly as labelled, so the geometry stays legal and DRC passes; only a check against the formula can object. That's the whole reason the router takes every pin's net from the placement and never from the netlist.
 
 The test `router_follows_pin_labels` checks it on the running example: with the labels on the left-hand NAND's A and B pins swapped, the grid changes, and every pin is still connected to exactly the net on its label.
 

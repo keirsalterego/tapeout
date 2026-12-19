@@ -71,23 +71,25 @@ When the structural check fails but the functional one passes, the message says 
 {{#include ../../../src/lvs.rs:symmetric}}
 ```
 
+When both fail, the message carries both, the structural failure first and the functional one after it in brackets: the pin says where to look, and the row says the chip really computes something else, not just wired differently. Until commit `dea5ec8`, LVS stopped at the structural failure and dropped the row.
+
 "The whole difference" is tested literally: swap the inputs of the earliest gate that differs back and compare the netlists entire. `swapped_pins_caught` checks the suffix for NAND and `swap_names_the_symmetric_gate` for NOR and XOR, and `two_swaps_still_compute_the_formula` checks that two swaps get only the plain "functional check passes".
 
 ## Seeing it catch something
 
-`--break swap`, from Part III, exchanges the labels on the A and B pins of the running example's left-hand NAND before routing. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a build of commit `aaa7061` (the drawing and its key lines are left out):
+`--break swap`, from Part III, crosses two wires before routing: on the running example, inputs `a` and `c` trade labels between the two NANDs. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a build of commit `aaa7061` (the drawing and its key lines are left out):
 
 ```text
 $ tapeout --no-color '(a&b)|~c' --break swap
-planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5
+planted: nets a and c swapped at cell 0 (ND2) pin A and cell 1 (ND2) pin B
 DRC   pass     wiring rules: 0 violations
-LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b
-               (functional check passes: NAND is symmetric)
+LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net c
+               (functional: output out is 0 at a=1 b=0 c=0, should be 1)
 ATPG  not run  the layout failed LVS
-caught: the planted swap was found by LVS (structural)
+caught: the planted swap was found by LVS (structural and functional)
 ```
 
-DRC passes, because the metal matches the labels the router was given. LVS catches it, at the exact pin, and explains why the chip still works. The test `swapped_pins_caught` pins that message word for word.
+DRC passes, because the metal matches the labels the router was given. LVS catches it twice: at the exact pin, and at a row where the chip, which now computes `(c&b)|~a`, gives the wrong answer. `hero_break_blocks_word_for_word` in `src/plant.rs` pins those lines word for word. The swap the function can't see, a NAND's own two inputs, has its own test here: `swapped_pins_caught` pins `structural: cell 0 (ND2) pin A: expected net a, found net b` with `(functional check passes: NAND is symmetric)` after it.
 
 ## Why DRC runs before LVS
 
@@ -103,7 +105,7 @@ The order has a stronger consequence. Once DRC passes, pins with the same label 
 
 ## How it's tested
 
-The negative tests each plant one fault and check the exact line. Besides the ones above: `functional_mismatch_caught` checks the running example's layout against a different formula, `(a|b)|~c`, and expects `functional: output out differs at a=1 b=0 c=1: layout 0, formula 1`; `lvs_alone_catches_an_open` hands LVS a layout with a cut wire directly, skipping DRC; and `shorted_outputs_name_the_output_pin` checks that the walk order reports a short between two outputs at the die pin, in the output's own name. `lvs_two_outputs` checks the half adder with both outputs compared on every row.
+The negative tests each plant one fault and check the exact line. Besides the ones above: `functional_mismatch_caught` checks the running example's layout against a different formula, `(a|b)|~c`, and expects `functional: output out is 0 at a=1 b=0 c=1, should be 1`; `lvs_alone_catches_an_open` hands LVS a layout with a cut wire directly, skipping DRC, and gets both halves, the pin with no connection and the row it gets wrong; and `shorted_outputs_name_the_output_pin` checks that the walk order reports a short between two outputs at the die pin, in the output's own name. `lvs_two_outputs` checks the half adder with both outputs compared on every row.
 
 At commit `aaa7061` the LVS module has 12 tests, 4 in `lvs.rs` and 8 in `lvs/negative.rs`, and all of them pass, and CI passed on that commit on Linux, macOS and Windows.
 
