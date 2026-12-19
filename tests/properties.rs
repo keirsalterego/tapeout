@@ -14,8 +14,10 @@
 //! # How the corpus is built
 //!
 //! Every property here runs over one shared corpus, built once per test run
-//! and kept in a `OnceLock`, so each formula goes through the pipeline once,
-//! however many properties look at it:
+//! and kept in a `OnceLock`, so `run` builds each formula's report once,
+//! however many properties read it (`prop_deterministic` and
+//! `prop_every_planted_fault_caught` run the pipeline again on purpose).
+//! The corpus is, in order:
 //!
 //! 1. First every line of `tests/regressions.txt`: formulas that once broke
 //!    something, or edge cases I want checked on every run. They come first
@@ -33,11 +35,13 @@
 //!
 //! # Reproducing a failure
 //!
-//! Every failure message ends with the case, the formula and the exact command
-//! that reruns it, e.g. `TAPEOUT_SEED=0x5EED TAPEOUT_CASES=500 cargo test
-//! --test properties prop_synth_preserves_function`. A formula that fails goes
-//! into `tests/regressions.txt`, and a unit test for it goes into the module
-//! that owns the bug.
+//! Every failure on one formula ends with the case, the formula and the
+//! exact command that reruns it, e.g. `TAPEOUT_SEED=0x5EED
+//! TAPEOUT_CASES=500 cargo test --test properties
+//! prop_synth_preserves_function`. The floors over the whole corpus report
+//! counts instead, and the fuzzers report the input and the seed. A formula
+//! that fails goes into `tests/regressions.txt`, and a unit test for it
+//! goes into the module that owns the bug.
 
 // The helpers here aren't `#[test]` functions, so clippy's "allow unwrap in
 // tests" setting doesn't reach them; a failed unwrap is a failed test, which
@@ -207,8 +211,10 @@ fn check_all(test: &str, property: Property) {
 }
 
 /// Every line of the regression file is accepted or cleanly rejected, and
-/// every accepted one passes every property. It's the first thing to read
-/// when a property fails: if a regression broke again, this names it.
+/// every accepted one passes the five per-formula properties below. It's
+/// the first thing to read when one of those fails: if a regression broke
+/// again, this names it. The planted-fault, determinism and routing tests
+/// cover these lines in their own runs.
 #[test]
 fn regressions_corpus_passes() {
     let properties: [(&str, Property); 5] = [
@@ -248,13 +254,22 @@ fn regressions_corpus_passes() {
 fn atpg_sound_and_minimal(r: &Report) -> Result<(), String> {
     let a = &r.atpg;
     let rows = 1u32 << r.extracted.inputs.len();
+    // The rows each fault changes, found by injecting it, not read from
+    // ATPG's own `detect`.
+    let n = &r.extracted;
+    let detect: Vec<u32> = (a.faults.iter())
+        .map(|f| {
+            (0..rows)
+                .filter(|&row| simulate_with_fault(n, f, row) != simulate(n, row))
+                .fold(0, |m, row| m | 1 << row)
+        })
+        .collect();
     let catchable: Vec<usize> = (0..a.faults.len())
         .filter(|i| !a.redundant.contains(i))
         .collect();
     let mask: u32 = a.tests.iter().fold(0, |m, &t| m | 1 << t);
     // Redundant is checked by injecting the fault, not by reading the
     // detection sets ATPG built its list from.
-    let n = &r.extracted;
     for &i in &a.redundant {
         let differs = |&row: &u32| simulate_with_fault(n, &a.faults[i], row) != simulate(n, row);
         if let Some(row) = (0..rows).find(differs) {
@@ -263,13 +278,13 @@ fn atpg_sound_and_minimal(r: &Report) -> Result<(), String> {
             ));
         }
     }
-    if let Some(&i) = catchable.iter().find(|&&i| a.detect[i] & mask == 0) {
+    if let Some(&i) = catchable.iter().find(|&&i| detect[i] & mask == 0) {
         return Err(format!("the tests miss catchable fault {i}"));
     }
     let k = a.tests.len();
     let smaller = (0u32..1 << rows)
         .filter(|m| m.count_ones() as usize + 1 == k)
-        .find(|m| catchable.iter().all(|&i| a.detect[i] & m != 0));
+        .find(|m| catchable.iter().all(|&i| detect[i] & m != 0));
     match smaller {
         Some(m) => Err(format!(
             "{k} tests chosen, but rows {m:b} ({} rows) also catch everything",
@@ -279,8 +294,9 @@ fn atpg_sound_and_minimal(r: &Report) -> Result<(), String> {
     }
 }
 
-/// Every verdict line of every accepted design fits 80 columns, so the
-/// one line a judge reads first never wraps in a standard terminal.
+/// Every verdict line of a normal run fits 80 columns, on every accepted
+/// design, so the three lines a judge reads first never wrap in a standard
+/// terminal.
 fn verdict_lines_fit(r: &Report) -> Result<(), String> {
     let text = render(r, false);
     let wide: Vec<&str> = text
@@ -340,10 +356,11 @@ fn oracle_partition_matches_extract() {
 /// No generated design is ever refused by tapeout itself: each one is
 /// accepted (routed, DRC-clean, LVS-clean) or cleanly rejected as a user
 /// error. That's the "routing cannot fail" claim, checked on the whole
-/// corpus. It also prints the histogram of die sizes the README quotes
+/// corpus. It also prints the histogram of die sizes
 /// (`cargo test --test properties prop_always -- --nocapture`), and on the
-/// default corpus pins the three numbers the README gives, as the sweep
-/// pins its tally.
+/// default corpus pins every number the README takes from it, as the sweep
+/// pins its tally: 434 layouts, 113 die sizes, the smallest die (11×6),
+/// the widest (78×20) and the tallest (17×37).
 #[test]
 #[allow(clippy::print_stderr)] // shown only with --nocapture
 fn prop_always_routes_and_passes() {
@@ -364,16 +381,19 @@ fn prop_always_routes_and_passes() {
             ),
         }
     }
-    let widest = sizes.keys().map(|&(w, _)| w).max().unwrap_or(0);
+    // The keys sort by width, then height: the first is the smallest die
+    // and the last the widest.
+    let (smallest, widest) = (sizes.keys().next(), sizes.keys().next_back());
+    let tallest = sizes.keys().max_by_key(|&&(w, h)| (h, w));
     let layouts = sizes.values().sum::<usize>();
     eprintln!(
-        "{layouts} layouts, {} die sizes, widest {widest} tiles: {sizes:?}",
+        "{layouts} layouts, {} die sizes, widest {widest:?}, tallest {tallest:?}: {sizes:?}",
         sizes.len()
     );
     if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
         assert_eq!(
-            (layouts, sizes.len(), widest),
-            (434, 113, 78),
+            (layouts, sizes.len(), smallest, widest, tallest),
+            (434, 113, Some(&(11, 6)), Some(&(78, 20)), Some(&(17, 37))),
             "the README quotes these"
         );
     }
@@ -465,6 +485,17 @@ fn prop_at_least_half_accepted() {
         "TAPEOUT_CASES=0 generates no cases to check"
     );
     let ok = generated.iter().filter(|c| c.result.is_ok()).count();
+    if let Some(bad) =
+        (generated.iter()).find(|c| c.result.as_ref().is_err_and(|e| !fair_rejection(e)))
+    {
+        let what = bad
+            .result
+            .as_ref()
+            .err()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        panic!("{}", repro(bad, "prop_at_least_half_accepted", &what));
+    }
     // A generated formula may only be refused for having nothing or too
     // much to build; a parse error here would be a parser bug, and before
     // this check it passed as long as half the cases still got through.
@@ -501,8 +532,8 @@ fn fuzz_alphabet() -> Vec<char> {
 
 /// The edits the mutation fuzzer applies: insert, delete or replace one
 /// character with something drawn from this set, which mixes the grammar's
-/// own characters with the ones most likely to confuse it (NBSP, a combining
-/// accent's base letter, an emoji, C0 controls, `-` and `;`).
+/// own characters with the ones most likely to confuse it (NBSP, a
+/// precomposed `é`, an emoji, C0 controls, `-` and `;`).
 fn mutation_alphabet() -> Vec<char> {
     let mut chars: Vec<char> = "&|^~!()= \t\r\nabcdxyz0123456789=-;".chars().collect();
     chars.extend(['\u{a0}', 'é', '😀', '\0', '\x07', '\x1b']);
@@ -603,10 +634,11 @@ fn sweep_many_layouts() {
     eprintln!("sweep: {all:?}");
 }
 
-/// Both fuzzers at `TAPEOUT_CASES` scale (100,000 each by default), for the
-/// README's soak number. Too slow for the default run.
+/// Both fuzzers at `TAPEOUT_CASES` scale: 100,000 inputs each when it's
+/// unset, 10,000 in CI's tier 2 (which sets it to 10000), and 5 million for
+/// the README's soak number. Too slow for the default run.
 #[test]
-#[ignore = "soak: 100,000+ inputs per fuzzer; CI tier 2 and the README soak run it"]
+#[ignore = "soak: TAPEOUT_CASES inputs per fuzzer, 100,000 if unset; CI tier 2 and the README soak run it"]
 fn fuzz_soak() {
     let count = env_count("TAPEOUT_CASES", 100_000).unwrap_or_else(|e| panic!("{e}"));
     let seed = env_seed("TAPEOUT_SEED", DEFAULT_SEED).unwrap_or_else(|e| panic!("{e}"));

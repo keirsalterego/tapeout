@@ -15,10 +15,36 @@ fn repo_file(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {path}: {e}"))
 }
 
-/// `Cargo.toml` declares no dependency table of any kind (normal, dev, build,
-/// or target-specific), and `Cargo.lock` lists exactly one package: tapeout
-/// itself. Checking the lock file too catches a dependency added some way the
-/// manifest check would miss, such as a workspace inheriting one.
+/// Every `.rs` file under `src/` and `tests/`, one level of modules deep,
+/// joined into one string to search.
+fn rust_sources() -> String {
+    let mut sources = String::new();
+    for dir in [
+        "src",
+        "src/corrupt",
+        "src/drc",
+        "src/lvs",
+        "src/parse",
+        "src/render",
+        "tests",
+    ] {
+        let Ok(entries) = std::fs::read_dir(format!("{}/{dir}", env!("CARGO_MANIFEST_DIR"))) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            if e.path().extension().is_some_and(|x| x == "rs") {
+                sources += &std::fs::read_to_string(e.path()).unwrap();
+            }
+        }
+    }
+    sources
+}
+
+/// `Cargo.toml` declares no dependency table (normal, dev, build, or
+/// target-specific) under a header line of its own, and `Cargo.lock` lists
+/// exactly one package: tapeout itself. The lock file catches a dependency
+/// the header check would miss, such as a dotted key
+/// (`dependencies.foo = "1"`) or a header with a comment after it.
 #[test]
 fn no_dependencies_in_manifest() {
     let manifest = repo_file("Cargo.toml");
@@ -112,10 +138,10 @@ fn readme_examples_run() {
     assert!(seen.len() >= 8, "only {} README commands found", seen.len());
 }
 
-/// Every test the README cites exists: each name after `test:` or `tests:`,
-/// and each backticked name in the last column of a table row. A claim that
-/// names a test that was renamed or deleted fails here, not in a judge's
-/// reading.
+/// Every test the README cites exists and is a `#[test]`: each name after
+/// `test:` or `tests:`, and each backticked name in the last column of a
+/// table row. A claim that names a test that was renamed, deleted or
+/// demoted to a helper fails here, not in a judge's reading.
 #[test]
 fn readme_claims_name_real_tests() {
     let readme = repo_file("README.md");
@@ -147,34 +173,25 @@ fn readme_claims_name_real_tests() {
             names.extend(backticked(cells.last().unwrap_or(&"")));
         }
     }
-    let mut sources = String::new();
-    for dir in [
-        "src",
-        "src/render",
-        "src/drc",
-        "src/lvs",
-        "src/corrupt",
-        "tests",
-    ] {
-        let Ok(entries) = std::fs::read_dir(format!("{}/{dir}", env!("CARGO_MANIFEST_DIR"))) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            if e.path().extension().is_some_and(|x| x == "rs") {
-                sources += &std::fs::read_to_string(e.path()).unwrap();
-            }
-        }
-    }
+    let sources = rust_sources();
     assert!(
         names.len() >= 30,
         "only {} test names found in the README",
         names.len()
     );
     for name in &names {
-        assert!(
-            sources.contains(&format!("fn {name}(")),
-            "README cites `{name}`, which is not a test"
-        );
+        // A helper with the same name isn't a test, so I look for `#[test]`
+        // among the few attribute and comment lines right above the `fn`.
+        let is_test = sources
+            .match_indices(&format!("fn {name}("))
+            .any(|(at, _)| {
+                sources[..at]
+                    .lines()
+                    .rev()
+                    .take(5)
+                    .any(|l| l.trim() == "#[test]")
+            });
+        assert!(is_test, "README cites `{name}`, which is not a test");
     }
 }
 

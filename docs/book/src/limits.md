@@ -92,7 +92,7 @@ note: the output is always 0, so some stuck wires can never change it
 
 ## Big dies
 
-The router gives every wire private tracks, which is why it can't fail, and the cost is area. The running example is 23 tiles wide for two gates. A deep random design can be up to 78 tiles wide, which with the frame and pin names is wider than an 80-column terminal: the README's Evidence puts the 434 designs the property tests build, the regression file's and then the generated ones, in 113 die sizes from 11×6 to 78×20. The designs the README and this book show all fit 80 × 40 (`showcase_fits_80x40`), but a judge who types a deep formula will get a picture wider than some terminals.
+The router gives every wire private tracks, which is why it can't fail, and the cost is area. The running example is 23 tiles wide for two gates. A deep random design can be up to 78 tiles wide, which with the frame and pin names is wider than an 80-column terminal: the README's Evidence puts the 434 designs the property tests build, the regression file's and then the generated ones, in 113 die sizes, from 11×6 up to 78 tiles wide and 37 tiles tall. The designs the README and this book show all fit 80 × 40 (`showcase_fits_80x40`), but a judge who types a deep formula will get a picture wider than some terminals.
 
 ## The limits, and why they are where they are
 

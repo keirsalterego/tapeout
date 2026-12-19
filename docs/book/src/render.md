@@ -162,7 +162,7 @@ Not every design fits 80 columns. The private-track router pays for its guarante
 
 ## Snapshots, and what they're for
 
-`tests/render_regression.rs` keeps the exact bytes the binary prints, with `--no-color`, for the five showcase designs in `tests/snapshots/`, and `snapshots_match` compares a fresh run with them byte for byte.
+`tests/render_regression.rs` keeps the exact bytes the binary prints, with `--no-color`, for the six showcase designs in `tests/snapshots/`. `snapshots_match` compares a fresh run with them byte for byte and checks that the full adder the README pastes is its snapshot.
 
 A snapshot is not evidence that anything is correct. A wrong drawing would be snapshotted as happily as a right one; the correctness claims rest on `render_matches_grid` and the oracles. Snapshots catch two other things. A change to placement, routing or rendering that moves even one character shows up, so it can't slip into the README's pasted output unnoticed. And CI runs the file on Linux, macOS and Windows, so passing it there means a formula prints byte-identical output on all three: no hash-ordered iteration, no platform line endings, no locale. Accepting a deliberate change takes `UPDATE_SNAPSHOTS=1` and a look at the diff before committing. The `hero_picture` test in `picture.rs` does the same for the hero's die alone, the drawing this chapter shows; the README shows the full adder, which `snapshots_match` covers.
 

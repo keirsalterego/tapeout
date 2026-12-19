@@ -58,7 +58,7 @@ The printer puts in only the parentheses the parser's precedence needs. A child 
 
 **The factory test is sound and minimal** (`prop_atpg_sound_and_minimal`). The chosen rows catch every catchable stuck wire, a wire called redundant is caught by no row, and no set of one row fewer catches them all. The minimality search is a plain loop over subsets, written in the test file, independent of ATPG's cover table. `tapeout verify` runs the same check, and its chapter explains why one row fewer is enough.
 
-**Routing never fails** (`prop_always_routes_and_passes`). Every generated design is either accepted, which means routed, DRC-clean and LVS-clean, or rejected with exit 1 as bad input. An exit-2 error on any case fails the test. This is the routing chapter's claim that the router can't fail, checked on the whole corpus. It also prints a histogram of die sizes, and on the default corpus it pins the three numbers the README quotes: 434 designs routed and passed, in 113 die sizes from 11×6 to 78×20 tiles.
+**Routing never fails** (`prop_always_routes_and_passes`). Every generated design is either accepted, which means routed, DRC-clean and LVS-clean, or rejected with exit 1 as bad input. An exit-2 error on any case fails the test. This is the routing chapter's claim that the router can't fail, checked on the whole corpus. It also prints a histogram of die sizes, and on the default corpus it pins every number the README quotes from it: 434 designs routed and passed, in 113 die sizes, the smallest 11×6, the widest 78×20 and the tallest 17×37 tiles.
 
 **Every planted fault is caught** (`prop_every_planted_fault_caught`). All four `--break` kinds on every accepted design: caught, or cleanly refused for having no site. The `--break` chapter describes it.
 

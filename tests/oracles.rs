@@ -3,12 +3,13 @@
 //!
 //! The property suite (`tests/properties.rs`) checks tapeout against itself
 //! on random formulas: synthesis against the parser's `eval`, the factory
-//! test against a subset search. This file adds the checks that don't trust
-//! any of tapeout's own code to know the answer:
+//! test against a subset search. Most of this file checks tapeout against
+//! answers that don't come from its own code:
 //!
-//! - **Truth tables written by hand** for the designs the README shows. The
-//!   full adder's is written as arithmetic, `2·co + s = a + b + c`, an
-//!   oracle anyone can check in their head.
+//! - **Truth tables written by hand** for the designs the README and the
+//!   book show. The full adder's and the comparator's are written as
+//!   arithmetic, `2·co + s = a + b + c` and `eq = (a == b)`, oracles anyone
+//!   can check in their head.
 //! - **Metamorphic properties**: two formulas that must give the same
 //!   answer for reasons that have nothing to do with how tapeout works.
 //!   Renaming the inputs can't change how many gates or tests a design
@@ -18,6 +19,10 @@
 //!   them. Every formula with at most 2 operators over `a, b, c, 0, 1`
 //!   (2,565 of them) runs in the default suite; every formula with at most 3
 //!   operators over `a, b, c` (14,133) runs in CI's tier 2.
+//!
+//! The rest are cross-checks and coverage: the scalar fault simulator
+//! against the bit-parallel one, the generator against the features the
+//! random tests need, and designs with more outputs than it draws.
 
 // The helpers here aren't `#[test]` functions, so clippy's "allow unwrap in
 // tests" setting doesn't reach them; a failed unwrap is a failed test.
@@ -46,12 +51,23 @@ fn table(r: &Report) -> Vec<u8> {
 }
 
 // ANCHOR: truth_tables
-/// Hand-written truth tables for the designs the README shows, against the
-/// chip LVS rebuilt from the layout. Row `r` has input `i` at bit `i`
-/// (inputs sorted by name); bit `k` of each entry is output `k`. The full
-/// adder's table isn't written out at all: it's arithmetic.
+/// Hand-written truth tables for the designs the README and the book show,
+/// against the chip LVS rebuilt from the layout. Row `r` has input `i` at
+/// bit `i` (inputs sorted by name); bit `k` of each entry is output `k`.
+/// The full adder's and the comparator's tables aren't written out at all:
+/// they're arithmetic.
 #[test]
 fn truth_tables_match_extracted() {
+    // The hero, (a&b)|~c: 0 only when c=1 and a, b are not both 1.
+    assert_eq!(table(&report("(a&b)|~c")), [1, 1, 1, 1, 0, 0, 0, 1]);
+    // eq compares two 2-bit numbers: inputs a0 a1 b0 b1 at bits 0 to 3, so
+    // a is the row's low two bits and b its high two.
+    for (row, bit) in table(&report("eq = ~(a1^b1) & ~(a0^b0)"))
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(bit == 1, row & 3 == row >> 2, "row {row:04b}");
+    }
     // ~(a&b): only row 3 (a=1, b=1) gives 0.
     assert_eq!(table(&report("~(a&b)")), [1, 1, 1, 0]);
     // y = s ? a : b, inputs a, b, s at bits 0, 1, 2: with s=0 the output is
@@ -80,9 +96,10 @@ fn truth_tables_match_extracted() {
 // ANCHOR_END: truth_tables
 
 /// 300 accepted designs from the shared generator, for the metamorphic
-/// properties below. The seeds are the property suite's, but the sizes
-/// cycle 1 to 8 by case number instead of following its `case_size`, so
-/// this corpus overlaps that one without repeating it.
+/// properties and the fault-simulator check below. The seeds are the
+/// property suite's, but the sizes cycle 1 to 8 by case number instead of
+/// following its `case_size`, so this corpus overlaps that one without
+/// repeating it.
 fn designs() -> Vec<(String, Report)> {
     let v = (0..600)
         .map(|i| {
@@ -134,8 +151,9 @@ fn renamed(d: &tapeout::parse::Design, map: &dyn Fn(&str) -> String) -> String {
 
 /// Consistently renaming the inputs keeps the gate count, the size of the
 /// factory test and the verdict. I reverse the alphabetical order (a→h,
-/// b→g, c→f, d→e), which moves every input to a different pin row, so the
-/// layout really changes while the circuit doesn't.
+/// b→g, c→f, d→e), which reverses the order of the pin rows, so the layout
+/// changes while the circuit doesn't (only a one-input design, or the
+/// middle input of three, keeps its row).
 #[test]
 fn prop_rename_vars() {
     let map = |v: &str| match v {
@@ -232,12 +250,14 @@ fn generator_reaches_every_feature() {
     let mut kinds = [false; 4];
     let (mut fanout, mut redundant, mut eight, mut bang, mut named, mut two) =
         (false, false, false, false, false, false);
+    let mut tilde = false;
     for i in 0..2000 {
         let f = gen_design(
             &mut Rng::new(case_seed(DEFAULT_SEED, i)),
             1 + (i % 8) as u32,
         );
         bang |= f.contains('!');
+        tilde |= f.contains('~');
         named |= f.contains(" = ");
         let Ok(r) = run(&f) else { continue };
         let n: &Netlist = &r.netlist;
@@ -262,7 +282,7 @@ fn generator_reaches_every_feature() {
         two |= n.outputs.len() == 2;
     }
     assert_eq!(kinds, [true; 4], "gate kinds INV ND2 NR2 XR2");
-    assert!(fanout && redundant && eight && bang && named && two);
+    assert!(fanout && redundant && eight && bang && tilde && named && two);
 }
 
 /// A leaf's truth table over the inputs `a`, `b`, `c` as an 8-bit mask: bit
@@ -397,9 +417,9 @@ fn all_exprs_counts() {
     assert!(one.contains(&("(a ^ b)".to_owned(), 0x66)));
 }
 
-/// Designs with three to eight outputs, beyond the generator's two: every
-/// output passes LVS on every row, and the LVS line counts them. Eight
-/// one-gate outputs use the whole gate budget.
+/// Designs with three, four and eight outputs, beyond the generator's two:
+/// every output passes LVS on every row, and the LVS line counts them.
+/// Eight one-gate outputs use the whole gate budget.
 #[test]
 fn many_outputs_pass() {
     for (src, k) in [

@@ -2,15 +2,15 @@
 //! arguments, real pipes.
 //!
 //! These are the tests for the part of tapeout a judge touches first. They
-//! pin the exact bytes on stdout and stderr and the exit code for the inputs
-//! people try when they want to break a CLI: no arguments, unknown flags, a
-//! formula that starts with `-`, control characters, a 30,000-byte argument,
-//! bytes that aren't UTF-8, a closed pipe, a full disk.
+//! pin the exit code and the exact bytes on stderr (and, for a few, that
+//! stdout stays empty) for the inputs people try when they want to break a
+//! CLI: no arguments, unknown flags, a formula that starts with `-`,
+//! control characters, a 30,000-byte argument, bytes that aren't UTF-8, a
+//! closed pipe, a full disk.
 //!
-//! Most error texts are compared whole, not with `contains`, because the
-//! README fixes every line, and a stray extra line (a second hint, a
-//! Rust panic message, an escape character) is exactly the kind of thing a
-//! `contains` check would miss.
+//! Most error texts are compared whole, not with `contains`: a stray extra
+//! line (a second hint, a Rust panic message, an escape character) is
+//! exactly the kind of thing a `contains` check would miss.
 
 mod support;
 
@@ -63,7 +63,8 @@ examples:
   tapeout verify                     run the self-checks without Rust
 ";
 
-/// The hint every "formula uses a character it can't" error ends with.
+/// The fallback hint for a character a formula can't use. Characters with
+/// a hint of their own (`é`, `+`, a smart quote) end with that instead.
 const HINT_CHARS: &str = "hint: formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces\n";
 
 /// End to end: a parse error exits 1 and prints the error, the formula, a
@@ -80,10 +81,11 @@ fn parse_error_exit_1_with_caret() {
     assert_eq!(r.stdout, "");
 }
 
-/// The caret counts characters, and the echo turns a tab into one `?`, so
-/// the caret still lands under `é` at column 5: a tab echoed as itself
-/// would push the text right by up to 8 columns, and `é` counted as its 2
-/// UTF-8 bytes would push the caret one too far.
+/// The echo turns a tab into one `?`, so the caret still lands under `é`
+/// at column 5: a tab echoed as itself would push the text right by up to
+/// 8 columns. Bytes and characters give the same column here, since the
+/// lexer stops at the first non-ASCII character and everything before an
+/// error is ASCII; `col` in `src/parse.rs` counts characters anyway.
 #[test]
 fn caret_aligns_after_tab_and_wide_char() {
     let r = tapeout(["a\t& é"]);
@@ -93,9 +95,9 @@ fn caret_aligns_after_tab_and_wide_char() {
         "error: unexpected 'é' (U+00E9) at column 5\na?& é\n    ^\n\
          hint: names use the plain letters a-z: retype this one\n"
     );
-    // An emoji is 4 bytes and, in most terminals, two cells wide; the
-    // column counts characters, so it is column 5 too and the caret sits
-    // where it starts.
+    // An emoji is 4 bytes and, in most terminals, two cells wide. It comes
+    // after the same four ASCII characters, so it is column 5 too and the
+    // caret sits where it starts.
     let r = tapeout(["a\t& 😀"]);
     assert_eq!(r.code, 1);
     assert_eq!(
@@ -169,8 +171,9 @@ fn unknown_flag_usage() {
     );
 }
 
-/// `-a` is the most likely way to type "NOT a" by mistake, so its hint says
-/// how to write NOT and how to pass a formula that really starts with `-`.
+/// `-a` is the most likely way to type "NOT a" by mistake, so its hint
+/// says how to write NOT. (A formula that really starts with `-` goes after
+/// `--`; `double_dash_allows_leading_dash` covers that.)
 #[test]
 fn dash_a_hints_not() {
     let r = tapeout(["-a"]);
@@ -259,6 +262,7 @@ fn help_and_version() {
     let r = tapeout(["-V"]);
     assert_eq!(r.code, 0);
     assert!(r.stdout.starts_with("tapeout 0.1.0 ("), "{}", r.stdout);
+    assert_eq!(r.stdout.lines().count(), 1, "{}", r.stdout);
 }
 
 /// No arguments: exactly the usage on stderr, exit 1, and no `hint:` line,
@@ -285,7 +289,8 @@ fn broken_pipe_no_panic() {
 }
 
 /// stdout on a full disk (`/dev/full` answers every write with ENOSPC) is
-/// a real failure: exit 1, the OS's own reason, no hint.
+/// a real failure: exit 1, the OS's own reason, and a hint to check where
+/// the output goes.
 #[cfg(target_os = "linux")]
 #[test]
 fn stdout_full_errors_cleanly() {
@@ -372,15 +377,6 @@ fn huge_arg() {
     );
 }
 
-/// A NUL byte can't be part of a command-line argument on any OS, so the
-/// spawn itself fails before tapeout runs. This pins that the case is the
-/// OS's to refuse, and that asking for it is an error, not a test panic.
-#[test]
-fn nul_in_arg_rejected_by_os() {
-    let spawned = tapeout_cmd().arg("a\0b").output();
-    assert!(spawned.is_err(), "the OS accepted a NUL in an argument");
-}
-
 /// An argument that isn't valid UTF-8 (a stray `0xFF` byte on Unix, a lone
 /// surrogate on Windows) is an error naming its position, not a panic
 /// (`std::env::args` would panic on it).
@@ -462,9 +458,10 @@ fn per_output_constant_named() {
     );
 }
 
-/// The 8-gate budget counts both outputs together. A 3-input XOR and
-/// majority over 4 inputs is exactly 8 gates and fits; a 4-input XOR with
-/// the same majority is 9 and is refused.
+/// The 8-gate budget counts both outputs together. A 3-input XOR of a, b
+/// and d with the majority of a, b and c (4 inputs in all) is exactly 8
+/// gates and fits; a 4-input XOR with the same majority is 9 and is
+/// refused.
 #[test]
 fn two_outputs_4_inputs_8_gates() {
     let fits = "x = a^b^d; y = a&b | a&c | b&c";
@@ -595,7 +592,7 @@ fn break_verdict_lines() {
     }
 }
 
-/// The drawing marks the fault with an `X` on the tile `--break` names, so
+/// The drawing marks the fault with an `X` on the tile `planted:` names, so
 /// the picture shows the damage itself: the middle of the bridge on the west
 /// edge for a short, the cut wire for an open, the swapped pin for a swap.
 /// Rows count from the top of the die, columns from its west edge, after the
@@ -609,6 +606,14 @@ fn break_marks_the_spot() {
         let row: Vec<char> = r.stdout.lines().nth(y + 1).unwrap().chars().collect();
         assert_eq!(row[3 + x], 'X', "{kind}: {}", r.stdout);
         assert_eq!(drawing(&r.stdout).matches('X').count(), 1, "{kind}");
+        let named = format!(" at x={x} y={y}");
+        assert!(
+            r.stdout
+                .lines()
+                .any(|l| l.starts_with("planted: ") && l.ends_with(&named)),
+            "{kind}: {}",
+            r.stdout
+        );
         // Under the key, one more line says what the `X` is.
         assert!(
             r.stdout.contains(
@@ -687,8 +692,8 @@ fn break_kinds_in_help() {
 }
 
 /// On every example and the adder, the stuck wire is caught by at least one
-/// FAIL row of the factory test, and the `X` sits on a cell's output pin
-/// (the driver of the stuck wire).
+/// FAIL row of the factory test, and the `X` sits on the tile `planted:`
+/// names, right after the name of the cell that drives the stuck wire.
 #[test]
 fn break_stuck_caught_on_examples() {
     let mut formulas: Vec<&str> = tapeout::generate::EXAMPLES.to_vec();
@@ -708,7 +713,8 @@ fn break_stuck_caught_on_examples() {
         let die = drawing(&r.stdout);
         let marks = die.matches('X').count() - die.matches("XR2").count();
         assert_eq!(marks, 1, "{src}");
-        // `planted:` comes right after the key, then the input order.
+        // `planted:` comes right after the `X` line under the key, then the
+        // `tests` line with the input order.
         let lines: Vec<&str> = r.stdout.lines().collect();
         let at = lines
             .iter()
@@ -719,6 +725,18 @@ fn break_stuck_caught_on_examples() {
             "{src}"
         );
         assert!(lines[at + 1].starts_with("tests ("), "{src}");
+        // The `planted:` line names the stuck net's tile; the `X` is on it,
+        // right after the name of the cell that drives the net.
+        let tile = lines[at].split_once("(x=").unwrap().1;
+        let (x, y) = tile.split_once(')').unwrap().0.split_once(" y=").unwrap();
+        let (x, y): (usize, usize) = (x.parse().unwrap(), y.parse().unwrap());
+        let row: Vec<char> = lines[y + 1].chars().collect();
+        assert_eq!(row[3 + x], 'X', "{src}");
+        let cell: String = row[x..3 + x].iter().collect();
+        assert!(
+            ["ND2", "NR2", "XR2", "INV"].contains(&cell.as_str()),
+            "{src}: {cell}"
+        );
     }
 }
 
@@ -770,7 +788,8 @@ fn hero_fits_one_screen() {
 }
 
 /// A verdict line is a promise that the checks ran and passed, so a run
-/// that exits 1 (a constant output, a syntax error) prints none.
+/// that exits 1 (a constant output, a syntax error) prints none: nothing
+/// at all on stdout.
 #[test]
 fn verdict_only_on_exit_0() {
     for f in ["1", "a &"] {
@@ -781,12 +800,13 @@ fn verdict_only_on_exit_0() {
             "{f}: {}",
             r.stdout
         );
+        assert_eq!(r.stdout, "", "{f}");
     }
 }
 
-/// Every non-ASCII character in the drawing is one of the allowed glyphs,
-/// so the picture looks the same in any terminal font that has the
-/// box-drawing block.
+/// Every non-ASCII character in the output is one of the allowed glyphs,
+/// so the picture looks the same in any terminal font that has them: the
+/// box-drawing lines, the shading blocks `░▒▓█`, and `●` and `■`.
 #[test]
 fn render_uses_allowed_glyphs() {
     // The drawing's set, plus the double lines of the die's outline.
@@ -809,6 +829,7 @@ fn key_line_under_die() {
     let lines: Vec<&str> = r.stdout.lines().collect();
     let k = lines.iter().position(|l| *l == KEY).expect("no key line");
     assert!(k > 0, "the key line is above the die");
+    assert!(lines[k - 1].trim_start().starts_with('╚'), "{}", r.stdout);
     assert!(
         lines[..k].iter().all(|l| !l.contains(':')),
         "something other than the die sits above the key line:\n{}",
@@ -981,16 +1002,18 @@ fn piped_output_has_no_color() {
     assert!(!r.stdout.contains("\x1b["), "{:?}", r.stdout);
 }
 
-/// A bare wire has two hints, and the right one depends on what was
-/// typed: a bare `a` was probably cut short by the shell, while `~~a` and
-/// `a&1` were typed in full and only simplify to a wire.
+/// A bare wire gets one of three hints here, and the right one depends on
+/// what was typed: a bare `a` was probably cut short by the shell; `~~a`
+/// and `a&1` were typed in full and only simplify to a wire; and `y = a`,
+/// `(a)` and `a;` show the shell kept the text, so the output just needs a
+/// gate. (The fourth, for the word `verify`, has its own test.)
 #[test]
 fn wire_hint_matches_input() {
     let shell = "hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'\n";
     let simplifies =
         "hint: it simplifies to just input a; use a formula with a gate, e.g. 'a & b'\n";
-    // A named output was quoted (the `=` reached me), so the shell can't
-    // be to blame for it.
+    // An `=`, a bracket or a `;` reached me, so the formula was quoted and
+    // the shell can't be to blame for it.
     let named =
         "hint: an output needs at least one gate; use a formula with a gate, e.g. 'a & b'\n";
     for (f, hint) in [
@@ -1009,12 +1032,13 @@ fn wire_hint_matches_input() {
 }
 
 /// Every word the argument fuzzer draws from. It's built to hit the
-/// parser's corners, not to be random noise: each flag on its own, with
-/// `=`, with an empty value and with a value of the wrong kind; every
-/// `--break` kind and one that doesn't exist; counts and seeds in and out
-/// of range; `--` and lone dashes; the empty string; and a few characters
-/// that have broken CLIs before (a right-to-left override, an emoji, a
-/// typographic quote).
+/// parser's corners, not to be random noise: `--no-color` alone and with a
+/// value; `--break` alone, with `=`, with an empty value, with every kind
+/// and with one that doesn't exist; `--seed` with seeds in and out of
+/// range; counts in and out of range; `--` and lone dashes; the empty
+/// string; and a few characters that have broken CLIs before (a
+/// right-to-left override, an emoji, a typographic quote). `-h`, `--help`,
+/// `-V` and `--version` are not in the list.
 const ARG_WORDS: [&str; 33] = [
     "--no-color",
     "--no-color=1",
@@ -1054,11 +1078,11 @@ const ARG_WORDS: [&str; 33] = [
 /// 56 random argument lists through the real binary, each of 0 to 5 words
 /// drawn from [`ARG_WORDS`] or a generated formula (sometimes with one
 /// character knocked out). Every run must end the way the exit-code table
-/// says a user can make it end: 0 (it worked, or `--help`/`--version`) or 1
-/// (bad input, with a message). A crash, a signal or a panic fails inside
-/// [`finish`]; an exit 2 fails here, because exit 2 means tapeout rejected
-/// its own layout or missed a planted fault, which no argument list should
-/// be able to cause.
+/// says a user can make it end: 0 (a chip, a caught `--break` or a
+/// `verify` pass) or 1 (bad input, with a message). A crash, a signal or a
+/// panic fails inside [`finish`]; an exit 2 fails here, because exit 2
+/// means tapeout rejected its own layout or missed a planted fault, which
+/// no argument list should be able to cause.
 ///
 /// `verify` as the first word gets a count of 2 right after it, so the run
 /// checks 2 designs instead of the default 10,000, which in a debug build

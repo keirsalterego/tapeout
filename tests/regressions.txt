@@ -16,13 +16,15 @@ a & (b | ~b)
 ~(a&a)^b
 # XOR's tie rule inverts the right operand
 ~(a^b)
-# the widest single-output design in 8 gates, and the deepest
+# the widest and deepest single-output design in 8 gates: 8 XORs in a
+# chain, 78 tiles wide
 a^b^c^d^a^b^c^d^a
+# majority: 6 gates on a 43×21 die, one row taller than the chain's
 y = a&b | a&c | b&c
 # digits and underscores in names
 eq = ~(a1^b1) & ~(a0^b0)
 x_1 = x_1b & ~q9
 # 3 and 8 outputs: synthesis allows up to 8, and neither random generator
-# draws more than 2 (19 Dec 2026, found by the H21 comment check)
+# draws more than 2 (19 Dec 2026: a coverage gap, not a failure)
 x = ~a; y = ~b; z = ~c
 p=~a;q=~b;r=~c;s=~d;t=a^b;u=c^d;v=a^c;w=b^d

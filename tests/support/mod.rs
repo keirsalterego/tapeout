@@ -7,23 +7,26 @@
 //! happens when a stream is closed or full. For those I spawn the binary
 //! cargo built for this test run and look at it from the outside.
 //!
-//! Every spawn goes through [`finish`], and [`finish`] fails the test in
-//! three cases that a plain `assert_eq!(code, 1)` would wave through:
+//! Every spawn but two goes through [`finish`]: the panic test, which wants
+//! the crash, and `no_color_env`, which runs tapeout under `script`, read
+//! the output themselves. [`finish`] fails the test in three cases that a
+//! plain `assert_eq!(code, 1)` would wave through:
 //!
 //! - **The process was killed by a signal.** On Unix a crash such as a stack
 //!   overflow ends the process with SIGSEGV or SIGABRT, and then there is no
 //!   exit code at all (`ExitStatus::code` is `None`). I fail with a message
 //!   that says so, instead of a confusing `None != Some(1)`.
-//! - **stderr contains `panicked`.** That is the start of Rust's default
-//!   panic message. tapeout replaces the panic hook, so this text should be
-//!   impossible; if it ever shows up, my hook was bypassed.
+//! - **stderr contains `panicked`.** Rust's default panic message reads
+//!   `thread 'main' (…) panicked at …`. tapeout replaces the panic hook, so
+//!   this text should be impossible; if it ever shows up, my hook was
+//!   bypassed.
 //! - **stderr contains `internal error`.** That is the first line my own
 //!   hook prints. It means the binary did panic and caught it, which is the
 //!   safety net working, but still a bug in tapeout, never an expected
 //!   result.
 //!
-//! Spawning costs a few milliseconds, and the whole suite has a budget of
-//! 160 spawns, so each test spawns only what it needs.
+//! Spawning costs a few milliseconds, so each test spawns only what it
+//! needs.
 
 // Helper-only files under `tests/` aren't test functions, so clippy's
 // "allow unwrap in tests" setting doesn't reach them; a failed unwrap here

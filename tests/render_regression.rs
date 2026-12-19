@@ -6,10 +6,11 @@
 //! happily as a right one. The correctness claims rest on the oracles in
 //! `tests/oracles.rs` and `tests/properties.rs`. Snapshots catch two other
 //! things. A change to placement, routing or rendering that moves even one
-//! character shows up here, so it can't slip into the README's pasted output
-//! unnoticed. And CI runs this file on Linux, macOS and Windows, so passing
-//! it there means the same formula prints byte-identical output on all
-//! three: no hash-ordered iteration, no platform line endings, no locale.
+//! character shows up here, and the README's pasted full adder must equal
+//! its snapshot, so the README can't go stale unnoticed. And CI runs this
+//! file on Linux, macOS and Windows, so passing it there means the same
+//! formula prints byte-identical output on all three: no hash-ordered
+//! iteration, no platform line endings, no locale.
 //!
 //! To accept a deliberate change, run `UPDATE_SNAPSHOTS=1 cargo test --test
 //! render_regression` and review the diff by eye before committing it.
@@ -22,9 +23,12 @@ mod support;
 
 use support::tapeout;
 
-/// The designs the README, the GIF and the launch video show, each with the
-/// file its output is kept in.
-const SHOWCASE: [(&str, &str); 5] = [
+/// The showcase designs, each with the file its output is kept in: the
+/// README's lead design and its full adder (the GIF shows the adder too),
+/// and the NAND, multiplexer, 3-input XOR and majority the book walks
+/// through.
+const SHOWCASE: [(&str, &str); 6] = [
+    ("hero", "(a&b)|~c"),
     ("nand", "~(a&b)"),
     ("mux", "y = s&a | ~s&b"),
     ("xor3", "a^b^c"),
@@ -49,4 +53,16 @@ fn snapshots_match() {
             .unwrap_or_else(|e| panic!("{path}: {e} (run with UPDATE_SNAPSHOTS=1 to create it)"));
         assert_eq!(r.stdout, want, "{formula} no longer matches {path}");
     }
+    // The README pastes the full adder's output; it must be the snapshot.
+    let readme =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
+    let adder = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/snapshots/full_adder.txt"
+    ))
+    .unwrap();
+    assert!(
+        readme.contains(&format!("```text\n{adder}```")),
+        "the README's full adder output is stale"
+    );
 }
