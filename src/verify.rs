@@ -380,7 +380,9 @@ fn fault_count(n: &Netlist) -> usize {
 #[must_use]
 pub fn report(v: &Verification) -> String {
     let seed = format!("{:#X}", v.seed);
-    let mut out = format!("verify  {} random designs from seed {seed}\n", v.count);
+    // `verify 1` is legal, and "1 random designs" reads as a typo.
+    let designs = if v.count == 1 { "design" } else { "designs" };
+    let mut out = format!("verify  {} random {designs} from seed {seed}\n", v.count);
     if let Some(failure) = &v.failure {
         out.push_str(&match failure {
             Failure::Check {
@@ -404,8 +406,11 @@ pub fn report(v: &Verification) -> String {
     }
     let checked = v.edits.caught() + v.edits.harmless;
     out.push_str(&format!(
-        "  {:<35}{checked}/{} on {} layouts\n",
-        CHECKS[5], v.edits.total, v.swept
+        "  {:<35}{checked}/{} on {} layout{}\n",
+        CHECKS[5],
+        v.edits.total,
+        v.swept,
+        if v.swept == 1 { "" } else { "s" }
     ));
     let [constant, wire, large] = v.skipped;
     out.push_str(&format!(
@@ -414,7 +419,7 @@ pub fn report(v: &Verification) -> String {
         constant + wire + large
     ));
     out.push_str(&format!(
-        "verify: PASS  {} designs · {} edits checked · seed {seed} · {:.1} s\n",
+        "verify: PASS  {} {designs} · {} edits checked · seed {seed} · {:.1} s\n",
         v.count, v.edits.total, v.seconds
     ));
     out
@@ -473,7 +478,7 @@ mod tests {
     /// A small run passes every check, and its report has its fixed
     /// shape: header, six check lines, the skipped line, then the verdict.
     #[test]
-    fn small_run_passes_with_the_spec_layout() {
+    fn small_run_passes_with_the_fixed_layout() {
         let v = verify(12, 1);
         assert_eq!(v.failure, None);
         assert_eq!(v.passed, [12; 5]);
@@ -498,6 +503,16 @@ mod tests {
             "  skipped as bad input               1 (1 constant, 0 just a wire, 0 too large)"
         );
         assert!(lines[8].starts_with("verify: PASS  12 designs · "));
+    }
+
+    /// A run of one says "design" and "layout", not "1 designs".
+    #[test]
+    fn one_design_reads_as_singular() {
+        let text = report(&verify(1, 1));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "verify  1 random design from seed 0x1", "{text}");
+        assert!(lines[6].ends_with(" on 1 layout"), "{text}");
+        assert!(lines[8].starts_with("verify: PASS  1 design · "), "{text}");
     }
 
     /// The skip decision alone. Real synthesis only ever refuses fairly and

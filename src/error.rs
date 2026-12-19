@@ -855,7 +855,7 @@ mod tests {
     /// act on or hide as a code point, so the quoted character in a message
     /// can't clear the screen or flip the text direction.
     #[test]
-    fn quote_char_follows_the_spec_rule() {
+    fn quote_char_follows_its_rule() {
         let cases = [
             ('A', "'A'"),
             ('\'', "\"'\""),

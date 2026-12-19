@@ -161,6 +161,9 @@ enum Cmd {
         formula: String,
         /// `--no-color` was given at least once.
         no_color: bool,
+        /// A `--` came first, so every word after it is formula text. Only
+        /// the hint for a flag inside the formula reads it.
+        dashes: bool,
         /// `--break KIND`: the kind of fault to plant, one of
         /// [`tapeout::plant::KINDS`], or `None` for a normal run.
         brk: Option<&'static str>,
@@ -239,10 +242,11 @@ fn cli() -> i32 {
             formula,
             no_color,
             brk,
-        }) => (formula, no_color, brk),
+            dashes,
+        }) => (formula, no_color, brk, dashes),
         Err(e) => return report(&e, None, &mut io::stderr()),
     };
-    let (formula, no_color, brk) = run;
+    let (formula, no_color, brk, dashes) = run;
     let formula = FORMULA.get_or_init(move || formula);
     let color = color_enabled(
         io::stdout().is_terminal(),
@@ -256,7 +260,7 @@ fn cli() -> i32 {
         return match tapeout::run(formula) {
             Ok(r) => emit(&render(&r, color)),
             Err(e) => report(
-                &flag_in_formula(e, formula),
+                &flag_in_formula(e, formula, dashes),
                 Some(formula),
                 &mut io::stderr(),
             ),
@@ -268,7 +272,7 @@ fn cli() -> i32 {
             break_exit(&p, kind, formula, printed, &mut io::stderr())
         }
         Err(e) => report(
-            &flag_in_formula(e, formula),
+            &flag_in_formula(e, formula, dashes),
             Some(formula),
             &mut io::stderr(),
         ),
@@ -406,6 +410,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
         formula: words.join(" "),
         no_color,
         brk,
+        dashes: flags_over,
     })
 }
 // ANCHOR_END: parse_args
@@ -418,17 +423,22 @@ const FLAGS: [&str; 6] = ["--break", "--no-color", "--help", "-h", "--version", 
 /// `-` that meant NOT. When the word there is one of my flags, the useful
 /// hint is where flags go, so I swap it in; the error itself, its column
 /// and the caret stay as the parser made them.
-fn flag_in_formula(e: Error, formula: &str) -> Error {
+fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
     let Error::Parse { col, msg, hint } = e else {
         return e;
     };
     let rest: String = formula.chars().skip(col.saturating_sub(1)).collect();
     let word = rest.split(' ').next().unwrap_or("");
+    // Without a `--` the flag can only have got in inside the quotes, so
+    // that's all the hint mentions; telling someone who never typed `--`
+    // to put the flag before it would send them looking for it.
+    let place = if dashes {
+        "before -- and outside the formula's quotes"
+    } else {
+        "outside the formula's quotes"
+    };
     let hint = if FLAGS.contains(&word) || word.starts_with("--break=") {
-        Some(format!(
-            "'{}' is a flag: put it before -- and outside the formula's quotes",
-            echoed(word)
-        ))
+        Some(format!("'{}' is a flag: put it {place}", echoed(word)))
     } else {
         hint
     };
@@ -458,7 +468,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
         };
         if let Some(text) = seed_text {
             let msg = format!(
-                "--seed takes a number (decimal or 0x hex), got '{}'",
+                "--seed takes a number from 0 to 2^64 - 1 (decimal or 0x hex), got '{}'",
                 echoed(text)
             );
             // A second `--seed` is refused like a second `--break`: one of
@@ -936,22 +946,27 @@ mod tests {
     /// the parser's NOT hint, and the message and column never change.
     #[test]
     fn flag_in_formula_gets_the_flag_hint() {
-        let flag_hint =
-            |w: &str| format!("'{w}' is a flag: put it before -- and outside the formula's quotes");
+        let flag_hint = |w: &str| format!("'{w}' is a flag: put it outside the formula's quotes");
         for (formula, col, word) in [
             ("(a&b)|~c --break short", 10, "--break"),
             ("a&b --help", 5, "--help"),
             ("a&b -V", 5, "-V"),
             ("a --break=open", 3, "--break=open"),
         ] {
-            let e = flag_in_formula(tapeout::run(formula).unwrap_err(), formula);
+            let e = flag_in_formula(tapeout::run(formula).unwrap_err(), formula, false);
             let Error::Parse { col: c, hint, .. } = e else {
                 panic!("{formula}: {e:?}")
             };
             assert_eq!((c, hint), (col, Some(flag_hint(word))), "{formula}");
         }
         let not = tapeout::run("a & -b").unwrap_err();
-        assert_eq!(flag_in_formula(not.clone(), "a & -b"), not);
+        assert_eq!(flag_in_formula(not.clone(), "a & -b", false), not);
+        // After a `--` the hint says to move the flag before it too.
+        let e = flag_in_formula(tapeout::run("a&b --help").unwrap_err(), "a&b --help", true);
+        assert_eq!(
+            e.hint().as_deref(),
+            Some("'--help' is a flag: put it before -- and outside the formula's quotes")
+        );
     }
 
     /// The precedence rules, the ones `tests/cli.rs` doesn't spawn
@@ -960,25 +975,29 @@ mod tests {
     /// are the bare usage; an empty argument is an (empty) formula.
     #[test]
     fn flag_precedence() {
-        let run = |f: &str, no_color| {
+        let run = |f: &str, no_color, dashes| {
             Ok(Cmd::Run {
                 formula: f.to_owned(),
                 no_color,
                 brk: None,
+                dashes,
             })
         };
         assert_eq!(parse_args(&os(&["--frobnicate", "-h"])), Ok(Cmd::Help));
         assert_eq!(parse_args(&os(&["-V", "--help"])), Ok(Cmd::Help));
         assert_eq!(parse_args(&[not_utf8(), "-h".into()]), Ok(Cmd::Help));
         assert_eq!(parse_args(&os(&["--version", "-x"])), Ok(Cmd::Version));
-        assert_eq!(parse_args(&os(&["--", "-h"])), run("-h", false));
-        assert_eq!(parse_args(&os(&["--", "-V"])), run("-V", false));
+        assert_eq!(parse_args(&os(&["--", "-h"])), run("-h", false, true));
+        assert_eq!(parse_args(&os(&["--", "-V"])), run("-V", false, true));
         assert_eq!(
             parse_args(&os(&["a", "--no-color", "--", "--no-color", "b"])),
-            run("a --no-color b", true)
+            run("a --no-color b", true, true)
         );
-        assert_eq!(parse_args(&os(&["--", "--", "a"])), run("-- a", false));
-        assert_eq!(parse_args(&os(&[""])), run("", false));
+        assert_eq!(
+            parse_args(&os(&["--", "--", "a"])),
+            run("-- a", false, true)
+        );
+        assert_eq!(parse_args(&os(&[""])), run("", false, false));
         for flags_only in [&[][..], &["--no-color"], &["--"], &["--no-color", "--"]] {
             assert!(
                 matches!(
@@ -1349,11 +1368,24 @@ mod tests {
         assert_eq!(echoed(&format!("{forty}x")), format!("{forty}..."));
         assert_eq!(echoed("a\tb"), "a?b");
         let huge = "x".repeat(100_000);
-        let err = parse_args(&[OsString::from("a&b"), "--break".into(), huge.into()]);
+        let err = parse_args(&[OsString::from("a&b"), "--break".into(), (&huge).into()]);
         let Err(Error::Usage { msg, .. }) = err else {
             panic!("{err:?}")
         };
         assert!(msg.len() < 120, "{msg}");
+        // The same cut for `verify`'s seed and count.
+        let digits = "9".repeat(100_000);
+        for args in [
+            ["verify", "--seed", &huge],
+            ["verify", "--seed", &digits],
+            ["verify", &digits, "1"],
+        ] {
+            let err = parse_args(&os(&args));
+            let Err(Error::Usage { msg, .. }) = err else {
+                panic!("{err:?}")
+            };
+            assert!(msg.len() < 120 && msg.contains("..."), "{msg}");
+        }
     }
 
     /// `verify` reads its count and seed in any order, in both seed

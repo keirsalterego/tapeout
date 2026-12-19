@@ -1411,68 +1411,35 @@ mod tests {
         );
     }
 
-    /// Operators from other notations get a hint naming the one to use. The
-    /// column of `&&`, `||` and `==` is their second character; for `!=` it is
-    /// the `!`.
+    /// Other notations get a hint naming the one to use: operators from
+    /// maths and from programming, uppercase names, and the reserved internal
+    /// wire names (as an input and as an output; `n`, `n3x` and `nb` stay
+    /// ordinary names). The column of `&&`, `||` and `==` is their second
+    /// character; for `!=` it is the `!`.
     #[test]
     fn notation_hints() {
-        let cases = [
-            (
-                "a + b",
-                3,
-                "unexpected '+' at column 3",
-                "'+' is not an operator here: use | for OR",
-            ),
-            (
-                "a * b",
-                3,
-                "unexpected '*' at column 3",
-                "'*' is not an operator here: use & for AND",
-            ),
-            ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
-            (
-                "a && b",
-                4,
-                "unexpected '&' at column 4",
-                "'&&' is not an operator here: use a single & for AND",
-            ),
-            (
-                "a || b",
-                4,
-                "unexpected '|' at column 4",
-                "'||' is not an operator here: use a single | for OR",
-            ),
-            (
-                "a == b",
-                4,
-                "unexpected '=' at column 4",
-                "'==' is not an operator here: for equal write ~(a ^ b)",
-            ),
-            (
-                "a != b",
-                3,
-                "unexpected '!' at column 3",
-                "'!=' is not an operator here: for not-equal write a ^ b",
-            ),
-            // Internal wire names, as an input and as an output; `n`,
-            // `n3x` and `nb` stay ordinary names.
-            (
-                "y = (a & n3) | ~c",
-                10,
-                "'n3' at column 10 is reserved: n0, n1, ... name the chip's internal wires",
-                "rename it, e.g. 'x3'",
-            ),
-            (
-                "n12 = a & b",
-                1,
-                "'n12' at column 1 is reserved: n0, n1, ... name the chip's internal wires",
-                "rename it, e.g. 'x12'",
-            ),
-        ];
-        for (src, c, msg, hint) in cases {
+        for (src, c, msg, hint) in NOTATIONS {
             assert_eq!(err(src), (c, msg.to_owned(), hint.to_owned()), "{src}");
         }
     }
+
+    /// (formula, column, message, hint) for [`notation_hints`].
+    // One row per line reads as the table it is; rustfmt would split every
+    // long row over six lines.
+    #[rustfmt::skip]
+    const NOTATIONS: [(&str, usize, &str, &str); 11] = [
+        ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
+        ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
+        ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
+        ("a - b", 3, "unexpected '-' at column 3", "'-' is not an operator here: for NOT write ~a"),
+        ("A & b", 1, "unexpected 'A' at column 1", "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)"),
+        ("a && b", 4, "unexpected '&' at column 4", "'&&' is not an operator here: use a single & for AND"),
+        ("a || b", 4, "unexpected '|' at column 4", "'||' is not an operator here: use a single | for OR"),
+        ("a == b", 4, "unexpected '=' at column 4", "'==' is not an operator here: for equal write ~(a ^ b)"),
+        ("a != b", 3, "unexpected '!' at column 3", "'!=' is not an operator here: for not-equal write a ^ b"),
+        ("y = (a & n3) | ~c", 10, "'n3' at column 10 is reserved: n0, n1, ... name the chip's internal wires", "rename it, e.g. 'x3'"),
+        ("n12 = a & b", 1, "'n12' at column 1 is reserved: n0, n1, ... name the chip's internal wires", "rename it, e.g. 'x12'"),
+    ];
 
     /// Printing then parsing gives the same tree back, and these
     /// inputs, already minimal, print exactly as written.
@@ -1765,7 +1732,7 @@ mod tests {
     /// The check order, one pair at a time: each input breaks two
     /// rules, and the earlier rule must be the one reported.
     #[test]
-    fn checks_run_in_spec_order() {
+    fn checks_run_in_their_fixed_order() {
         // Length before syntax.
         assert_eq!(parse(&"é".repeat(200)), Err(Error::TooLong { len: 400 }));
         // Syntax before naming, even when the bad part is the second output.

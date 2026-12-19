@@ -92,6 +92,15 @@ fn caret_aligns_after_tab_and_wide_char() {
         r.stderr,
         format!("error: unexpected 'é' at column 5\na?& é\n    ^\n{HINT_CHARS}")
     );
+    // An emoji is 4 bytes and, in most terminals, two cells wide; the
+    // column counts characters, so it is column 5 too and the caret sits
+    // where it starts.
+    let r = tapeout(["a\t& 😀"]);
+    assert_eq!(r.code, 1);
+    assert_eq!(
+        r.stderr,
+        format!("error: unexpected '😀' at column 5\na?& 😀\n    ^\n{HINT_CHARS}")
+    );
 }
 
 /// A formula holding `ESC [2J` (the "clear screen" sequence) must not clear
@@ -498,7 +507,7 @@ fn verify_bad_args_exit_1() {
         ),
         (
             vec!["verify", "--seed", "zz"],
-            "error: --seed takes a number (decimal or 0x hex), got 'zz'",
+            "error: --seed takes a number from 0 to 2^64 - 1 (decimal or 0x hex), got 'zz'",
         ),
         (
             vec!["verify", "5", "x"],
@@ -549,6 +558,15 @@ fn break_verdict_lines() {
                     .count(),
                 1
             );
+            // Which check fails, by kind: a short or a cut is a wiring
+            // fault DRC sees; a swap leaves the wiring legal, so DRC passes
+            // and LVS catches it.
+            if kind == "swap" {
+                assert!(lines[n - 4].starts_with("DRC   pass "), "{lines:?}");
+                assert!(lines[n - 3].starts_with("LVS   FAIL "), "{lines:?}");
+            } else {
+                assert!(lines[n - 4].starts_with("DRC   FAIL "), "{lines:?}");
+            }
             assert!(lines[n - 2].contains("not run"), "{src} {kind}");
             assert!(
                 lines[n - 1].starts_with("caught: the planted "),

@@ -116,7 +116,7 @@ At most 4 inputs keep every proof exhaustive: 2^4 = 16 rows, so LVS checks every
 
 One module per stage, each a function from the last stage's output to its own:
 
-- **parse** reads the formula with a hand-written recursive-descent parser whose nesting depth is counted, so 100,000 `(` can't overflow the stack (test: `rejects_too_deep`).
+- **parse** reads the formula with a hand-written recursive-descent parser. A formula over 256 bytes is turned away before a character is read, and the parser counts nesting and stops at 33 levels, so no formula can overflow the stack (tests: `rejects_too_deep`, `deep_unary_chain`).
 - **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks the cost of each node in both polarities, because CMOS gates invert.
 - **place** puts each gate in a column by its logic depth and orders each column by where its outputs go.
 - **route** is a channel router where every wire gets its own private tracks, so routing can't fail: no search, no rip-up. The cost is area.
@@ -146,7 +146,7 @@ One module per stage, each a function from the last stage's output to its own:
 
 ## Try to break it
 
-Every row below is a test. Every user error exits 1 with a hint saying how to fix the input, and a parse error also points at its column with a caret; nothing a user types makes tapeout panic, and a panic anywhere would print a bug report and exit 2, never a Rust backtrace.
+Every row below is a test. Every user error exits 1 with a hint saying how to fix the input, and a parse error also points at its column with a caret, except the four about the formula as a whole: too long, nested too deep, too many inputs, and an input named `out` while the output has no name; nothing a user types makes tapeout panic, and a panic anywhere would print a bug report and exit 2, never a Rust backtrace.
 
 | Attack | What happens | Test |
 |---|---|---|

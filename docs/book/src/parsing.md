@@ -124,7 +124,7 @@ Here's the entry point, with every check in the order it runs:
 3. **The naming rules** for designs with several outputs, in `check_names`.
 4. **The input count** and **name clashes**, in `finish`, which need every output's tree at once.
 
-The test `checks_run_in_spec_order` takes this one pair at a time: each input in it breaks two rules, and the earlier rule has to be the one reported. For example, 200 copies of `é` are 400 bytes and also full of bad characters, and the answer must be `TooLong { len: 400 }`.
+The test `checks_run_in_their_fixed_order` takes this one pair at a time: each input in it breaks two rules, and the earlier rule has to be the one reported. For example, 200 copies of `é` are 400 bytes and also full of bad characters, and the answer must be `TooLong { len: 400 }`.
 
 Length counts bytes, because bytes are what the operating system hands the program and what costs memory and time. The test `len_counts_bytes_not_chars` shows the difference: 128 `é` are exactly 256 bytes, so they pass the length check and fail on the `é` at column 1; 129 of them are 258 bytes and fail the length check. And `len_256_accepted_257_rejected` pins the edge: the running example padded with spaces to 256 bytes parses, and to 257 it doesn't.
 
