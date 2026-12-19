@@ -2,7 +2,7 @@
 
 The router has drawn metal and stored nothing else: no net names, no record of what it meant to connect. This chapter builds the two stages that read that metal back. **Extraction** works out which pieces of metal touch, from the side bits alone. **DRC**, design-rule checking, then judges what extraction found against six wiring rules. And because a checker that has only seen clean layouts has proved nothing, this chapter also builds the saboteur: one function that damages a layout on purpose, so the tests can show each rule firing.
 
-The code is in `src/extract.rs`, `src/drc.rs`, `src/drc/negative.rs` and `src/corrupt.rs`, as of commit `aaa7061`.
+The code is in `src/extract.rs`, `src/drc.rs`, `src/drc/negative.rs` and `src/corrupt.rs`, as of commit `947fa49`.
 
 ## What extraction is for
 
@@ -187,7 +187,7 @@ The word "exactly" matters: these tests compare DRC's whole list, so a fault tha
 
 The clean side matters as much. `clean_layouts_pass` runs DRC over the hand-drawn layouts, every fixture netlist, and the router's 500 random netlists, and expects no violations at all. `tracks_are_private` checks, on the same layouts, that every M2 track and every top-margin row is a single piece of metal, so no two nets share a track.
 
-At commit `aaa7061` the extraction module has 7 tests, the DRC module (with its negative tests) has 18, and the injector's module has 12. All of them pass, and CI passed on that commit on Linux, macOS and Windows.
+At commit `947fa49` the extraction module has 7 tests, the DRC module (with its negative tests) has 18, and the injector's module has 12. All of them pass, and CI passed on that commit on Linux, macOS and Windows.
 
 ## What's next
 

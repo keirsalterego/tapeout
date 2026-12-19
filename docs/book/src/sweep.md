@@ -4,7 +4,7 @@ Every layout the router draws passes DRC and LVS. That proves very little on its
 
 This chapter asks a stronger question, the one a chip team asks of its own rule decks: **is there any small edit to this layout that the checks miss?** To answer it, the sweep makes every edit of a few simple kinds near the metal of a good layout, one at a time, and puts each one through the same signoff a real run uses. Each edit must be caught, or proven harmless by something that isn't the checker under test.
 
-The code is in `src/sweep.rs`, the edits in `src/corrupt.rs`, and the referee in `src/oracle.rs`, as of commit `aaa7061`.
+The code is in `src/sweep.rs`, the edits in `src/corrupt.rs`, and the referee in `src/oracle.rs`, as of commit `947fa49`.
 
 ## The edits
 
@@ -99,7 +99,7 @@ The sweep tries single edits of a few kinds near the metal, plus 64 far ones. It
 
 ## How it's tested
 
-At commit `aaa7061`, `src/sweep.rs` has 7 tests, `src/oracle.rs` has 3, and the ignored `sweep_many_layouts` in `tests/properties.rs` runs in CI's tier 2; CI passed on that commit, tier 2 included. Besides the tests named above, `add_sums_every_field` checks that tallies add up field by field, and `sink_pins_are_cell_inputs_then_die_outputs` pins which pins the relabel sweep may swap: on the running example, the four NAND inputs and the die's output pin.
+At commit `947fa49`, `src/sweep.rs` has 7 tests, `src/oracle.rs` has 3, and the ignored `sweep_many_layouts` in `tests/properties.rs` runs in CI's tier 2; CI passed on that commit, tier 2 included. Besides the tests named above, `add_sums_every_field` checks that tallies add up field by field, and `sink_pins_are_cell_inputs_then_die_outputs` pins which pins the relabel sweep may swap: on the running example, the four NAND inputs and the die's output pin.
 
 ## What's next
 

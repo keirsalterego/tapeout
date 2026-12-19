@@ -8,7 +8,7 @@ tapeout verify
 
 It draws 10,000 random designs, puts every one through five checks, puts 20 of the layouts through a sixth, the corruption sweep and LVS's own relabel sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
-The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `aaa7061`. Every output block below was pasted from a build of that commit.
+The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `947fa49`. Every output block below was pasted from a build of that commit.
 
 ## What a run prints
 
@@ -43,7 +43,7 @@ verify  12 random designs from seed 0x1
   layout edits caught or harmless    13232/13232 on 12 layouts
   skipped as bad input               1
     (1 constant, 0 just a wire, 0 too large)
-verify: PASS  12 designs · 13232 edits checked · seed 0x1 · 0.3 s
+verify: PASS  12 designs · 13232 edits checked · seed 0x1 · 0.2 s
 ```
 
 ## The six checks
@@ -137,7 +137,7 @@ I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s wh
 
 ## How it's tested
 
-At commit `aaa7061`, `src/verify.rs` has 10 tests, among them `a_failing_design_and_a_starved_run_end_the_loop`, which runs the real loop on a generator I hand it, so a failing design and a starved run both stop it the way the report says. `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_draws_no_progress_into_a_pipe`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`, and CI passed on that commit on Linux, macOS and Windows. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it.
+At commit `947fa49`, `src/verify.rs` has 10 tests, among them `a_failing_design_and_a_starved_run_end_the_loop`, which runs the real loop on a generator I hand it, so a failing design and a starved run both stop it the way the report says. `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_draws_no_progress_into_a_pipe`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`, and CI passed on that commit on Linux, macOS and Windows. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it.
 
 ## What's next
 

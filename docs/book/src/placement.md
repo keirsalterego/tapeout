@@ -4,7 +4,7 @@ Synthesis hands over a netlist: a list of gates and the nets that join them. Bef
 
 On a commercial chip, placement is an optimisation over millions of cells, trading wire length against crowding and timing. I have at most 8 cells, so I can use rules simple enough to check by hand. They have one overriding goal: the router that comes next must never fail. Placement makes sure every routing gap is exactly as wide as the router needs, and no wider.
 
-All the code here is in `src/place.rs`, as of commit `aaa7061`. One thing to know before we start: I wrote placement before synthesis existed. So this chapter's tests run on netlists built by hand, following my synthesis rules, the way the crash course built the running example. Synthesis has since merged, and its test `synth_matches_hand_fixtures` checks that it builds every one of those netlists exactly. For `(a&b)|~c` that's two NANDs: `ND2(a, b) → n3`, then `ND2(n3, c) → n4`, where n4 drives the output.
+All the code here is in `src/place.rs`, as of commit `947fa49`. One thing to know before we start: I wrote placement before synthesis existed. So this chapter's tests run on netlists built by hand, following my synthesis rules, the way the crash course built the running example. Synthesis has since merged, and its test `synth_matches_hand_fixtures` checks that it builds every one of those netlists exactly. For `(a&b)|~c` that's two NANDs: `ND2(a, b) → n3`, then `ND2(n3, c) → n4`, where n4 drives the output.
 
 ## The die, the cells and the pins
 
@@ -111,7 +111,7 @@ The router and the checkers rely on a few promises, and each one has a test:
 - Each gap is exactly its demand plus one tile wide (`gaps_are_compact`, one of the checks the router's `random_netlists_route_cleanly` runs on 500 random netlists, compares this with the tracks the router really draws).
 - The same netlist always gives the same placement: no hashing, no floating point, and every tie goes to the lower gate index. Placing twice and comparing would prove nothing a deterministic bug couldn't also pass, so the tests pin exact placements worked out by hand instead (`hero_placement_by_hand`): any run-to-run difference would break them.
 
-Most of the tests run over nine hand-built netlists: the six example formulas, a half adder and the two full adders. `every_column_follows_its_sinks` adds 300 random netlists and checks that every middle column is stacked in the order of its gates' sinks. At commit `aaa7061` the module has 8 tests, and all of them pass. Two that my first version had are gone: `place_deterministic`, for the reason given above (commit `efe057c`), and `columns_follow_depth`, retired in a test audit (commit `cd03417`).
+Most of the tests run over nine hand-built netlists: the six example formulas, a half adder and the two full adders. `every_column_follows_its_sinks` adds 300 random netlists and checks that every middle column is stacked in the order of its gates' sinks. At commit `947fa49` the module has 8 tests, and all of them pass. Two that my first version had are gone: `place_deterministic`, for the reason given above (commit `efe057c`), and `columns_follow_depth`, retired in a test audit (commit `cd03417`).
 
 ## What's next
 

@@ -2,7 +2,7 @@
 
 DRC has confirmed that the router drew what it was asked to draw. That isn't the same as drawing the right thing. A NAND whose two inputs were wired to the wrong signals, with every wire clean and every via covered, passes DRC without a murmur. This chapter builds the second check a chip team runs before anything goes to the factory: **LVS**, layout versus schematic. It rebuilds a netlist from the drawn metal alone, then compares it with the netlist synthesis built and with the formula the user typed.
 
-The code is in `src/lvs.rs`, with its negative tests in `src/lvs/negative.rs`, as of commit `aaa7061`.
+The code is in `src/lvs.rs`, with its negative tests in `src/lvs/negative.rs`, as of commit `947fa49`.
 
 ## The schematic and the layout
 
@@ -77,7 +77,7 @@ When both fail, the message carries both, the structural failure first and the f
 
 ## Seeing it catch something
 
-`--break swap`, from Part III, crosses two wires before routing: on the running example, inputs `a` and `c` trade labels between the two NANDs. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a build of commit `aaa7061` (the drawing and its key lines are left out):
+`--break swap`, from Part III, crosses two wires before routing: on the running example, inputs `a` and `c` trade labels between the two NANDs. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a build of commit `947fa49` (the drawing and its key lines are left out):
 
 ```text
 $ tapeout --no-color '(a&b)|~c' --break swap
@@ -107,7 +107,7 @@ The order has a stronger consequence. Once DRC passes, pins with the same label 
 
 The negative tests each plant one fault and check the exact line. Besides the ones above: `functional_mismatch_caught` checks the running example's layout against a different formula, `(a|b)|~c`, and expects `functional: output out is 0 at a=1 b=0 c=1, should be 1`; `lvs_alone_catches_an_open` hands LVS a layout with a cut wire directly, skipping DRC, and gets both halves, the pin with no connection and the row it gets wrong; and `shorted_outputs_name_the_output_pin` checks that the walk order reports a short between two outputs at the die pin, in the output's own name. `lvs_two_outputs` checks the half adder with both outputs compared on every row.
 
-At commit `aaa7061` the LVS module has 12 tests, 4 in `lvs.rs` and 8 in `lvs/negative.rs`, and all of them pass, and CI passed on that commit on Linux, macOS and Windows.
+At commit `947fa49` the LVS module has 12 tests, 4 in `lvs.rs` and 8 in `lvs/negative.rs`, and all of them pass, and CI passed on that commit on Linux, macOS and Windows.
 
 ## What's next
 

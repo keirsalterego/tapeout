@@ -4,7 +4,7 @@ The pipeline starts where the user does: with a line of text. This chapter build
 
 In the Precision lane this stage matters more than its size suggests. Every hostile input a judge types, the empty string, the curly quotes from a word processor, thirty thousand brackets, `a && b` out of habit, lands here before it reaches anything else. So the parser has two jobs of equal weight: read every valid formula correctly, and refuse every invalid one with a message a person can act on, without ever panicking or running out of stack.
 
-The parser is in `src/parse.rs`, its error messages in `src/parse/hints.rs`, and the error type in `src/error.rs`. The code below is included from those files as they are now, and every message in this chapter matches a build of commit `aaa7061`: I ran each input again there. Where a paragraph describes an earlier state, it names that commit.
+The parser is in `src/parse.rs`, its error messages in `src/parse/hints.rs`, and the error type in `src/error.rs`. The code below is included from those files as they are now, and every message in this chapter matches a build of commit `947fa49`: I ran each input again there. Where a paragraph describes an earlier state, it names that commit.
 
 ## What a parser produces
 
@@ -140,7 +140,7 @@ Bytes and characters differ for anything outside ASCII: `é` is 2 bytes, and an 
 
 There's a second, quieter guarantee here. The lexer stops at the earliest non-ASCII character, and every non-ASCII character is an error, so everything *before* an error's column is ASCII. Each ASCII character takes one cell in a terminal, so the caret needs no table of character widths to line up. In practice `col` returns `at + 1`; it counts characters anyway, so the promise holds even if a non-ASCII token is ever allowed.
 
-Here is what that looks like. This is real output, from a build of commit `aaa7061`; the error goes to stderr and the exit code is 1:
+Here is what that looks like. This is real output, from a build of commit `947fa49`; the error goes to stderr and the exit code is 1:
 
 ```text
 $ tapeout 'a &'
@@ -268,9 +268,9 @@ The parser was built on its own branch and merged into `main` at 18:38:51 UTC. G
 
 I wrote the test table for this stage, every input and every expected error, before kickoff; my planning notes stay outside the repository, so that part you have to take on trust. What git shows is that the code and those tests landed in the same commit, `ea7c03f`, so it can't show a failing test committed before the code that fixed it, and I won't claim more than it shows. The hostile-input tests came after, and the commit message for `9db804e` records that I checked the depth and printer tests fail when I break the code they guard.
 
-At commit `aaa7061`, `cargo test` runs 45 tests in the parser module and 8 in the error module, and all of them pass.
+At commit `947fa49`, `cargo test` runs 45 tests in the parser module and 8 in the error module, and all of them pass.
 
-Since the command line merged, every parser error reaches the screen in that format. At commit `fa5693e` a valid formula still printed nothing and exited 0, because the renderer that draws the result hadn't merged yet; it has since, and the rendering chapter shows its output. The command-line chapter covers the error plumbing; here is one more real run, from commit `aaa7061`:
+Since the command line merged, every parser error reaches the screen in that format. At commit `fa5693e` a valid formula still printed nothing and exited 0, because the renderer that draws the result hadn't merged yet; it has since, and the rendering chapter shows its output. The command-line chapter covers the error plumbing; here is one more real run, from commit `947fa49`:
 
 ```text
 $ tapeout 'a &&'

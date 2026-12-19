@@ -2,7 +2,7 @@
 
 A judge meets tapeout through the README, probably for a couple of minutes, before deciding whether to read further. Everything in this book is behind that page. So the README has two jobs: get a judge from nothing to a running chip as fast as possible, and make only claims that are true. The first is a writing problem. The second, it turns out, is a testing problem.
 
-This chapter is about how the README is built, the tests that keep it honest, and the GIF at the top of it. The README and its tests are as of commit `aaa7061`.
+This chapter is about how the README is built, the tests that keep it honest, and the GIF at the top of it. The README and its tests are as of commit `947fa49`.
 
 ## The judge's path
 
@@ -36,9 +36,9 @@ The README's line above the quick start was itself corrected by a review. The fr
 
 ## Evidence, with the commit it was measured at
 
-The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score (all 1,262 mutants that compile caught, in the run at `0391f8d`), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 113 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
+The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.7% of regions; CI fails below 97%), the mutation score (all 1,271 mutants that compile caught, in the run at `947fa49`), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 113 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
 
-The numbers carry the commit they were measured at, `b0a4150` for all of them except the mutation score, one 25-minute run at `0391f8d`, because the code kept moving after I measured. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
+The numbers carry the commit they were measured at, `947fa49` for all of them, the mutation score included, one 26-minute run, because the code kept moving between measurements. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
 
 ## Platform notes
 
@@ -86,7 +86,7 @@ The launch video is separate from the GIF. Its voice is AI-generated, with Kokor
 
 ## How it's tested
 
-At commit `aaa7061`, `tests/repo.rs` has five tests: `no_dependencies_in_manifest`, `readme_examples_run`, `readme_claims_name_real_tests`, `claim_bullets_name_tests`, and `readme_line_counts_match_the_code`, which recounts the line counts in the README's code tour, and CI passed on that commit on Linux, macOS and Windows. The book has a test of its own of the same kind: CI builds it with mdbook on every push, and its code samples are included from `src/` by anchor, so a sample can't drift from the code it shows.
+At commit `947fa49`, `tests/repo.rs` has five tests: `no_dependencies_in_manifest`, `readme_examples_run`, `readme_claims_name_real_tests`, `claim_bullets_name_tests`, and `readme_line_counts_match_the_code`, which recounts the line counts in the README's code tour, and CI passed on that commit on Linux, macOS and Windows. The book has a test of its own of the same kind: CI builds it with mdbook on every push, and its code samples are included from `src/` by anchor, so a sample can't drift from the code it shows.
 
 ## What's next
 

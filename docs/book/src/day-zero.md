@@ -89,7 +89,7 @@ $ ./target/debug/tapeout --version > /dev/full; echo $?
 1
 ```
 
-That build failed without a word. A build of commit `aaa7061` prints the same version line and still exits 1 on the full disk, and it now says why on stderr; the command-line chapter shows that message.
+That build failed without a word. A build of commit `947fa49` prints the same version line and still exits 1 on the full disk, and it now says why on stderr; the command-line chapter shows that message.
 
 And here are the lines the smoke jobs printed for the dry-run release, built in CI from the same commit:
 

@@ -4,13 +4,13 @@ Every stage so far has produced data: a tree, a netlist, a grid of side bits, a 
 
 It decides nothing. By the time anything is drawn, DRC, LVS and the factory test have already run, and the lines under the drawing only report what they found. But it's the first thing anyone sees, and it carries one promise that shaped the whole module: the picture *is* the checked geometry, not an illustration of it.
 
-The code is in `src/render.rs`, with the picture tests in `src/render/picture.rs`, as of commit `aaa7061`.
+The code is in `src/render.rs`, with the picture tests in `src/render/picture.rs`, as of commit `947fa49`.
 
 ## What a chip designer looks at
 
 A chip's layout is a stack of drawings, one per layer, that the factory turns into masks: where the metal of each wiring layer goes, where the vias between layers go, where each cell sits. Designers look at it in a layout viewer. KLayout and Magic are two widely used free ones, and both paint each layer in its own colour, so that a wire on the lower layer can be told from one on the upper layer where the two cross.
 
-The renderer is tapeout's layout viewer. Here is everything it prints for the running example, from a build of commit `aaa7061`:
+The renderer is tapeout's layout viewer. Here is everything it prints for the running example, from a build of commit `947fa49`:
 
 ```text
 $ tapeout --no-color '(a&b)|~c'
@@ -169,7 +169,7 @@ A snapshot is not evidence that anything is correct. A wrong drawing would be sn
 
 ## How it's tested
 
-At commit `aaa7061` the render module has 17 tests, 9 in `render.rs` (8 beside the line formatters, and `each_tile_draws_one_glyph_in_its_layers_colour`, which pins each glyph with its colour) and 8 picture tests in `render/picture.rs`, plus the snapshot test, and all of them pass, and CI passed on that commit on Linux, macOS and Windows. Besides the ones above, `verdict_lines_word_for_word` and `break_lines_word_for_word` pin every fixed line word for word (the `planted:` and `caught:` lines are pinned next to their formatters, in `src/plant.rs`), including the LVS line's row count over the *drawn* inputs: `a & 0 | b & c` reports `4/4`, not `8/8`, because synthesis folded `a` away.
+At commit `947fa49` the render module has 17 tests, 9 in `render.rs` (8 beside the line formatters, and `each_tile_draws_one_glyph_in_its_layers_colour`, which pins each glyph with its colour) and 8 picture tests in `render/picture.rs`, plus the snapshot test, and all of them pass, and CI passed on that commit on Linux, macOS and Windows. Besides the ones above, `verdict_lines_word_for_word` and `break_lines_word_for_word` pin every fixed line word for word (the `planted:` and `caught:` lines are pinned next to their formatters, in `src/plant.rs`), including the LVS line's row count over the *drawn* inputs: `a & 0 | b & c` reports `4/4`, not `8/8`, because synthesis folded `a` away.
 
 ## What's next
 
