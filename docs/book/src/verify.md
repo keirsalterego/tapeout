@@ -55,7 +55,7 @@ Each accepted design goes through these in order, and the first failure stops th
 
 Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and LVS, and the sweep from two chapters back. Checks 1, 4 and 5 are new here, and they're all built the same way: the program's answer is checked by a second method that shares as little as possible with the first.
 
-**Check 1** doesn't trust synthesis's own claim. It evaluates the parsed formula with `eval`, the parser's tree walker, and runs the netlist with `simulate`, synthesis's gate simulator, and compares the two on every row. It reads the rows over the formula's inputs, not the netlist's: in `a & 0 | b & c` the `a` folds away and the chip has no `a` pin, so `project_row` maps each row of the formula onto the chip's smaller set of pins.
+**Check 1** doesn't trust synthesis's own claim. It evaluates the parsed formula with `eval`, the parser's tree walker, and runs the netlist with `simulate`, synthesis's gate simulator, and compares the two on every row. It reads the rows over the formula's inputs, not the netlist's: in `a & 0 | b & c` the `a` folds away and the chip has no `a` pin, so `project_row` maps each row of the formula onto the chip's smaller set of pins. That's exactly the walk LVS's functional half makes, so check 1 calls it, `lvs::functional`, on synthesis's netlist instead of the one rebuilt from the metal: the same question, asked one stage earlier, with one copy of the code to get right.
 
 **Check 4** checks ATPG with a search that's deliberately plain:
 

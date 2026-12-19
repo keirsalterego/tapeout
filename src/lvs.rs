@@ -145,7 +145,7 @@ use crate::error::Error;
 use crate::extract::Extraction;
 use crate::parse::{Design, bit, eval};
 use crate::route::Layout;
-use crate::synth::{Gate, GateKind, NetId, Netlist, simulate};
+use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 
 // ANCHOR: lvs
 /// Rebuilds the netlist from the layout's metal and checks it against the
@@ -338,30 +338,21 @@ fn pins(g: &Gate) -> impl Iterator<Item = NetId> {
 /// don't change with it, and a wrongly dropped one fails on the first row
 /// where it matters.
 ///
-/// For each formula row I build the chip's row from it: the chip's input
-/// `i` takes the bit of the formula input with the same name. A chip input
-/// the formula doesn't name (impossible from synthesis) reads 0. Outputs past
-/// the eighth have no bit in [`simulate`]'s `u8`, and synthesis never makes
-/// one.
-fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
+/// For each formula row, [`project_row`] builds the chip's row from it: the
+/// chip's input `i` takes the bit of the formula input with the same name.
+/// `verify`'s check 0 runs this same walk on the synthesised netlist.
+/// Outputs past the eighth have no bit in [`simulate`]'s `u8`, and
+/// synthesis never makes one.
+pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
     debug_assert!(d.outputs.len() <= crate::synth::MAX_GATES);
     let names = d.inputs();
-    // Where each chip input's bit comes from in a formula row.
-    let from: Vec<Option<usize>> = (ext.inputs.iter())
-        .map(|(name, _)| names.iter().position(|v| v == name))
-        .collect();
     // Rows 0 to 2^k - 1. Stopping at the first row with a bit at or above k,
     // rather than computing 1 << k, can't overflow for any k: the parser
     // allows 4 inputs, but this function doesn't need to rely on that.
     let k = u32::try_from(names.len()).unwrap_or(u32::MAX);
     let rows = (0..=u32::MAX).take_while(|row| row.checked_shr(k).unwrap_or(0) == 0);
     for row in rows {
-        // `take(32)`: `simulate` reads at most 32 input bits from a `u32`,
-        // and it keeps `<< i` below the width of the row.
-        let chip_row = (from.iter().take(32).enumerate()).fold(0u32, |r, (i, src)| {
-            r | u32::from(src.is_some_and(|s| bit(row, s))) << i
-        });
-        let drawn = simulate(ext, chip_row);
+        let drawn = simulate(ext, project_row(ext, &names, row));
         for (j, (output, e)) in d.outputs.iter().enumerate().take(8) {
             let (layout, formula) = (drawn >> j & 1, u8::from(eval(e, &names, row)));
             if layout != formula {

@@ -798,6 +798,8 @@ pub fn simulate(n: &Netlist, row: u32) -> u8 {
 ///
 /// A netlist input missing from `names` reads as 0. That can't happen for
 /// a netlist built from this formula, whose inputs are a subset of its names.
+/// Past the 32nd the netlist's inputs have no bit in the row and are left
+/// off, so the shift can't overflow whatever netlist LVS hands in.
 ///
 /// # Examples
 ///
@@ -811,12 +813,12 @@ pub fn simulate(n: &Netlist, row: u32) -> u8 {
 /// ```
 #[must_use]
 pub fn project_row(n: &Netlist, names: &[String], row: u32) -> u32 {
-    n.inputs.iter().enumerate().fold(0, |acc, (i, (name, _))| {
-        let bit = names
+    (n.inputs.iter().take(32).enumerate()).fold(0, |acc, (i, (name, _))| {
+        let on = names
             .iter()
             .position(|m| m == name)
-            .map_or(0, |j| (row >> j) & 1);
-        acc | (bit << i)
+            .is_some_and(|j| bit(row, j));
+        acc | u32::from(on) << i
     })
 }
 // ANCHOR_END: project_row

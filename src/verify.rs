@@ -52,7 +52,7 @@ use crate::generate::{DEFAULT_SEED, case_seed, fair_rejection, gen_design};
 use crate::parse::{Design, eval, parse};
 use crate::rng::Rng;
 use crate::sweep::{SweepTally, sweep};
-use crate::synth::{NetId, Netlist, project_row, simulate, synth};
+use crate::synth::{NetId, Netlist, simulate, synth};
 use crate::{layout, signoff};
 
 /// How many designs `tapeout verify` checks with no count given.
@@ -298,16 +298,12 @@ fn skip_reason(d: &Design, e: &Error) -> Option<usize> {
 }
 
 /// Check 0: the gates compute the formula on every row of the formula's own
-/// inputs (see [`project_row`] for why not the netlist's rows), every output.
+/// inputs (see [`crate::synth::project_row`] for why not the netlist's
+/// rows), every output. It's LVS's functional walk, run on synthesis's
+/// netlist instead of the one rebuilt from the metal: the same question,
+/// asked one stage earlier.
 fn matches_formula(d: &Design, n: &Netlist) -> bool {
-    let names = d.inputs();
-    (0..1u32 << names.len()).all(|row| {
-        let bits = simulate(n, project_row(n, &names, row));
-        d.outputs
-            .iter()
-            .enumerate()
-            .all(|(k, (_, e))| (bits >> k & 1 == 1) == eval(e, &names, row))
-    })
+    crate::lvs::functional(d, n).is_ok()
 }
 
 /// Whether synthesis's refusal tells the truth, checked on the formula's
