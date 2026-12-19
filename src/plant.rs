@@ -107,10 +107,7 @@ pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
     let (l, mark, planted) = match kind {
         "short" => {
             let mut l = clean;
-            let (edits, mark) = short_edits(&l).ok_or_else(none)?;
-            let mut inputs = l.placement.io.iter().filter(|p| p.x == 0);
-            let (a, b) = (inputs.next().map(|p| p.net), inputs.next().map(|p| p.net));
-            let (a, b) = (a.ok_or_else(lost)?, b.ok_or_else(lost)?);
+            let (edits, mark, [a, b]) = short_edits(&l).ok_or_else(none)?;
             let text = planted_short(&netlist.net_name(a), &netlist.net_name(b), mark);
             edits.iter().for_each(|e| apply(&mut l, e));
             (l, mark, text)

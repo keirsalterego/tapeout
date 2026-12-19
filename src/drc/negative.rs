@@ -74,7 +74,7 @@ fn cut_wire_is_open() {
 #[test]
 fn bridge_is_short() {
     for (mut l, n) in heroes() {
-        let (edits, (mx, my)) = short_edits(&l).unwrap();
+        let (edits, (mx, my), _) = short_edits(&l).unwrap();
         let [a, b] = [l.placement.io[0], l.placement.io[1]];
         assert!(mx == 0 && a.y < my && my < b.y, "marker ({mx}, {my})");
         for e in &edits {

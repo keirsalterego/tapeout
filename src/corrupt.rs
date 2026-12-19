@@ -68,7 +68,7 @@
 use crate::extract::{link, pins};
 use crate::place::Placement;
 use crate::route::{E, Layer, Layout, N, S, Tile, W, opposite};
-use crate::synth::Netlist;
+use crate::synth::{NetId, Netlist};
 
 /// One deliberate change to a layout's metal.
 ///
@@ -199,9 +199,14 @@ pub fn apply(l: &mut Layout, e: &Edit) {
 }
 // ANCHOR_END: apply
 
+/// A planted short: its edits, the tile marked `X`, and the two nets it ties.
+pub type Short = (Vec<Edit>, (usize, usize), [NetId; 2]);
+
 // ANCHOR: short_edits
 /// The `--break short` fault: the edits that tie the first two die inputs
-/// together, and the tile `--break` marks with an `X`.
+/// together, the tile `--break` marks with an `X`, and the two nets it ties,
+/// so the `planted:` line names the pair chosen here rather than choosing
+/// again.
 ///
 /// The bridge is M2 down column 0 from one input pin's row to the other's,
 /// with a via on both pin tiles, so the two inputs become one piece of
@@ -209,7 +214,7 @@ pub fn apply(l: &mut Layout, e: &Edit) {
 /// die inputs are the io pins in column 0, where placement puts them, in
 /// netlist input order. `None` when there are fewer than two, as for `~a`:
 /// there is nothing to short.
-pub fn short_edits(l: &Layout) -> Option<(Vec<Edit>, (usize, usize))> {
+pub fn short_edits(l: &Layout) -> Option<Short> {
     let mut inputs = l.placement.io.iter().filter(|p| p.x == 0);
     let (a, b) = (inputs.next()?, inputs.next()?);
     let (top, bottom) = (a.y.min(b.y), a.y.max(b.y));
@@ -226,7 +231,7 @@ pub fn short_edits(l: &Layout) -> Option<(Vec<Edit>, (usize, usize))> {
         y: p.y,
         add: true,
     }));
-    Some((edits, (0, top + (bottom - top) / 2)))
+    Some((edits, (0, top + (bottom - top) / 2), [a.net, b.net]))
 }
 // ANCHOR_END: short_edits
 
@@ -526,7 +531,11 @@ mod tests {
         let via = |y| Edit::Via { x: 0, y, add: true };
         assert_eq!(
             short_edits(&l),
-            Some((vec![m2(5), m2(6), via(5), via(7)], (0, 6)))
+            Some((
+                vec![m2(5), m2(6), via(5), via(7)],
+                (0, 6),
+                [NetId(0), NetId(1)]
+            ))
         );
     }
 
