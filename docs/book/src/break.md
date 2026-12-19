@@ -8,7 +8,7 @@ tapeout '(a&b)|~c' --break short
 
 There are four kinds of damage, and between them they reach all three checks: DRC catches two, LVS one and the factory test one. That last part is the point. A demonstration where DRC catches everything would show that DRC works; this one shows why each check exists.
 
-The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of commit `0030f4f`. Every output block below is from a build of that commit.
+The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of commit `a241f35`. Every output block below is from a build of that commit.
 
 ## The four kinds
 
