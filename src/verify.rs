@@ -41,7 +41,12 @@
 //!    bit-parallel simulator computed.
 //! 6. **Layout edits caught or harmless**: on 20 of the layouts, spread
 //!    across the sizes, every corruption-sweep edit is caught by DRC or LVS,
-//!    or proven harmless by the independent oracle.
+//!    or proven harmless by the independent oracle. The same 20 also get the
+//!    relabel sweep: every pair of sink pins swaps nets before routing, and
+//!    each swap must be caught, most of them by LVS. Without it no wrong
+//!    layout would reach LVS here, since a metal edit that passes DRC can't
+//!    change what LVS sees, and an LVS that passed everything would go
+//!    unnoticed.
 //!
 //! The first failure stops the run and names the case, its formula and the
 //! check, so `tapeout verify N --seed S` reproduces it exactly. Two runs with
@@ -51,10 +56,10 @@ use std::time::Instant;
 
 use crate::atpg::{Atpg, Fault, FaultSite, atpg, simulate_with_fault};
 use crate::error::Error;
-use crate::generate::{DEFAULT_SEED, case_seed, fair_rejection, gen_design};
+use crate::generate::{DEFAULT_SEED, case_seed, case_size, fair_rejection, gen_design};
 use crate::parse::{Design, eval, parse};
 use crate::rng::Rng;
-use crate::sweep::{SweepTally, sweep};
+use crate::sweep::{SweepTally, relabel_sweep, sweep};
 use crate::synth::{NetId, Netlist, simulate, synth};
 use crate::{layout, signoff};
 
@@ -161,11 +166,22 @@ pub fn verify(count: u64, seed: u64) -> Verification {
 /// does, and only when stderr is a terminal. Skipped draws don't count,
 /// because `done` is meant to sit next to `count` in a line like `4000 of
 /// 10000`.
-pub fn verify_with(
+pub fn verify_with(count: u64, seed: u64, every: u64, progress: impl FnMut(u64)) -> Verification {
+    let formula_for = |draw, size| gen_design(&mut Rng::new(case_seed(seed, draw)), size);
+    verify_from(count, seed, every, progress, formula_for)
+}
+
+/// The loop behind [`verify_with`], with the generator passed in:
+/// `formula_for(draw, size)` is the formula for draw number `draw`. Its own
+/// function so a test can feed it formulas the real generator never makes,
+/// and watch the two ways a run ends early: a design that fails a check,
+/// and a run that draws nothing but bad input.
+fn verify_from(
     count: u64,
     seed: u64,
     every: u64,
     mut progress: impl FnMut(u64),
+    formula_for: impl Fn(u64, u32) -> String,
 ) -> Verification {
     let start = Instant::now();
     let mut v = Verification {
@@ -188,8 +204,7 @@ pub fn verify_with(
             });
             break;
         }
-        let size = 1 + u32::try_from(accepted * 8 / count).unwrap_or(7);
-        let formula = gen_design(&mut Rng::new(case_seed(seed, draw)), size);
+        let formula = formula_for(draw, case_size(accepted, count));
         match check_design(&formula, &mut v, swept_here(accepted, count)) {
             Some(Ok(())) => {
                 accepted += 1;
@@ -216,9 +231,10 @@ pub fn verify_with(
 /// designs `⌊i · count / 20⌋` for `i` in `0..20`, so the swept layouts are
 /// spread across every size instead of being the first 20, which would all
 /// be drawn at size 1 (mostly one-operator designs). With 20 or fewer
-/// designs, all are swept.
+/// designs, all are swept: the step `count / 20` is then at most 1, so the
+/// twenty values cover every design number.
 fn swept_here(accepted: u64, count: u64) -> bool {
-    count <= SWEPT_LAYOUTS || (0..SWEPT_LAYOUTS).any(|i| i * count / SWEPT_LAYOUTS == accepted)
+    (0..SWEPT_LAYOUTS).any(|i| i * count / SWEPT_LAYOUTS == accepted)
 }
 
 /// One design through every check, counting passes into `v`.
@@ -275,7 +291,8 @@ fn run_checks(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<
         return Some(Err(check));
     }
     if sweep_it {
-        let t = sweep(&design, &netlist, &l, v.swept);
+        let mut t = sweep(&design, &netlist, &l, v.swept);
+        t.add(&relabel_sweep(&design, &netlist));
         v.edits.add(&t);
         v.swept += 1;
         if let Err(check) = sweep_clean(&t) {
@@ -362,7 +379,7 @@ fn sound_and_minimal(a: &Atpg, inputs: usize) -> bool {
     let redundant_clean = a.redundant.iter().all(|&i| a.detect.get(i) == Some(&0));
     let smaller = a.tests.len().saturating_sub(1);
     let rows = 1u32 << inputs;
-    let none_smaller = (0u32..(1u32 << rows).max(1))
+    let none_smaller = (0u32..1u32 << rows)
         .filter(|m| m.count_ones() as usize == smaller)
         .all(|m| !catches_all(m));
     redundant_clean && catches_all(chosen) && (a.tests.is_empty() || none_smaller)
@@ -461,7 +478,7 @@ pub fn report(v: &Verification) -> String {
     ));
     let [constant, wire, large] = v.skipped;
     out.push_str(&format!(
-        "  {:<35}{} ({constant} constant, {wire} just a wire, {large} too large)\n",
+        "  {:<35}{}\n    ({constant} constant, {wire} just a wire, {large} too large)\n",
         "skipped as bad input",
         constant + wire + large
     ));
@@ -524,6 +541,37 @@ mod tests {
         assert!(!holds("p = a ^ b; q = b", &wire(Some("r"), "b")));
     }
 
+    /// The loop's two early endings, fed formulas the real generator never
+    /// makes. A design that fails a check stops the run on that draw, names
+    /// the formula and the check, and keeps the passes counted before it: here
+    /// draw 0 passes everything and draw 1 doesn't parse, which fails check 0.
+    /// A generator that only ever draws a bare wire, a refusal the generator
+    /// can fairly get, is skipped every time until the draws run out.
+    #[test]
+    fn a_failing_design_and_a_starved_run_end_the_loop() {
+        let bad_second = |draw, _| if draw == 0 { "a & b" } else { "a &" }.to_owned();
+        let v = verify_from(3, 1, 0, |_| {}, bad_second);
+        let formula = "a &".to_owned();
+        assert_eq!(
+            v.failure,
+            Some(Failure::Check {
+                draw: 1,
+                formula,
+                check: 0
+            })
+        );
+        assert_eq!(v.passed, [1; 5]);
+        let v = verify_from(2, 1, 0, |_| {}, |_, _| "a".to_owned());
+        assert_eq!(
+            v.failure,
+            Some(Failure::Starved {
+                accepted: 0,
+                draws: 128
+            })
+        );
+        assert_eq!((v.passed, v.skipped), ([0; 5], [0, 128, 0]));
+    }
+
     /// A small run passes every check, and its report has its fixed
     /// shape: header, six check lines, the skipped line, then the verdict.
     #[test]
@@ -535,7 +583,7 @@ mod tests {
         assert_eq!(v.edits.missed, 0);
         let text = report(&v);
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 9, "{text}");
+        assert_eq!(lines.len(), 10, "{text}");
         assert_eq!(lines[0], "verify  12 random designs from seed 0x1");
         assert_eq!(lines[1], "  synthesis matches the formula      12/12");
         // Every swept edit is caught or harmless, so the edits line reads
@@ -543,15 +591,38 @@ mod tests {
         // number is checked too, not just the caught part.
         let t = v.edits.total;
         assert!(v.edits.harmless > 0, "{:?}", v.edits);
+        // The swept layouts also go through the relabel sweep, the only edits
+        // that reach LVS: a metal edit that passes DRC can't change what LVS
+        // sees. Without them an LVS that passed everything would still leave
+        // this run green, so some catches must be LVS's.
+        assert!(v.edits.lvs_only > 0, "{:?}", v.edits);
         assert_eq!(
             lines[6],
             format!("  layout edits caught or harmless    {t}/{t} on 12 layouts")
         );
-        assert_eq!(
-            lines[7],
-            "  skipped as bad input               1 (1 constant, 0 just a wire, 0 too large)"
-        );
-        assert!(lines[8].starts_with("verify: PASS  12 designs · "));
+        assert_eq!(lines[7], "  skipped as bad input               1");
+        assert_eq!(lines[8], "    (1 constant, 0 just a wire, 0 too large)");
+        assert!(lines[9].starts_with("verify: PASS  12 designs · "));
+    }
+
+    /// The report fits 80 columns at the largest count `verify` takes. The
+    /// skipped breakdown used to share a line with the total, which ran to
+    /// 92 columns at 100,000 designs; these are that run's numbers, padded.
+    #[test]
+    fn the_report_fits_80_columns_at_the_largest_count() {
+        let mut v = verify(1, 1);
+        v.count = MAX_N;
+        v.passed = [MAX_N; 5];
+        v.skipped = [99_999, 99_999, 99_999];
+        v.edits.total = 999_999;
+        v.seconds = 99.9;
+        for line in report(&v).lines() {
+            assert!(
+                line.chars().count() <= 80,
+                "{} columns: {line}",
+                line.chars().count()
+            );
+        }
     }
 
     /// A run of one says "design" and "layout", not "1 designs".
@@ -561,7 +632,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "verify  1 random design from seed 0x1", "{text}");
         assert!(lines[6].ends_with(" on 1 layout"), "{text}");
-        assert!(lines[8].starts_with("verify: PASS  1 design · "), "{text}");
+        assert!(lines[9].starts_with("verify: PASS  1 design · "), "{text}");
     }
 
     /// The skip decision alone. Real synthesis only ever refuses fairly and

@@ -241,7 +241,7 @@ pub(super) fn reserved(name: &str, col: usize) -> Result<(), Error> {
     }
     Err(syntax(
         col,
-        format!("'{name}' at column {col} is reserved: n0, n1, ... name the chip's internal wires"),
+        format!("'{name}' at column {col} is reserved: n0, n1, ... name internal wires"),
         format!("rename it, e.g. 'x{digits}'"),
     ))
 }
@@ -288,11 +288,13 @@ const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
 /// The message always says which character it was; the hint guesses what
 /// the user meant:
 ///
-/// - Uppercase letters: names are lowercase. I also give this hint for a
-///   digit from 2 to 9 or an `_` where a name would start: those characters
-///   are allowed *inside* names, so the general hint ("formulas use a-z
-///   0-9 _ ...") would contradict the error, while the lowercase one says
-///   what's wrong: a name starts with a-z.
+/// - Uppercase letters: names are lowercase. I also give this hint for an
+///   `_` where a name would start: it is allowed *inside* names, so the
+///   general hint ("formulas use a-z 0-9 _ ...") would contradict the error,
+///   while the lowercase one says what's wrong: a name starts with a-z.
+/// - A digit from 2 to 9 where an operand starts: `a & 2` most likely meant
+///   a constant, so the hint says the constants are 0 and 1, and also that a
+///   name starts with a-z, for the `2x` that meant a name.
 /// - `+`, `*` and `'`: OR, AND and NOT in other notations, and `¬ ∧ ∨ ⊕ ⊻`,
 ///   the textbook symbols. The minus sign `−` (U+2212), which a document
 ///   puts where a `-` was typed, gets the hint the `-` gets. Arrows get the
@@ -310,7 +312,8 @@ const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
 // ANCHOR: bad_char
 fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {
     let hint = match c {
-        'A'..='Z' | '2'..='9' | '_' => "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)",
+        'A'..='Z' | '_' => "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)",
+        '2'..='9' => "the constants are 0 and 1, and a name starts with a-z",
         '+' => "'+' is not an operator here: use | for OR",
         '*' => "'*' is not an operator here: use & for AND",
         '-' if next == Some(b'>') => IMPLIES,

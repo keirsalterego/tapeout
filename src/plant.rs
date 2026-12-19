@@ -315,14 +315,12 @@ fn stuck_rows(n: &Netlist, fault: &Fault, tests: &[u32]) -> (Vec<String>, Option
 // ANCHOR: planted
 /// The `planted:` line for `--break short`: which two nets were tied, and
 /// the tile the `X` marks (the middle of the bridge).
-#[must_use]
 fn planted_short(a: &str, b: &str, (x, y): (usize, usize)) -> String {
     format!("planted: a short between nets {a} and {b} at x={x} y={y}")
 }
 
 /// The `planted:` line for `--break open`: the net that was cut, and the
 /// tile the `X` marks (the west or north end of the cut link).
-#[must_use]
 fn planted_open(net: &str, (x, y): (usize, usize)) -> String {
     format!("planted: a cut in net {net} at x={x} y={y}")
 }
@@ -330,7 +328,6 @@ fn planted_open(net: &str, (x, y): (usize, usize)) -> String {
 /// The `planted:` line for `--break swap`: the two nets whose labels were
 /// exchanged, on which cell, by its index and cell name, and the tile the
 /// `X` marks (pin A's), as the other kinds give theirs.
-#[must_use]
 fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind, (x, y): (usize, usize)) -> String {
     format!(
         "planted: nets {a} and {b} swapped on cell {cell} ({}) pins A and B at x={x} y={y}",
@@ -342,7 +339,6 @@ fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind, (x, y): (usize, u
 /// (the output pin of the gate that drives it), and the value it is stuck
 /// at, 0 or 1. An internal net like `n3` is drawn nowhere by name, so the
 /// tile is the only way to find it on the die.
-#[must_use]
 fn planted_stuck(net: &str, (x, y): (usize, usize), value: u8) -> String {
     format!("planted: net {net} (x={x} y={y}) stuck at {value}")
 }
@@ -350,7 +346,6 @@ fn planted_stuck(net: &str, (x, y): (usize, usize), value: u8) -> String {
 /// The last line of a `--break` run whose fault was found: `what` is the
 /// fault as the line names it (`short`, or `stuck wire n3/0`), `by` the
 /// check that found it (`DRC`, `LVS (structural)`, `the factory test`).
-#[must_use]
 fn caught(what: &str, by: &str) -> String {
     format!("caught: the planted {what} was found by {by}")
 }
@@ -358,7 +353,6 @@ fn caught(what: &str, by: &str) -> String {
 /// The last line of a `--break` run whose fault slipped past every check.
 /// The CLI follows it with an exit-2 error, because a planted fault that
 /// passes is a bug in a checker.
-#[must_use]
 fn not_caught(kind: &str) -> String {
     format!("caught: NO, the planted {kind} passed every check")
 }
@@ -540,6 +534,14 @@ mod tests {
                 "{src} --break {kind}"
             );
         }
+        // The CLI refuses an unknown kind before it gets here, but the
+        // library takes any string, and one it doesn't know is the same
+        // clean error, with a message that lists the kinds there are.
+        let e = plant("a&b", "bogus").unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "--break takes short, open, swap or stuck, got 'bogus'"
+        );
     }
 
     /// On a chip with two outputs, a `stuck` test row names the first output

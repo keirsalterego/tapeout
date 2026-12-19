@@ -56,6 +56,10 @@ use crate::parse::{MAX_DEPTH, MAX_INPUTS, MAX_LEN, MAX_NAME};
 use crate::synth::MAX_GATES;
 use std::fmt;
 
+/// The hint for `verify` where the command can't be: after a flag or `--`,
+/// where it reads as formula text. The CLI gives it to a parse error there too.
+pub const VERIFY_FIRST: &str = "verify runs the self-checks only as the first word: tapeout verify";
+
 /// The start of every message that says tapeout refused its own work, the
 /// first line of the CLI's exit-2 block.
 const REJECTED: &str = "tapeout rejected its own layout:";
@@ -410,9 +414,7 @@ impl Error {
                 input,
                 simplified: false,
                 ..
-            } if input == "verify" => {
-                "verify runs the self-checks only as the first word: tapeout verify"
-            }
+            } if input == "verify" => VERIFY_FIRST,
             Error::JustWire {
                 simplified: false, ..
             } => "if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'",
@@ -461,7 +463,7 @@ impl fmt::Display for Error {
                 f,
                 "{} inputs ({}); the limit is {MAX_INPUTS}",
                 names.len(),
-                names.join(" ")
+                input_list(names)
             ),
             // A named output always has a column and the default name never
             // does, so the column alone says which clash it is.
@@ -591,6 +593,16 @@ fn drc_summary(found: &[Violation]) -> String {
     text
 }
 
+/// The names in the too-many-inputs message: all of them up to five, or
+/// the first four and `...`. `a&b&...&z` names 26 inputs, and listing them
+/// all ran the line to 86 columns; five 8-character names still fit 80.
+fn input_list(names: &[String]) -> String {
+    match names.get(..4).filter(|_| names.len() > 5) {
+        Some(four) => format!("{} ...", four.join(" ")),
+        None => names.join(" "),
+    }
+}
+
 /// The hint for `--break KIND` on a formula with no site for it: a formula
 /// that has one, or the command that shows it.
 fn break_hint(kind: &str) -> &'static str {
@@ -612,7 +624,7 @@ fn no_site(kind: &str) -> String {
         "open" => "--break open: no wire long enough to cut".to_owned(),
         "stuck" => "--break stuck: no stuck wire here can change an output".to_owned(),
         other => format!(
-            "unknown --break kind '{other}': use {}",
+            "--break takes {}, got '{other}'",
             crate::plant::kinds_list()
         ),
     }

@@ -49,7 +49,7 @@ use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::sync::OnceLock;
-use tapeout::error::{Error, is_invisible};
+use tapeout::error::{Error, VERIFY_FIRST, is_invisible};
 use tapeout::generate::parse_seed;
 use tapeout::parse::parse;
 use tapeout::plant::{KINDS, kinds_list, plant};
@@ -491,8 +491,9 @@ const FLAGS: [&str; 6] = ["--break", "--no-color", "--help", "-h", "--version", 
 /// A flag typed after `--`, or inside the formula's quotes, is formula text
 /// by the rules, and the parser stops at its first `-` with the hint for a
 /// `-` that meant NOT. When the word there is one of my flags, the useful
-/// hint is where flags go, so I swap it in; the error itself, its column
-/// and the caret stay as the parser made them.
+/// hint is where flags go, so I swap it in. The same goes for `verify`
+/// followed by a count: the hint says where the command goes. The error
+/// itself, its column and the caret stay as the parser made them.
 fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
     let Error::Parse { col, msg, hint } = e else {
         return e;
@@ -509,6 +510,12 @@ fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
     };
     let hint = if FLAGS.contains(&word) || word.starts_with("--break=") {
         Some(format!("'{}' is a flag: put it {place}", echoed(word)))
+    } else if col == 8 && formula.starts_with("verify ") {
+        // `tapeout --no-color verify 2000`: the parser stops at the count,
+        // and its hint about names would send someone hunting for a typo.
+        // Stopping at the word right after a leading `verify` means the
+        // command was meant, so that's what the hint says.
+        Some(VERIFY_FIRST.to_owned())
     } else {
         hint
     };
@@ -605,11 +612,7 @@ fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
         return Err(usage(msg, HINT));
     };
     KINDS.iter().copied().find(|&k| k == value).ok_or_else(|| {
-        let msg = format!(
-            "unknown --break kind '{}': use {}",
-            echoed(value),
-            kinds_list()
-        );
+        let msg = format!("--break takes {}, got '{}'", kinds_list(), echoed(value));
         usage(msg, HINT)
     })
 }
@@ -640,8 +643,10 @@ fn usage(msg: String, hint: &str) -> Error {
 /// other text the user typed: `--\x1b[2J` must not clear the screen.
 fn unknown_option(arg: &str) -> Error {
     // `-a` and `-(a&b)` are formulas with a `-` for NOT; `-hV` can't be one
-    // (no capitals in formulas), so it's a mistyped flag after all.
-    let formula = arg == "-" || (!arg.starts_with("--") && parse(&arg[1..]).is_ok());
+    // (no capitals in formulas), so it's a mistyped flag after all. So are
+    // `-v`, `-help` and `-version`, though they parse: nobody means NOT v.
+    let typo = matches!(arg, "-v" | "-help" | "-version");
+    let formula = arg == "-" || (!arg.starts_with("--") && !typo && parse(&arg[1..]).is_ok());
     let hint = if formula {
         "for NOT write ~a, e.g. tapeout '~a & b'"
     } else if arg.starts_with("--seed") {
@@ -865,8 +870,9 @@ fn echoed(s: &str) -> String {
 }
 
 /// How many characters of a value [`echoed`] keeps: room for any real flag,
-/// kind or number, and short enough that the error stays on one line.
-const ECHO_MAX: usize = 40;
+/// kind or number (the longest valid seed is 20 digits), and short enough
+/// that every error that echoes one fits 80 columns.
+const ECHO_MAX: usize = 20;
 
 /// The block my panic hook prints, built as a pure function so a test can
 /// check it without a real panic.
@@ -1513,8 +1519,8 @@ mod tests {
         assert_eq!(
             msg,
             format!(
-                "unknown --break kind '{}...': use short, open, swap or stuck",
-                &huge[..40]
+                "--break takes short, open, swap or stuck, got '{}...'",
+                &huge[..ECHO_MAX]
             )
         );
         // The same cut for `verify`'s seed and count.
@@ -1528,7 +1534,8 @@ mod tests {
             let Err(Error::Usage { msg, .. }) = err else {
                 panic!("{err:?}")
             };
-            assert!(msg.len() < 120 && msg.contains("..."), "{msg}");
+            // `error: ` goes in front when it prints; the line still fits 80.
+            assert!(msg.len() + 7 <= 80 && msg.contains("..."), "{msg}");
         }
     }
 

@@ -16,7 +16,6 @@
 //!
 //! Everything here is exhaustive on purpose: at most 4 inputs means at most 16
 //! truth-table rows, so every proof is "I tried every case", not "I sampled".
-#![warn(missing_docs)]
 
 // Each module documents itself with `//!` inside its own file. I keep outer
 // `///` docs off these declarations, because rustdoc would then resolve the

@@ -49,7 +49,7 @@ use crate::oracle::partition;
 use crate::parse::Design;
 use crate::place::{Placement, place};
 use crate::rng::{Rng, splitmix64};
-use crate::route::{Layer, Layout, S};
+use crate::route::{E, Layer, Layout, S};
 use crate::synth::{NetId, Netlist};
 use crate::{layout_with, signoff};
 
@@ -213,7 +213,7 @@ fn toggles(l: &Layout, x: usize, y: usize) -> Vec<Edit> {
     // tile's own bit says whether the link is there. I used to read both
     // halves; mutation testing showed the far half could never disagree.
     if g.at(x + 1, y).is_some() {
-        let linked = t.m1 & crate::route::E != 0;
+        let linked = t.m1 & E != 0;
         out.push(Edit::Link {
             x,
             y,

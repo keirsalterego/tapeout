@@ -830,6 +830,7 @@ mod tests {
             "DRC   pass  wiring rules: 0 violations",
             "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b",
             "ATPG  not run  the layout failed LVS",
+            "ATPG  pass  factory test: 4 tests catch all 14 catchable stuck wires",
             "tests passing: every row",
         ];
         let paint = |color| {
@@ -845,8 +846,25 @@ mod tests {
             "DRC   \x1b[32mpass\x1b[0m  wiring rules: 0 violations\n\
              LVS   \x1b[31mFAIL\x1b[0m     structural: cell 0 (ND2) pin A: expected net a, found net b\n\
              ATPG  not run  the layout failed LVS\n\
+             ATPG  \x1b[32mpass\x1b[0m  factory test: 4 tests catch all 14 catchable stuck wires\n\
              tests passing: every row\n"
         );
+    }
+
+    /// Each kind of tile draws one glyph in its layer's colour: the lower
+    /// wire in M1's, the upper wire and a crossing in M2's (seen from above,
+    /// the upper layer covers the lower one), a via in its own, and an
+    /// empty tile nothing. The legend and the picture use these same pairs.
+    #[test]
+    fn each_tile_draws_one_glyph_in_its_layers_colour() {
+        use crate::route::{M1_SIDES, M2_SIDES};
+        let tile = |m1, m2, via| Tile { m1, m2, via };
+        assert_eq!(glyph(tile(0, 0, false)), (' ', ""));
+        assert_eq!(glyph(tile(M1_SIDES, 0, false)), ('─', M1));
+        assert_eq!(glyph(tile(0, M2_SIDES, false)), ('│', M2));
+        assert_eq!(glyph(tile(M1_SIDES, M2_SIDES, false)), ('┼', M2));
+        assert_eq!(glyph(tile(M1_SIDES, M2_SIDES, true)), ('●', VIA));
+        assert!(M1 != M2 && M2 != VIA && M1 != VIA);
     }
 
     /// The real `--break` block, not just the helper: a short on the hero

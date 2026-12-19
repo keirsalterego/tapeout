@@ -1079,6 +1079,31 @@ mod tests {
     fn rejects_five_inputs() {
         let names = ["a", "b", "c", "d", "e"].map(String::from).to_vec();
         assert_eq!(parse("a&b&c&d&e"), Err(Error::TooManyInputs { names }));
+        // Up to five names are all listed; past five, four and `...`, so the
+        // error fits 80 columns even when every name is 8 characters long.
+        let message = |src: &str| format!("error: {}", parse(src).unwrap_err());
+        assert_eq!(
+            message("a&b&c&d&e"),
+            "error: 5 inputs (a b c d e); the limit is 4"
+        );
+        let az: Vec<String> = ('a'..='z').map(String::from).collect();
+        assert_eq!(
+            message(&az.join("&")),
+            "error: 26 inputs (a b c d ...); the limit is 4"
+        );
+        let long = |n: usize| {
+            (0..n)
+                .map(|i| format!("a000000{i}"))
+                .collect::<Vec<_>>()
+                .join("&")
+        };
+        for n in [5, 9] {
+            assert!(
+                message(&long(n)).chars().count() <= 80,
+                "{}",
+                message(&long(n))
+            );
+        }
     }
 
     /// An output may not share its name with an input, or the
@@ -1204,8 +1229,8 @@ mod tests {
         ("a || b", 4, "unexpected '|' at column 4", "'||' is not an operator here: use a single | for OR"),
         ("a == b", 4, "unexpected '=' at column 4", "'==' is not an operator here: for equal write ~(a ^ b)"),
         ("a != b", 3, "unexpected '!' at column 3", "'!=' is not an operator here: for not-equal write a ^ b"),
-        ("y = (a & n3) | ~c", 10, "'n3' at column 10 is reserved: n0, n1, ... name the chip's internal wires", "rename it, e.g. 'x3'"),
-        ("n12 = a & b", 1, "'n12' at column 1 is reserved: n0, n1, ... name the chip's internal wires", "rename it, e.g. 'x12'"),
+        ("y = (a & n3) | ~c", 10, "'n3' at column 10 is reserved: n0, n1, ... name internal wires", "rename it, e.g. 'x3'"),
+        ("n12 = a & b", 1, "'n12' at column 1 is reserved: n0, n1, ... name internal wires", "rename it, e.g. 'x12'"),
         ("a & false", 5, "'false' at column 5 is reserved: the constants are 0 and 1", "write 0 for false"),
         ("y = true | a", 5, "'true' at column 5 is reserved: the constants are 0 and 1", "write 1 for true"),
         ("not a", 5, "expected an operator at column 5", "'not' is a name here: for NOT write ~, e.g. '~a'"),
@@ -1458,12 +1483,18 @@ mod tests {
     fn names_start_with_a_lowercase_letter() {
         let hint = "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)";
         for (src, c, msg) in [
-            ("2a", 1, "unexpected '2' at column 1"),
             ("_a", 1, "unexpected '_' at column 1"),
             ("aB", 2, "unexpected 'B' at column 2"),
-            ("12", 2, "unexpected '2' at column 2"),
         ] {
             assert_eq!(err(src), (c, msg.to_owned(), hint.to_owned()), "{src}");
+        }
+        // A digit from 2 to 9 where an operand starts is more likely a
+        // constant that doesn't exist (`a & 2`) than a name, so its hint
+        // names the constants first, then the naming rule for `2a`.
+        let digit = "the constants are 0 and 1, and a name starts with a-z";
+        for (src, c) in [("2a", 1), ("12", 2), ("a & 2", 5), ("a1b & 9", 7)] {
+            let msg = format!("unexpected '{}' at column {c}", &src[c - 1..c]);
+            assert_eq!(err(src), (c, msg, digit.to_owned()), "{src}");
         }
         // `1` and `0` are constants, so `10` is two operands in a row.
         assert_eq!(err("10").1, "expected an operator at column 2");

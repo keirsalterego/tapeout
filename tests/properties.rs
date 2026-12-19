@@ -55,7 +55,7 @@ use tapeout::atpg::simulate_with_fault;
 use tapeout::error::Error;
 use tapeout::extract::extract;
 use tapeout::generate::{
-    DEFAULT_SEED, case_seed, case_size, env_count, env_seed, fair_rejection, gen_design,
+    DEFAULT_SEED, case_seed, case_size, fair_rejection, gen_design, parse_seed,
 };
 use tapeout::oracle::{canonical_groups, partition};
 use tapeout::parse::{Expr, eval, parse};
@@ -93,6 +93,135 @@ fn settings() -> (u64, u64) {
     let cases = env_count("TAPEOUT_CASES", DEFAULT_CASES).unwrap_or_else(|e| panic!("{e}"));
     let seed = env_seed("TAPEOUT_SEED", DEFAULT_SEED).unwrap_or_else(|e| panic!("{e}"));
     (cases, seed)
+}
+
+/// Reads a whole-number setting such as `TAPEOUT_CASES` from the environment.
+///
+/// An unset variable gives `default`. A set but malformed one is an error
+/// with a message a person can act on (`TAPEOUT_CASES must be a whole number,
+/// got 'abc'`), never a silent fallback: if a judge types
+/// `TAPEOUT_CASES=1e6` and the suite quietly ran 500 cases, the numbers in the
+/// README would be a lie.
+///
+/// # Errors
+///
+/// Returns the message above when the variable is set but is not a decimal
+/// `u64`, or is not valid Unicode.
+fn env_count(name: &str, default: u64) -> Result<u64, String> {
+    setting(
+        name,
+        std::env::var(name),
+        default,
+        parse_count,
+        "a whole number",
+    )
+}
+
+/// A whole-number setting's value: decimal digits only, for the same reason
+/// as [`parse_seed`]: `u64::from_str` would also take `+5`, which the `N` of
+/// `tapeout verify` refuses, and one count should read the same everywhere.
+fn parse_count(text: &str) -> Option<u64> {
+    text.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
+/// Reads a seed setting such as `TAPEOUT_SEED` from the environment, in
+/// decimal or `0x` hex (see [`parse_seed`]).
+///
+/// # Errors
+///
+/// Returns `TAPEOUT_SEED must be a number (decimal or 0x hex), got '...'`
+/// when the variable is set but is not a number.
+fn env_seed(name: &str, default: u64) -> Result<u64, String> {
+    setting(
+        name,
+        std::env::var(name),
+        default,
+        parse_seed,
+        "a number (decimal or 0x hex)",
+    )
+}
+
+/// The shared body of [`env_count`] and [`env_seed`]: unset gives the
+/// default, anything else must parse.
+///
+/// It takes the variable's value as an argument instead of reading the
+/// environment itself, so every branch can be unit-tested: setting an
+/// environment variable from a test is `unsafe` in Rust 2024, and this crate
+/// forbids `unsafe`. A value that isn't valid Unicode is shown lossily in the
+/// message and never parses, because the replacement character it contains
+/// is not a digit.
+fn setting(
+    name: &str,
+    value: Result<String, std::env::VarError>,
+    default: u64,
+    parse: fn(&str) -> Option<u64>,
+    what: &str,
+) -> Result<u64, String> {
+    let text = match value {
+        Err(std::env::VarError::NotPresent) => return Ok(default),
+        Ok(text) => text,
+        Err(std::env::VarError::NotUnicode(raw)) => raw.to_string_lossy().into_owned(),
+    };
+    parse(text.trim()).ok_or_else(|| format!("{name} must be {what}, got '{text}'"))
+}
+
+/// The settings readers: unset gives the default, set values parse with
+/// surrounding spaces trimmed, and anything else is the exact error a
+/// judge would see, never a silent fallback.
+#[test]
+fn settings_parse_or_explain() {
+    use std::env::VarError::NotPresent;
+    let count = |v| setting("TAPEOUT_CASES", v, 500, parse_count, "a whole number");
+    assert_eq!(count(Err(NotPresent)), Ok(500));
+    assert_eq!(count(Ok(" 7 ".into())), Ok(7));
+    assert_eq!(
+        count(Ok("1e6".into())),
+        Err("TAPEOUT_CASES must be a whole number, got '1e6'".into())
+    );
+    assert_eq!(
+        count(Ok("+5".into())),
+        Err("TAPEOUT_CASES must be a whole number, got '+5'".into())
+    );
+    let seed = |v| {
+        setting(
+            "TAPEOUT_SEED",
+            v,
+            1,
+            parse_seed,
+            "a number (decimal or 0x hex)",
+        )
+    };
+    assert_eq!(seed(Ok("0x5EED".into())), Ok(0x5EED));
+    assert_eq!(
+        seed(Ok("zz".into())),
+        Err("TAPEOUT_SEED must be a number (decimal or 0x hex), got 'zz'".into())
+    );
+    // The process environment of a test run never defines this name, so
+    // the real readers fall through to their defaults.
+    assert_eq!(env_count("TAPEOUT_TEST_UNSET_VARIABLE", 3), Ok(3));
+    assert_eq!(env_seed("TAPEOUT_TEST_UNSET_VARIABLE", 4), Ok(4));
+}
+
+/// A value that isn't valid Unicode is refused with a readable message.
+#[cfg(unix)]
+#[test]
+fn settings_refuse_non_unicode() {
+    use std::os::unix::ffi::OsStringExt;
+    let raw = std::ffi::OsString::from_vec(vec![b'1', 0xFF]);
+    let got = setting(
+        "TAPEOUT_CASES",
+        Err(std::env::VarError::NotUnicode(raw)),
+        500,
+        parse_count,
+        "a whole number",
+    );
+    assert_eq!(
+        got,
+        Err("TAPEOUT_CASES must be a whole number, got '1\u{FFFD}'".into())
+    );
 }
 
 /// The shared corpus: the regression file, then the generated cases.

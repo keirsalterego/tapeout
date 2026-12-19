@@ -181,6 +181,18 @@ fn dash_a_hints_not() {
             "error: unknown option '-a'\n{USAGE}\nhint: for NOT write ~a, e.g. tapeout '~a & b'\n"
         )
     );
+    // `-v`, `-help` and `-version` parse as a NOT too, but they are flags
+    // typed with one dash, so the hint points at the help, not at `~`.
+    for arg in ["-v", "-help", "-version"] {
+        let r = tapeout([arg]);
+        assert_eq!(r.code, 1);
+        assert!(
+            r.stderr
+                .ends_with("hint: tapeout --help lists every option\n"),
+            "{arg}: {}",
+            r.stderr
+        );
+    }
 }
 
 /// After `--`, `-a` is formula text, so the error comes from the parser
@@ -485,6 +497,18 @@ fn verify_small_n() {
     assert!(last.starts_with("verify: PASS  3 designs · "), "{last}");
 }
 
+/// A run long enough to move the progress line draws none when stderr isn't
+/// a terminal: in a log file its `\r` frames would pile up as junk. Here
+/// stderr is a pipe, and 1,000 designs is one full interval.
+#[test]
+fn verify_draws_no_progress_into_a_pipe() {
+    let r = tapeout(["verify", "1000"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert_eq!(r.stderr, "");
+    let last = r.stdout.lines().last().unwrap();
+    assert!(last.starts_with("verify: PASS  1000 designs · "), "{last}");
+}
+
 /// Bad `verify` arguments exit 1, with a message naming the word that didn't
 /// fit.
 #[test]
@@ -678,7 +702,7 @@ fn break_unknown_kind_usage() {
     for (args, first) in [
         (
             vec![HERO, "--break", "frob"],
-            "error: unknown --break kind 'frob': use short, open, swap or stuck",
+            "error: --break takes short, open, swap or stuck, got 'frob'",
         ),
         (
             vec![HERO, "--break"],
@@ -870,6 +894,36 @@ fn verify_word_after_double_dash_is_expression() {
             "{args:?}"
         );
     }
+    // With a count after it, the parser stops at the count instead. Its own
+    // hint would be about names; the word is still in the wrong place.
+    for args in [
+        &["--no-color", "verify", "2000"][..],
+        &["--", "verify", "20"],
+    ] {
+        let r = tapeout(args);
+        assert_eq!(r.code, 1);
+        assert!(
+            r.stderr.starts_with("error: unexpected '2' at column 8\n"),
+            "{args:?}: {}",
+            r.stderr
+        );
+        assert!(
+            r.stderr.ends_with(
+                "hint: verify runs the self-checks only as the first word: tapeout verify\n"
+            ),
+            "{args:?}: {}",
+            r.stderr
+        );
+    }
+    // A formula with an input named `verify` that stops anywhere else keeps
+    // the parser's own hint: here the missing operator before `c`.
+    let r = tapeout(["verify & b c"]);
+    assert!(
+        r.stderr.starts_with("error: expected an operator"),
+        "{}",
+        r.stderr
+    );
+    assert!(!r.stderr.contains("first word"), "{}", r.stderr);
 }
 
 /// `tapeout y = a ^ b` with no quotes arrives as five arguments; they're
