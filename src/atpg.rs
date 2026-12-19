@@ -123,7 +123,7 @@
 //! Each row catches some set of faults, and I want the fewest rows that
 //! together catch every fault that can be caught. That is **set cover**, one
 //! of the classic NP-hard problems: nobody knows a fast method for large
-//! instances, so ATPG tools for real chips shrink their test sets with
+//! instances, so ATPG tools for production chips shrink their test sets with
 //! heuristics (test compaction) and don't claim the result is the smallest.
 //!
 //! Here the instance is tiny. There are at most 16 rows, so at most 2^16 =

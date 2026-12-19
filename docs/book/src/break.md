@@ -6,7 +6,7 @@
 tapeout '(a&b)|~c' --break short
 ```
 
-There are four kinds of damage, each one a real chip can suffer, and each caught by a different check. That last part is the point. A demonstration where DRC catches everything would show that DRC works; this one shows why each check exists.
+There are four kinds of damage, each one a chip on silicon can suffer, and each caught by a different check. That last part is the point. A demonstration where DRC catches everything would show that DRC works; this one shows why each check exists.
 
 The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of commit `57f7a65`. Every output block below is from a build of that commit.
 

@@ -7,8 +7,8 @@
 //! layouts; `--break` puts one of those experiments in the user's hands.
 //! `tapeout '(a&b)|~c' --break short` builds the chip, damages it in a known
 //! way, draws the damage with an `X` on the tile where it was planted, and
-//! shows which check found it. Each kind of damage is one a real chip can
-//! suffer, and each is caught by a different check:
+//! shows which check found it. Each kind of damage is one a chip on silicon
+//! can suffer, and each is caught by a different check:
 //!
 //! - **short**: two input wires bridged by a strip of metal, a classic
 //!   manufacturing defect. DRC sees one piece of metal touching two nets.

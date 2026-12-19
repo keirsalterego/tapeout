@@ -8,9 +8,9 @@
 //! where a wire is called a **net**. Turning the first description into the
 //! second is synthesis.
 //!
-//! Real chips are built from a small library of **standard cells**, pre-drawn
-//! gates every chip on a process can reuse. I use four, the cheapest ones in
-//! CMOS:
+//! Production chips are built from a small library of **standard cells**,
+//! pre-drawn gates every chip on a process can reuse. I use four, the
+//! cheapest ones in CMOS:
 //!
 //! | Kind | Label | Function | Transistors |
 //! |---|---|---|---|

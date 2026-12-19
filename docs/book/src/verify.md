@@ -135,4 +135,4 @@ At commit `57f7a65`, `src/verify.rs` has 5 tests, `src/main.rs`'s `verify_argume
 
 ## What's next
 
-`verify` is the property suite's strongest checks, compressed into one command, and it says PASS. So does everything else in this part. The last chapter of Part III is about what a pass doesn't mean: what tapeout never checks, and what a real chip would need that this one doesn't have.
+`verify` is the property suite's strongest checks, compressed into one command, and it says PASS. So does everything else in this part. The last chapter of Part III is about what a pass doesn't mean: what tapeout never checks, and what a production chip would need that this one doesn't have.
