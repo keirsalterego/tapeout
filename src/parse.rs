@@ -1111,6 +1111,12 @@ fn bad_char(c: char, col: usize) -> Error {
         '\'' if col == 1 => {
             "the quotes reached tapeout, so your shell kept them; in cmd use \"...\""
         }
+        // A leading `"` is the same mistake one level deeper: quotes nested
+        // inside quotes, like PowerShell's '"a&b"'. No shell strips the
+        // inner pair, so the fix is one pair, not a different kind.
+        '"' if col == 1 => {
+            "the quotes reached tapeout, so your shell kept them; quote the formula only once"
+        }
         '\'' => "use ~a for NOT",
         '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}' => {
             "that is a typographic quote from a document; type a plain ' instead"

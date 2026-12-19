@@ -408,7 +408,9 @@ impl Error {
             } => {
                 "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"
             }
-            Error::TooLarge { .. } => "drop a term; majority 'a&b | a&c | b&c' is 6 gates",
+            Error::TooLarge { .. } => {
+                "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates"
+            }
             Error::Constant {
                 value,
                 simplified: true,
@@ -727,7 +729,7 @@ mod tests {
             (
                 Error::TooLarge { gates: 13 },
                 "too large: 13 gates (max 8)",
-                "drop a term; majority 'a&b | a&c | b&c' is 6 gates",
+                "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates",
             ),
             (
                 Error::Constant {

@@ -997,7 +997,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
     #[rustfmt::skip]
-    const FORMULA_HINTS: [(&str, &str); 40] = [
+    const FORMULA_HINTS: [(&str, &str); 42] = [
         ("", "type a formula, e.g. tapeout '(a&b)|~c'"),
         ("a &", "'&' needs a signal on each side, e.g. 'a & b'"),
         ("a |", "'|' needs a signal on each side, e.g. 'a | b'"),
@@ -1013,6 +1013,7 @@ mod tests {
         ("a * b", "'*' is not an operator here: use & for AND"),
         ("a'", "use ~a for NOT"),
         ("'a&b'", "the quotes reached tapeout, so your shell kept them; in cmd use \"...\""),
+        ("\"a&b\"", "the quotes reached tapeout, so your shell kept them; quote the formula only once"),
         ("a - b", "'-' is not an operator here: for NOT write ~a"),
         (")a", "remove it, or add the matching '(' before it"),
         ("=a", "write 'name = formula', e.g. 'y = a & b'"),
@@ -1027,7 +1028,8 @@ mod tests {
         ("a&b&c&d&e", "at most 4 names keeps every proof exhaustive (2^4 = 16 rows); see \"Why the limits\""),
         ("a = a & b", "rename the output: inputs and outputs need different names, and outputs can't feed each other"),
         ("out & a", "name the output, e.g. 'y = out & a'"),
-        ("a&b|c&d|a&c|b&d|a&d|b&c", "drop a term; majority 'a&b | a&c | b&c' is 6 gates"),
+        ("a&b|c&d|a&c|b&d|a&d|b&c", "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates"),
+        ("a|a|a|a|a|a|a|a|a|a", "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates"),
         ("1", "give it at least one input, e.g. 'a & b'"),
         ("s = a^b; co = 0", "give it at least one input, e.g. 'a & b'"),
         ("a", "if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'"),

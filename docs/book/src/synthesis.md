@@ -159,7 +159,7 @@ After emission, a design that needs more than 8 gates in total is refused. The l
 ```text
 $ tapeout 'a&b|c&d|a&c|b&d|a&d|b&c'
 error: too large: 13 gates (max 8)
-hint: drop a term; majority 'a&b | a&c | b&c' is 6 gates
+hint: drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates
 ```
 
 ## Simulating a netlist
