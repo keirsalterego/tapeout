@@ -85,7 +85,7 @@ options:
   -h, --help     this help          -V, --version   version and build
 
 exit codes: 0 all checks pass (or --break was caught) · 1 bad input ·
-            2 tapeout rejected its own layout (a bug in tapeout; please report)
+            2 tapeout rejected its own layout (a bug; it says where to report it)
 
 examples:
   tapeout '(a&b)|~c'
