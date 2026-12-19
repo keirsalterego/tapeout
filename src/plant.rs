@@ -34,12 +34,9 @@ use crate::corrupt::{apply, open_edit, short_edits, swap_edit};
 use crate::error::Error;
 use crate::extract::{extract, node, pins};
 use crate::parse::parse;
-use crate::render::{
-    DRC_PASS, bits, caught, lvs_pass, not_caught, planted_open, planted_short, planted_stuck,
-    planted_swap, status_line, tests_line, violation,
-};
+use crate::render::{DRC_PASS, bits, lvs_pass, status_line, tests_line, violation};
 use crate::route::{Layer, Layout};
-use crate::synth::{NetId, Netlist, simulate, synth};
+use crate::synth::{GateKind, NetId, Netlist, simulate, synth};
 use crate::{layout, layout_with, signoff};
 
 /// The kinds of fault `--break` can plant, in the order the help lists
@@ -308,9 +305,86 @@ fn stuck_rows(n: &Netlist, fault: &Fault, tests: &[u32]) -> (Vec<String>, Option
     (lines, first_fail)
 }
 
+// ANCHOR: planted
+/// The `planted:` line for `--break short`: which two nets were tied, and
+/// the tile the `X` marks (the middle of the bridge).
+#[must_use]
+fn planted_short(a: &str, b: &str, (x, y): (usize, usize)) -> String {
+    format!("planted: a short between nets {a} and {b} at x={x} y={y}")
+}
+
+/// The `planted:` line for `--break open`: the net that was cut, and the
+/// tile the `X` marks (the west or north end of the cut link).
+#[must_use]
+fn planted_open(net: &str, (x, y): (usize, usize)) -> String {
+    format!("planted: a cut in net {net} at x={x} y={y}")
+}
+
+/// The `planted:` line for `--break swap`: the two nets whose labels were
+/// exchanged, on which cell, by its index and cell name.
+#[must_use]
+fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind) -> String {
+    format!(
+        "planted: nets {a} and {b} swapped on cell {cell} ({}) pins A and B",
+        kind.label()
+    )
+}
+
+/// The `planted:` line for `--break stuck`: the net and the value it is
+/// stuck at.
+#[must_use]
+fn planted_stuck(net: &str, value: bool) -> String {
+    format!("planted: net {net} stuck at {}", u8::from(value))
+}
+
+/// The last line of a `--break` run whose fault was found: `what` is the
+/// fault as the line names it (`short`, or `stuck wire n3/0`), `by` the
+/// check that found it (`DRC`, `LVS (structural)`, `the factory test`).
+#[must_use]
+fn caught(what: &str, by: &str) -> String {
+    format!("caught: the planted {what} was found by {by}")
+}
+
+/// The last line of a `--break` run whose fault slipped past every check.
+/// The CLI follows it with an exit-2 error, because a planted fault that
+/// passes is a bug in a checker.
+#[must_use]
+fn not_caught(kind: &str) -> String {
+    format!("caught: NO, the planted {kind} passed every check")
+}
+// ANCHOR_END: planted
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `planted:` and `caught:` lines, one per kind, and
+    /// the line for a fault no check caught.
+    #[test]
+    fn planted_and_caught_lines_word_for_word() {
+        assert_eq!(
+            [
+                planted_short("a", "b", (0, 5)),
+                planted_open("a", (3, 1)),
+                planted_swap("a", "b", 0, GateKind::Nand2),
+                planted_stuck("n3", false),
+                caught("short", "DRC"),
+                caught("swap", "LVS (structural)"),
+                caught("stuck wire n3/0", "the factory test"),
+                not_caught("open"),
+            ],
+            [
+                "planted: a short between nets a and b at x=0 y=5",
+                "planted: a cut in net a at x=3 y=1",
+                "planted: nets a and b swapped on cell 0 (ND2) pins A and B",
+                "planted: net n3 stuck at 0",
+                "caught: the planted short was found by DRC",
+                "caught: the planted swap was found by LVS (structural)",
+                "caught: the planted stuck wire n3/0 was found by the factory test",
+                "caught: NO, the planted open passed every check",
+            ]
+        );
+    }
 
     /// The block for a planted fault that every check passes. No real plant
     /// gets here (`prop_every_planted_fault_caught` shows each kind is caught

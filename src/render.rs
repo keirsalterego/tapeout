@@ -137,7 +137,7 @@ use crate::parse::row_count;
 use crate::place::Cell;
 use crate::plant::Planted;
 use crate::route::{Layout, Tile};
-use crate::synth::{GateKind, Netlist};
+use crate::synth::Netlist;
 
 // ANCHOR: render
 /// Draws a report as the text tapeout prints on success, in this
@@ -567,55 +567,6 @@ pub fn violation(v: &Violation) -> String {
 }
 // ANCHOR_END: verdicts
 
-// ANCHOR: planted
-/// The `planted:` line for `--break short`: which two nets were tied, and
-/// the tile the `X` marks (the middle of the bridge).
-#[must_use]
-pub fn planted_short(a: &str, b: &str, (x, y): (usize, usize)) -> String {
-    format!("planted: a short between nets {a} and {b} at x={x} y={y}")
-}
-
-/// The `planted:` line for `--break open`: the net that was cut, and the
-/// tile the `X` marks (the west or north end of the cut link).
-#[must_use]
-pub fn planted_open(net: &str, (x, y): (usize, usize)) -> String {
-    format!("planted: a cut in net {net} at x={x} y={y}")
-}
-
-/// The `planted:` line for `--break swap`: the two nets whose labels were
-/// exchanged, on which cell, by its index and cell name.
-#[must_use]
-pub fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind) -> String {
-    format!(
-        "planted: nets {a} and {b} swapped on cell {cell} ({}) pins A and B",
-        kind.label()
-    )
-}
-
-/// The `planted:` line for `--break stuck`: the net and the value it is
-/// stuck at.
-#[must_use]
-pub fn planted_stuck(net: &str, value: bool) -> String {
-    format!("planted: net {net} stuck at {}", u8::from(value))
-}
-
-/// The last line of a `--break` run whose fault was found: `what` is the
-/// fault as the line names it (`short`, or `stuck wire n3/0`), `by` the
-/// check that found it (`DRC`, `LVS (structural)`, `the factory test`).
-#[must_use]
-pub fn caught(what: &str, by: &str) -> String {
-    format!("caught: the planted {what} was found by {by}")
-}
-
-/// The last line of a `--break` run whose fault slipped past every check.
-/// The CLI follows it with an exit-2 error, because a planted fault that
-/// passes is a bug in a checker.
-#[must_use]
-pub fn not_caught(kind: &str) -> String {
-    format!("caught: NO, the planted {kind} passed every check")
-}
-// ANCHOR_END: planted
-
 // ANCHOR: test_lines
 /// One truth-table row as the inputs' values, `inputs[0]` leftmost: row 1
 /// of `(a b)` is `10`, a=1 b=0.
@@ -810,34 +761,6 @@ mod tests {
                 "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b \
                  (functional check passes: NAND is symmetric)",
                 "ATPG  not run  the layout failed LVS",
-            ]
-        );
-    }
-
-    /// The `planted:` and `caught:` lines, one per kind, and
-    /// the line for a fault no check caught.
-    #[test]
-    fn planted_and_caught_lines_word_for_word() {
-        assert_eq!(
-            [
-                planted_short("a", "b", (0, 5)),
-                planted_open("a", (3, 1)),
-                planted_swap("a", "b", 0, GateKind::Nand2),
-                planted_stuck("n3", false),
-                caught("short", "DRC"),
-                caught("swap", "LVS (structural)"),
-                caught("stuck wire n3/0", "the factory test"),
-                not_caught("open"),
-            ],
-            [
-                "planted: a short between nets a and b at x=0 y=5",
-                "planted: a cut in net a at x=3 y=1",
-                "planted: nets a and b swapped on cell 0 (ND2) pins A and B",
-                "planted: net n3 stuck at 0",
-                "caught: the planted short was found by DRC",
-                "caught: the planted swap was found by LVS (structural)",
-                "caught: the planted stuck wire n3/0 was found by the factory test",
-                "caught: NO, the planted open passed every check",
             ]
         );
     }
