@@ -261,11 +261,13 @@ fn with_comma(n: usize) -> String {
 /// The code tour's line counts are measured, not remembered: each table row
 /// is the sum of the files it names, and the total in the prose and in the
 /// licence line is the sum over `src/*.rs` and `src/parse/*.rs`, the files
-/// the README's own command counts, and the rows add up to that total. A count that goes stale when the code
-/// changes fails here, before a judge runs the command and gets a different
-/// number.
+/// the README's own command counts, and the rows add up to that total. A
+/// count that goes stale when the code changes fails here, before a judge
+/// runs the command and gets a different number. And the command misses no
+/// shipped code: see [`other_subfolders_are_test_only`].
 #[test]
 fn readme_line_counts_match_the_code() {
+    other_subfolders_are_test_only();
     let readme = repo_file("README.md");
     let (mut rows, mut row_sum) = (0, 0);
     for line in readme.lines().filter(|l| l.contains("| `src/")) {
@@ -300,4 +302,38 @@ fn readme_line_counts_match_the_code() {
     ] {
         assert!(readme.contains(&claim), "README lacks \"{claim}\"");
     }
+}
+
+/// Every file in a subfolder of `src/` other than `src/parse` is test code:
+/// its parent declares it right under a `#[cfg(test)]`. The README's
+/// command counts only `src/*.rs` and `src/parse/*.rs`, so a shipped module
+/// in `src/render/` would escape the budget; this makes that a failure.
+fn other_subfolders_are_test_only() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut checked = 0;
+    for dir in std::fs::read_dir(&src)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+    {
+        let name = dir.file_name().into_string().unwrap();
+        if name == "parse" {
+            continue;
+        }
+        let parent = repo_file(&format!("src/{name}.rs"));
+        let lines: Vec<&str> = parent.lines().collect();
+        for file in std::fs::read_dir(dir.path()).unwrap().flatten() {
+            let path = file.path();
+            let module = path.file_stem().unwrap().to_string_lossy();
+            let decl = format!("mod {module};");
+            let at = lines.iter().position(|l| l.ends_with(&decl));
+            let at = at.unwrap_or_else(|| panic!("src/{name}.rs never declares {decl}"));
+            assert!(
+                at > 0 && lines[at - 1] == "#[cfg(test)]",
+                "src/{name}/{module}.rs ships, but the README's command doesn't count it"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 4, "only {checked} subfolder modules found");
 }
