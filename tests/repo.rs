@@ -197,18 +197,33 @@ fn readme_claims_name_real_tests() {
 
 /// Every bullet under "How it works" says what a stage does, and every one
 /// under "Known limits" says what tapeout does at an edge, so each names the
-/// tests behind it. `readme_claims_name_real_tests` checks that a named test
-/// exists; this checks that a claim names one at all.
+/// tests behind it; and "Try to break it" says every row of its table is a
+/// test, so each row's last cell names one. `readme_claims_name_real_tests`
+/// checks that a named test exists; this checks that a claim names one.
 #[test]
 fn claim_bullets_name_tests() {
     let readme = repo_file("README.md");
-    for (heading, at_least) in [("## How it works", 8), ("## Known limits", 6)] {
-        let section = readme
-            .split(heading)
-            .nth(1)
+    let section = |heading: &str| {
+        (readme.split(heading).nth(1))
             .and_then(|s| s.split("\n## ").next())
-            .unwrap_or_else(|| panic!("no {heading} section"));
-        let bullets: Vec<&str> = section.lines().filter(|l| l.starts_with("- ")).collect();
+            .unwrap_or_else(|| panic!("no {heading} section"))
+    };
+    // The bold rows only head a group of attacks; every other row is one.
+    let rows: Vec<&str> = (section("## Try to break it").lines())
+        .filter(|l| l.starts_with("| ") && !l.starts_with("| **") && !l.starts_with("| Attack "))
+        .collect();
+    assert!(rows.len() >= 30, "{} attack rows", rows.len());
+    for row in rows {
+        let test = row.trim_end_matches(['|', ' ']).rsplit('|').next();
+        assert!(
+            test.is_some_and(|c| c.contains('`')),
+            "no test named: {row}"
+        );
+    }
+    for (heading, at_least) in [("## How it works", 8), ("## Known limits", 6)] {
+        let bullets: Vec<&str> = (section(heading).lines())
+            .filter(|l| l.starts_with("- "))
+            .collect();
         assert!(
             bullets.len() >= at_least,
             "{heading}: {} bullets",
