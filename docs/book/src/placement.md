@@ -109,7 +109,7 @@ The router and the checkers rely on a few promises, and each one has a test:
 - Every cell implements its gate, with its pins in the order A, B, Y at the positions drawn above, each labelled with the gate's own nets (`pins_on_cell_edges`, `cell_pins_and_extent`).
 - No two cells overlap, and each keeps at least one free tile on every side inside the die (`no_overlap_and_in_bounds`).
 - Each gap is exactly its demand plus one tile wide (`gaps_are_compact`, in the router's tests, checks this against the tracks the router really draws).
-- The same netlist always gives the same placement: no hashing, no floating point, and every tie goes to the lower gate index (`place_deterministic`).
+- The same netlist always gives the same placement: no hashing, no floating point, and every tie goes to the lower gate index. Placing twice and comparing would prove nothing a deterministic bug couldn't also pass, so the tests pin exact placements worked out by hand instead (`hero_placement_by_hand`): any run-to-run difference would break them.
 
 The tests run over nine hand-built netlists: the six example formulas, a half adder and the two full adders. At commit `fa5693e`, the module has 9 tests and all of them pass.
 

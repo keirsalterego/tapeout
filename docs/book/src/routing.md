@@ -146,7 +146,7 @@ The test `router_follows_pin_labels` checks it on the running example: with the 
 
 ## How it's tested
 
-The router module has 12 tests at commit `fa5693e`, and all of them pass. Besides the ones above, `route_deterministic` routes the same placement twice and expects the same grid, and `gaps_are_compact` checks that placement and routing agree: the column next to a gap's west pins holds no track, and every other column of the gap holds exactly one.
+The router module has 12 tests at commit `fa5693e`, and all of them pass. Besides the ones above, `gaps_are_compact` checks that placement and routing agree: the column next to a gap's west pins holds no track, and every other column of the gap holds exactly one.
 
 ## What's next
 

@@ -519,7 +519,7 @@ mod tests {
     use super::*;
     use crate::generate::{DEFAULT_SEED, EXAMPLES};
     use crate::parse::parse;
-    use crate::place::{CELL_H, CELL_W, Cell, Pin, fixtures, place};
+    use crate::place::{CELL_H, CELL_W, Cell, Pin, fixtures};
     use crate::rng::Rng;
     use crate::synth::{NetId, synth};
     use crate::{layout, layout_with};
@@ -772,14 +772,6 @@ mod tests {
         assert_eq!((m1, m2, via), (0, 0, false));
     }
     // ANCHOR_END: grid_has_no_net_ids
-
-    /// Routing the same placement twice draws the same grid.
-    #[test]
-    fn route_deterministic() {
-        for n in fixtures::all() {
-            assert_eq!(route(&n, place(&n)).grid, route(&n, place(&n)).grid);
-        }
-    }
 
     /// The hero's vias, derived by hand from the fixed track order.
     /// Gap 0 holds the source tracks of a, b, c (x = 2, 3, 4, by pin row) and

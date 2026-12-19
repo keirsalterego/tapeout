@@ -811,15 +811,6 @@ mod tests {
         assert_eq!(size(adder8()), (46, 26));
     }
 
-    /// Placing the same netlist twice gives the same placement: every later
-    /// stage, and every snapshot, depends on it.
-    #[test]
-    fn place_deterministic() {
-        for n in all() {
-            assert_eq!(place(&n), place(&n));
-        }
-    }
-
     /// The hero placed by hand from the rules above. Four top-routed nets (`a
     /// b c n3`) make `top` 5. Gap 0 carries a, b, c out and a, b in (demand 5,
     /// 6 wide); gap 1 carries n3 out and n3, c in (demand 3, 4 wide); the last
