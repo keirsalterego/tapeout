@@ -288,8 +288,8 @@ fn cli() -> i32 {
 /// `tapeout verify`: runs the designs, prints the report, and returns the
 /// exit code.
 ///
-/// At the maximum count a run takes 13 to 20 s, and a terminal that shows
-/// nothing for that long looks hung. So when stderr is a terminal, I keep
+/// At the maximum count a run can take 20 s on a slower laptop, and a
+/// terminal that shows nothing for that long looks hung. So when stderr is a terminal, I keep
 /// one line there that says how far it has got, rewritten in place with
 /// `\r` every [`PROGRESS_EVERY`] designs, and blank it out before
 /// the report prints. Only then: in a pipe or a file the `\r`s would pile up
@@ -309,7 +309,7 @@ fn run_verify(count: u64, seed: u64) -> i32 {
     verify_exit(&v, printed, &mut err)
 }
 
-/// How often the progress line moves, in designs: about a fifth of a second
+/// How often the progress line moves, in designs: about a tenth of a second
 /// of work at release speed, so the line visibly moves and redrawing it
 /// costs nothing. A run shorter than this never draws it.
 const PROGRESS_EVERY: u64 = 1000;

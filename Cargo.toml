@@ -17,8 +17,12 @@ categories = ["command-line-utilities", "simulation"]
 
 [lints.rust]
 unsafe_code = "forbid"
+# Every item explains itself, private ones included (clippy's lint below):
+# the comments are where this crate teaches the chip concepts.
+missing_docs = "deny"
 
 [lints.clippy]
+missing_docs_in_private_items = "deny"
 unwrap_used = "deny"
 expect_used = "deny"
 too_many_lines = "warn"
