@@ -978,7 +978,16 @@ fn wire_hint_matches_input() {
     let shell = "hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'\n";
     let simplifies =
         "hint: it simplifies to just input a; use a formula with a gate, e.g. 'a & b'\n";
-    for (f, hint) in [("a", shell), ("~~a", simplifies), ("a&1", simplifies)] {
+    // A named output was quoted (the `=` reached me), so the shell can't
+    // be to blame for it.
+    let named =
+        "hint: an output needs at least one gate; use a formula with a gate, e.g. 'a & b'\n";
+    for (f, hint) in [
+        ("a", shell),
+        ("~~a", simplifies),
+        ("a&1", simplifies),
+        ("y = a", named),
+    ] {
         let r = tapeout([f]);
         assert_eq!(r.code, 1, "{f}");
         assert!(r.stderr.ends_with(hint), "{f}: {}", r.stderr);

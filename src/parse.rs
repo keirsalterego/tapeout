@@ -189,7 +189,7 @@ pub const MAX_NAME: usize = 8;
 pub const MAX_INPUTS: usize = 4;
 
 /// The name an output gets when the formula doesn't give it one.
-const DEFAULT_OUTPUT: &str = "out";
+pub(crate) const DEFAULT_OUTPUT: &str = "out";
 
 /// A boolean formula as a tree: what the text meant, without the text.
 ///

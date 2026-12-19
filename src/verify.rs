@@ -317,8 +317,8 @@ fn matches_formula(d: &Design, n: &Netlist) -> bool {
 fn refusal_holds(d: &Design, e: &Error) -> bool {
     let names = d.inputs();
     let rows = 0..1u32 << names.len();
-    // `output` names the output when there are several, and is `None` for
-    // the only one.
+    // `output` names the output, and is `None` for a single output left
+    // with the default name.
     let formula = |output: &Option<String>| match output {
         Some(name) => d.outputs.iter().find(|(n, _)| n == name).map(|(_, f)| f),
         None => d.outputs.first().map(|(_, f)| f),

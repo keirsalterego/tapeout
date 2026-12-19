@@ -215,7 +215,7 @@
 //! adder has two.
 
 use crate::error::Error;
-use crate::parse::{Design, Expr, vars};
+use crate::parse::{DEFAULT_OUTPUT, Design, Expr, vars};
 use std::collections::BTreeSet;
 
 /// The most gates a design may synthesise to, over all its outputs together.
@@ -407,7 +407,11 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
     let mut roots = Vec::with_capacity(d.outputs.len());
     let mut names = BTreeSet::new();
     for (name, e) in &d.outputs {
-        let output = named.then(|| name.clone());
+        // I name the output in the error whenever the user did: with
+        // several outputs, and with one they called `y`. `y = a` was quoted
+        // (the `=` survived the shell), so it must not get the quoting hint
+        // a bare `a` gets. Only the default `out` stays unnamed.
+        let output = (named || name != DEFAULT_OUTPUT).then(|| name.clone());
         match fold(e) {
             Expr::Const(value) => {
                 let simplified = !matches!(e, Expr::Const(_));

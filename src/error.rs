@@ -203,9 +203,10 @@ pub enum Error {
     /// finds (`a & 0`, `1`); a tautology such as `a | ~a` is not detected and
     /// becomes 2 real gates.
     Constant {
-        /// The output's name when the design has two or more outputs, so the
-        /// message can say which one; `None` for a single output, where the
-        /// name (often the default `out`) would only be noise.
+        /// The output's name when the design has two or more outputs or the
+        /// user named its one output, so the message can say which one;
+        /// `None` for a single output left with the default name `out`,
+        /// which would only be noise.
         output: Option<String>,
         /// The value the output is stuck at.
         value: bool,
@@ -224,8 +225,8 @@ pub enum Error {
     /// which reads `&` and `|` as its own operators. The two cases get
     /// different hints, which is what `simplified` is for.
     JustWire {
-        /// The output's name when the design has two or more outputs, `None`
-        /// for a single output (as in [`Error::Constant`]).
+        /// The output's name, or `None` for a single output left with the
+        /// default name (as in [`Error::Constant`]).
         output: Option<String>,
         /// The input the output reduces to.
         input: String,
