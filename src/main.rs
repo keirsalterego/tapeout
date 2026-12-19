@@ -498,7 +498,7 @@ fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
     // that's all the hint mentions; telling someone who never typed `--`
     // to put the flag before it would send them looking for it.
     let place = if dashes {
-        "before -- and outside the formula's quotes"
+        "before -- and outside the quotes"
     } else {
         "outside the formula's quotes"
     };
@@ -620,11 +620,12 @@ fn usage(msg: String, hint: &str) -> Error {
 
 /// The error for an argument that looks like a flag but isn't one of mine.
 ///
-/// Two kinds of typo land here, and they need different advice:
+/// Three kinds of mistake land here, and they need different advice:
 ///
 /// - `--frobnicate` looks like an option, so the hint points at `--help`.
 /// - `-a` (or `-` alone, or `-(a&b)`) is far more likely a formula: people
 ///   write `-a` for "not a" in maths. The hint says how to write NOT.
+/// - `--seed` is a real option, but `verify`'s, so the hint says so.
 ///
 /// The usage goes between the error and the hint. I put it in the message
 /// itself, after a newline, so [`report`] needs no special case: it prints
@@ -1035,8 +1036,13 @@ mod tests {
         let e = flag_in_formula(tapeout::run("a&b --help").unwrap_err(), "a&b --help", true);
         assert_eq!(
             e.hint().as_deref(),
-            Some("'--help' is a flag: put it before -- and outside the formula's quotes")
+            Some("'--help' is a flag: put it before -- and outside the quotes")
         );
+        // The longest flag word, after a `--`, still fits 80 columns.
+        let long = "(a&b)|~c --break=stuck";
+        let e = flag_in_formula(tapeout::run(long).unwrap_err(), long, true);
+        let hint = "'--break=stuck' is a flag: put it before -- and outside the quotes";
+        assert_hint(&e, Some(long), hint);
     }
 
     /// The precedence rules, the ones `tests/cli.rs` doesn't spawn a process
@@ -1104,7 +1110,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
     #[rustfmt::skip]
-    const FORMULA_HINTS: [(&str, &str); 51] = [
+    const FORMULA_HINTS: [(&str, &str); 52] = [
         ("", "type a formula, e.g. tapeout '(a&b)|~c'"),
         ("a &", "'&' needs a signal on each side, e.g. 'a & b'"),
         ("a |", "'|' needs a signal on each side, e.g. 'a | b'"),
@@ -1149,7 +1155,9 @@ mod tests {
         ("1", "give it at least one input, e.g. 'a & b'"),
         ("s = a^b; co = 0", "give it at least one input, e.g. 'a & b'"),
         ("a", "if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'"),
-        ("~~a", "it simplifies to just input a; use a formula with a gate, e.g. 'a & b'"),
+        ("~~a", "it simplifies to input a; use a formula with a gate, e.g. 'a & b'"),
+        // The longest name keeps the hint inside 80 columns.
+        ("~~input_bb", "it simplifies to input input_bb; use a formula with a gate, e.g. 'a & b'"),
         ("s = a^b; a&b", "write 'name = formula' for each, e.g. 's = a^b; co = a&b'"),
         ("s = a; s = b", "give each output its own name"),
         ("a && b", "'&&' is not an operator here: use a single & for AND"),

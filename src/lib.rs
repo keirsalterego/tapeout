@@ -180,8 +180,8 @@ pub fn notes(d: &Design) -> Vec<String> {
     for (i, input) in vars.iter().enumerate() {
         // `i` is below `vars.len()`, which is below 32 once `rows` exists,
         // so this shift can't overflow.
-        let bit = 1u32 << i;
-        let ignored = |e: &Expr| (0..rows).all(|r| eval(e, &vars, r) == eval(e, &vars, r ^ bit));
+        let mask = 1u32 << i;
+        let ignored = |e: &Expr| (0..rows).all(|r| eval(e, &vars, r) == eval(e, &vars, r ^ mask));
         if d.outputs.iter().all(|(_, e)| ignored(e)) {
             out.push(if named {
                 format!("note: input {input} does not affect any output")
@@ -191,8 +191,9 @@ pub fn notes(d: &Design) -> Vec<String> {
         }
     }
     for (name, e) in &d.outputs {
-        // A note names the output whenever the user did, as the errors do:
-        // `y = a & a` and `y = a` both say `output y`.
+        // A note names the output whenever the user gave it a name other
+        // than the default `out`, as the errors do: `y = a & a` and `y = a`
+        // both say `output y`.
         let named = named || name != DEFAULT_OUTPUT;
         let first = eval(e, &vars, 0);
         if (0..rows).all(|r| eval(e, &vars, r) == first) {

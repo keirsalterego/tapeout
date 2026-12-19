@@ -394,7 +394,7 @@ impl Error {
                 ..
             } => {
                 return Some(format!(
-                    "it simplifies to just input {input}; use a formula with a gate, e.g. 'a & b'"
+                    "it simplifies to input {input}; use a formula with a gate, e.g. 'a & b'"
                 ));
             }
             // Quoted text: the shell kept it, so the fix is a gate.
@@ -772,7 +772,7 @@ mod tests {
             (
                 wire(None, true, true),
                 "output is just input a: nothing to fabricate",
-                "it simplifies to just input a; use a formula with a gate, e.g. 'a & b'",
+                "it simplifies to input a; use a formula with a gate, e.g. 'a & b'",
             ),
         ];
         for (e, line, hint) in cases {

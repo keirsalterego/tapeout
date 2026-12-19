@@ -642,9 +642,12 @@ pub fn redundant_line(faults: &[String], total: usize) -> Option<String> {
 /// Split on single spaces, a line's runs of spaces come back as empty
 /// words, so a line that already fits comes back unchanged.
 ///
-/// Greedy filling is enough here: the words are short (a pattern is at most
-/// 4 characters, a fault name at most 10, an 8-letter net name and `/0`)
-/// and all the same kind, so there is no better break to look ahead for.
+/// Greedy filling is enough here. In the tests and redundant lines the
+/// words are short (a pattern is at most 4 characters, a fault name at most
+/// 10, an 8-letter net name and `/0`) and all the same kind, so there is no
+/// better break to look ahead for. A `--break` line is prose, and only
+/// folds when long names push it past 80; its break can then split a phrase
+/// (`at x=16` / `y=4`), which still reads.
 /// I count characters, not bytes, though every word today is ASCII, so the
 /// count stays right if a name ever isn't.
 fn wrap<S: AsRef<str>>(head: &str, words: impl IntoIterator<Item = S>, indent: usize) -> String {

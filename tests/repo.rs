@@ -214,9 +214,11 @@ fn claim_bullets_name_tests() {
         .collect();
     assert!(rows.len() >= 30, "{} attack rows", rows.len());
     for row in rows {
-        let test = row.trim_end_matches(['|', ' ']).rsplit('|').next();
+        // The cell before the closing `|`: trimming `|` and spaces instead
+        // would eat an empty Test cell and read the one before it.
+        let test = row.trim_end().rsplit('|').nth(1);
         assert!(
-            test.is_some_and(|c| c.contains('`')),
+            test.is_some_and(|c| c.contains('`') && c.contains('_')),
             "no test named: {row}"
         );
     }

@@ -204,14 +204,14 @@ fn flag_after_double_dash_gets_the_flag_hint() {
     assert_eq!(
         plain.stderr,
         "error: unexpected '-' at column 5\na&b --help\n    ^\n\
-         hint: '--help' is a flag: put it before -- and outside the formula's quotes\n"
+         hint: '--help' is a flag: put it before -- and outside the quotes\n"
     );
     let planted = tapeout(["--break", "short", "--", "a&b", "--no-color"]);
     assert_eq!(planted.code, 1);
     assert!(
-        planted.stderr.ends_with(
-            "hint: '--no-color' is a flag: put it before -- and outside the formula's quotes\n"
-        ),
+        planted
+            .stderr
+            .ends_with("hint: '--no-color' is a flag: put it before -- and outside the quotes\n"),
         "{}",
         planted.stderr
     );
@@ -983,8 +983,7 @@ fn piped_output_has_no_color() {
 #[test]
 fn wire_hint_matches_input() {
     let shell = "hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'\n";
-    let simplifies =
-        "hint: it simplifies to just input a; use a formula with a gate, e.g. 'a & b'\n";
+    let simplifies = "hint: it simplifies to input a; use a formula with a gate, e.g. 'a & b'\n";
     // An `=`, a bracket or a `;` reached me, so the formula was quoted and
     // the shell can't be to blame for it.
     let named =

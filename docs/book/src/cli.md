@@ -64,7 +64,7 @@ tapeout never reads stdin. `piped_stdin_is_ignored` spawns the binary with no ar
 
 ## Two typos that need different advice
 
-An argument that starts with `-` but isn't one of my flags lands in `unknown_option`, and there are two kinds of typo behind it.
+An argument that starts with `-` but isn't one of my flags lands in `unknown_option`, and there are two kinds of typo behind it, plus one misplaced option.
 
 ```text
 $ tapeout --frobnicate
@@ -80,7 +80,7 @@ usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
 hint: for NOT write ~a, e.g. tapeout '~a & b'
 ```
 
-`--frobnicate` looks like an option, so the hint points at `--help`. `-a` is far more likely a formula: people write `-a` for "not a" in maths. An earlier version suggested `--` for that case, which only led to a second error from the parser; the hostile tester flagged it (finding F2 in commit `1752c8c`), and now the hint says how to write NOT. If a formula really does start with `-`, `--` passes it on, and the parser gives the `-` its own hint:
+`--frobnicate` looks like an option, so the hint points at `--help`. `--seed` is one, but `verify`'s, so outside `verify` its hint says `--seed goes with verify: tapeout verify 100 --seed 7`. `-a` is far more likely a formula: people write `-a` for "not a" in maths. An earlier version suggested `--` for that case, which only led to a second error from the parser; the hostile tester flagged it (finding F2 in commit `1752c8c`), and now the hint says how to write NOT. If a formula really does start with `-`, `--` passes it on, and the parser gives the `-` its own hint:
 
 ```text
 $ tapeout -- -a
@@ -163,7 +163,7 @@ error: output is just input a: nothing to fabricate
 hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'
 ```
 
-A bare name is almost always that accident, so the hint talks about the shell. But `~~a` and `a&1` reduce to `a` too, and someone who typed those did quote them; the shell advice would only confuse them. So `Error::JustWire` carries a `simplified` flag, and those get `it simplifies to just input a; use a formula with a gate, e.g. 'a & b'` instead (`wire_hint_matches_input`). With two or more outputs, the `;` in the formula proves it was quoted, so a bare-wire output among several gets the gate hint, never the shell one. The same goes for anything more than the bare name: in `y = a` the `=` reached me, and in `(a)` or `a;` the bracket or the `;` did, so the shell kept the text. The parser records whether the whole formula was one name and nothing else (`Design::bare_name`), and only that case keeps the shell hint; `JustWire` carries the answer as its `quoted` flag, and the others get the gate hint. The message names the output only if the user did (`output y is just input a`); `(a)` says `output is just input a`, as `a` does. And `verify` in the wrong place gets its own:
+A bare name is almost always that accident, so the hint talks about the shell. But `~~a` and `a&1` reduce to `a` too, and someone who typed those did quote them; the shell advice would only confuse them. So `Error::JustWire` carries a `simplified` flag, and those get `it simplifies to input a; use a formula with a gate, e.g. 'a & b'` instead (`wire_hint_matches_input`). With two or more outputs, the `;` in the formula proves it was quoted, so a bare-wire output among several gets the gate hint, never the shell one. The same goes for anything more than the bare name: in `y = a` the `=` reached me, and in `(a)` or `a;` the bracket or the `;` did, so the shell kept the text. The parser records whether the whole formula was one name and nothing else (`Design::bare_name`), and only that case keeps the shell hint; `JustWire` carries the answer as its `quoted` flag, and the others get the gate hint. The message names the output only if the user did (`output y is just input a`); `(a)` says `output is just input a`, as `a` does. And `verify` in the wrong place gets its own:
 
 ```text
 $ tapeout -- verify

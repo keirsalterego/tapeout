@@ -152,8 +152,8 @@ Every row below is a test. Every user error exits 1 with a hint saying how to fi
 | stdin piped in | never read; the usage, at once | `piped_stdin_is_ignored` |
 | `''`, `'   '` | expected operand at column 1 / 4 | `rejects_empty` |
 | a constant, `'1'` or `'a & 0'` | constant output: nothing to fabricate; the error says what it folded to | `constant_exit_1`, `every_user_error_has_hint` |
-| a wire, `'~~a'`, `'a&1'` | it simplifies to just input a | `wire_hint_matches_input` |
-| unquoted shell, `tapeout a&b` | the shell ate `&b`; the hint says to quote | `bare_wire_hints_quoting` |
+| a wire, `'~~a'`, `'a&1'` | it simplifies to input a | `wire_hint_matches_input` |
+| unquoted shell, `tapeout a&b` | the shell ate `&b`; the hint shows the quoted form | `bare_wire_hints_quoting` |
 | **Malformed** | | |
 | unicode, emoji, `é` | named, with its code point and the caret under it | `caret_aligns_after_tab_and_wide_char` |
 | a Cyrillic `а`, which looks exactly like `a` | named with its code point, `'а' (U+0430)`, so it can't pass for an `a` | `notation_hints`, `quote_char_follows_its_rule` |

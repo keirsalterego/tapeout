@@ -44,7 +44,7 @@ Folding before anything else has three consequences.
 ```text
 $ tapeout '~~a'
 error: output is just input a: nothing to fabricate
-hint: it simplifies to just input a; use a formula with a gate, e.g. 'a & b'
+hint: it simplifies to input a; use a formula with a gate, e.g. 'a & b'
 $ tapeout 'a'
 error: output is just input a: nothing to fabricate
 hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'
