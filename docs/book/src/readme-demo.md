@@ -2,7 +2,7 @@
 
 A judge meets tapeout through the README, probably for a couple of minutes, before deciding whether to read further. Everything in this book is behind that page. So the README has two jobs: get a judge from nothing to a running chip as fast as possible, and make only claims that are true. The first is a writing problem. The second, it turns out, is a testing problem.
 
-This chapter is about how the README is built, the two tests that keep it honest, and the GIF at the top of it. The README and its tests are as of commit `57f7a65`.
+This chapter is about how the README is built, the two tests that keep it honest, and the GIF at the top of it. The README and its tests are as of commit `288941d`.
 
 ## The judge's path
 
@@ -10,10 +10,9 @@ The README is ordered by what a judge does, not by how the code is organised. Co
 
 The top is the part most judges will read, so it carries the most weight:
 
-- **One line of pitch**: "Formula in, chip out, proof attached."
-- **One paragraph on why this is the Precision lane**: a chip can't be patched after it's made, so chip design checks every layout twice, against its wiring rules and against its schematic, and tapeout does both and then checks the checkers.
+- **One paragraph on why this is the Precision lane**, first: a chip can't be patched after it's made, so chip design checks every layout twice, against its wiring rules and against its schematic, and tapeout does both and then checks the checkers.
 - **What a proof means here**: every proof is by exhaustion, at most 16 input rows and every smaller test set tried, and that's why the limits are 4 inputs and 8 gates. I put the limits next to the claim because the limits are what make it true.
-- **The judge's 2-minute path**: a `git clone`, one `curl` line that downloads the binary for the judge's machine into the clone, then the running example, `--break swap`, `verify`, `cargo test`, and six commands that try to break it, each with a comment saying what it should do.
+- **The quick start**: a `git clone`, one `curl` line that downloads the binary for the judge's machine into the clone, then the running example, `--break swap`, the full adder, `verify`, `cargo test`, and six commands that try to break it, each with a comment saying what it should do.
 
 The six attack commands are there because the Precision lane's judges will try to break the program anyway, and I'd rather they start from the inputs I already know are handled: an empty formula, five inputs, a typographic quote pasted from a document, `-a`, an unclosed bracket, and a constant. Each one exits 1 with an error and a hint, and the three that point at a place in the formula, the empty one, the quote and the bracket, give its column with a caret under it.
 
@@ -23,15 +22,15 @@ The full "Try to break it" table further down lists 37 attacks in six groups (em
 
 The README makes a lot of specific claims: zero dependencies, that the picture is drawn from the same grid the checkers read, that `tapeout a&b` unquoted gets a hint about the shell, that every planted fault is caught on every random design. Each one is followed by the name of the test that proves it, in parentheses or in the last column of a table.
 
-A test name in prose is only worth something if the test exists. Tests get renamed while a project moves fast, and a README that still cites a test's old name is making a claim nobody checks. So the README's own bold line says what keeps it honest, and two tests in `tests/repo.rs` do it.
+A test name in prose is only worth something if the test exists. Tests get renamed while a project moves fast, and a README that still cites a test's old name is making a claim nobody checks. So the README's line above the quick start says what keeps it honest, and two tests in `tests/repo.rs` do it.
 
-**`readme_claims_name_real_tests`** collects every name the README cites: each backticked name after `test:` or `tests:`, and each backticked name in the last column of a table row. A name counts if it looks like a Rust function name, lowercase with an underscore. Then it reads the `.rs` files in `src/`, its test submodules (`src/render`, `src/drc`, `src/lvs`, `src/corrupt`) and `tests/`, and fails if any cited name has no `fn name(` in them. It also fails if it finds fewer than 30 names, so a change to the README's format that made the collector find nothing can't pass by checking nothing.
+**`readme_claims_name_real_tests`** collects every name the README cites: each backticked name after `test:` or `tests:`, and each backticked name in the last column of a table row. A name counts if it looks like a Rust function name, lowercase with an underscore. Then it reads the `.rs` files in `src/`, its submodules (`src/corrupt`, `src/drc`, `src/lvs`, `src/parse`, `src/render`) and `tests/`, and fails if any cited name isn't a `fn` with `#[test]` in the few lines above it, so a helper that shares a test's old name doesn't count. It also fails if it finds fewer than 30 names, so a change to the README's format that made the collector find nothing can't pass by checking nothing.
 
 **`readme_examples_run`** runs the README's commands. It walks the README's shell code blocks (`sh`, `bash`, `console`, `powershell`, `bat`), takes every line that starts with `tapeout `, `./tapeout ` or `.\tapeout.exe `, splits it into words the way `sh` would for the quoting the README uses, and runs the real binary with those words. A trailing comment like `# exit 1: expected operand at column 1` sets the expected exit code; no such comment means 0. Lines in `text` blocks are output, not commands, so they're skipped. `verify` lines are skipped too, because one run takes a second or two and `verify` has its own tests. It fails if it found fewer than 8 commands.
 
 The splitter, `shell_words`, is small on purpose: single and double quotes group, an unquoted `#` starts a comment, and that's all the README needs. A real shell parser would handle `$` and backslashes, and the README uses neither in a command, so supporting them would be code for a case that doesn't occur.
 
-The bold line itself was corrected by a review. The fresh-clone review agent, reading the README the way a judge would, found that the bold line used to say "every command on this page is run by the suite", which wasn't true: the suite skipped `verify`, `curl` and `cargo`. Commit `a3796d6` changed the line to say exactly what the test does. That's the kind of claim the Precision lane is about: not wrong in spirit, but wrong in a way a careful reader can check.
+That line itself was corrected by a review. The fresh-clone review agent, reading the README the way a judge would, found that it used to say "every command on this page is run by the suite", which wasn't true: the suite skipped `verify`, `curl` and `cargo`. Commit `a3796d6` changed the line to say exactly what the test does. That's the kind of claim the Precision lane is about: not wrong in spirit, but wrong in a way a careful reader can check.
 
 ## Evidence, with the commit it was measured at
 
