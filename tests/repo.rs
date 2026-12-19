@@ -178,6 +178,27 @@ fn readme_claims_name_real_tests() {
     }
 }
 
+/// Every bullet under "How it works" says what a stage does, so each one
+/// names the tests behind it. `readme_claims_name_real_tests` checks that a
+/// named test exists; this checks that a claim names one at all.
+#[test]
+fn how_it_works_bullets_name_tests() {
+    let readme = repo_file("README.md");
+    let section = readme
+        .split("## How it works")
+        .nth(1)
+        .and_then(|s| s.split("\n## ").next())
+        .expect("a How it works section");
+    let bullets: Vec<&str> = section.lines().filter(|l| l.starts_with("- **")).collect();
+    assert!(bullets.len() >= 8, "only {} bullets found", bullets.len());
+    for b in bullets {
+        assert!(
+            b.contains("(test: `") || b.contains("(tests: `"),
+            "no test named: {b}"
+        );
+    }
+}
+
 /// Counts a source file's code lines the way the README's command does:
 /// everything before the first unindented `#[cfg(test)]`, without blank
 /// lines and without lines that are only a comment.

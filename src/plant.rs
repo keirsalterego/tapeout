@@ -130,7 +130,7 @@ pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
             // first pin in cell order whose metal leads to the wrong net.
             let pin = l.placement.cells.get(cell).and_then(|c| c.pins.first());
             let mark = pin.map(|p| (p.x, p.y)).ok_or_else(lost)?;
-            (l, mark, planted_swap(&a, &b, cell, gate.kind))
+            (l, mark, planted_swap(&a, &b, cell, gate.kind, mark))
         }
         "stuck" => return plant_stuck(netlist, clean, &extracted),
         _ => return Err(none()),
@@ -319,11 +319,12 @@ fn planted_open(net: &str, (x, y): (usize, usize)) -> String {
 }
 
 /// The `planted:` line for `--break swap`: the two nets whose labels were
-/// exchanged, on which cell, by its index and cell name.
+/// exchanged, on which cell, by its index and cell name, and the tile the
+/// `X` marks (pin A's), as the other kinds give theirs.
 #[must_use]
-fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind) -> String {
+fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind, (x, y): (usize, usize)) -> String {
     format!(
-        "planted: nets {a} and {b} swapped on cell {cell} ({}) pins A and B",
+        "planted: nets {a} and {b} swapped on cell {cell} ({}) pins A and B at x={x} y={y}",
         kind.label()
     )
 }
@@ -366,7 +367,7 @@ mod tests {
             [
                 planted_short("a", "b", (0, 5)),
                 planted_open("a", (3, 1)),
-                planted_swap("a", "b", 0, GateKind::Nand2),
+                planted_swap("a", "b", 0, GateKind::Nand2, (7, 5)),
                 planted_stuck("n3", (11, 6), 0),
                 caught("short", "DRC"),
                 caught("swap", "LVS (structural)"),
@@ -376,7 +377,7 @@ mod tests {
             [
                 "planted: a short between nets a and b at x=0 y=5",
                 "planted: a cut in net a at x=3 y=1",
-                "planted: nets a and b swapped on cell 0 (ND2) pins A and B",
+                "planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5",
                 "planted: net n3 (x=11 y=6) stuck at 0",
                 "caught: the planted short was found by DRC",
                 "caught: the planted swap was found by LVS (structural)",
@@ -447,7 +448,7 @@ mod tests {
         assert_eq!(
             swap.lines,
             [
-                "planted: nets a and b swapped on cell 0 (ND2) pins A and B",
+                "planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5",
                 "DRC   pass     wiring rules: 0 violations",
                 "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)",
                 "ATPG  not run  the layout failed LVS",

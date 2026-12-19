@@ -262,27 +262,19 @@ fn cli() -> i32 {
         std::env::var_os("WT_SESSION").is_some(),
         cfg!(windows),
     );
-    let Some(kind) = brk else {
-        return match tapeout::run(formula) {
-            Ok(r) => emit(&render(&r, color)),
-            Err(e) => report(
-                &flag_in_formula(e, formula, dashes),
-                Some(formula),
-                &mut io::stderr(),
-            ),
-        };
-    };
-    match plant(formula, kind) {
-        Ok(p) => {
+    // A plain run and a `--break` run fail the same way, so one error path
+    // serves both.
+    let done = match brk {
+        None => tapeout::run(formula).map(|r| emit(&render(&r, color))),
+        Some(kind) => plant(formula, kind).map(|p| {
             let printed = emit(&render_break(&p, color));
             break_exit(&p, kind, formula, printed, &mut io::stderr())
-        }
-        Err(e) => report(
-            &flag_in_formula(e, formula, dashes),
-            Some(formula),
-            &mut io::stderr(),
-        ),
-    }
+        }),
+    };
+    done.unwrap_or_else(|e| {
+        let e = flag_in_formula(e, formula, dashes);
+        report(&e, Some(formula), &mut io::stderr())
+    })
 }
 
 /// `tapeout verify`: runs the designs, prints the report, and returns the
@@ -430,10 +422,7 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     if let Some((&"verify", rest)) = text.split_first() {
         return parse_verify(rest);
     }
-    let mut words = Vec::new();
-    let mut no_color = false;
-    let mut brk = None;
-    let mut flags_over = false;
+    let (mut words, mut no_color, mut brk, mut flags_over) = (Vec::new(), false, None, false);
     let mut rest = text.into_iter();
     while let Some(arg) = rest.next() {
         if flags_over || !arg.starts_with('-') {
@@ -459,6 +448,12 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
         } else {
             return Err(unknown_option(arg));
         }
+    }
+    // Flags with no formula (`tapeout --break short`) is a mistake worth
+    // naming; only an empty command line gets the bare usage.
+    if words.is_empty() && !args.is_empty() {
+        let msg = format!("no formula given\n{USAGE}");
+        return Err(usage(msg, "add one, e.g. tapeout '(a&b)|~c' --break short"));
     }
     if words.is_empty() {
         return Err(Error::Usage {
@@ -1029,10 +1024,11 @@ mod tests {
         );
     }
 
-    /// The precedence rules, the ones `tests/cli.rs` doesn't spawn
-    /// a process for: help beats version and every bad argument, but only
-    /// before `--`; only the first `--` is special; flags with no formula
-    /// are the bare usage; an empty argument is an (empty) formula.
+    /// The precedence rules, the ones `tests/cli.rs` doesn't spawn a process
+    /// for: help beats version and every bad argument, but only before `--`;
+    /// only the first `--` is special; no arguments at all is the bare usage,
+    /// while flags with no formula say so and get a hint; an empty argument
+    /// is an (empty) formula.
     #[test]
     fn flag_precedence() {
         let run = |f: &str, no_color, dashes| {
@@ -1058,14 +1054,16 @@ mod tests {
             run("-- a", false, true)
         );
         assert_eq!(parse_args(&os(&[""])), run("", false, false));
-        for flags_only in [&[][..], &["--no-color"], &["--"], &["--no-color", "--"]] {
-            assert!(
-                matches!(
-                    parse_args(&os(flags_only)),
-                    Err(Error::Usage { hint: None, .. })
-                ),
-                "{flags_only:?}"
-            );
+        assert!(matches!(
+            parse_args(&[]),
+            Err(Error::Usage { hint: None, .. })
+        ));
+        for flags_only in [&["--no-color"][..], &["--"], &["--no-color", "--"]] {
+            let Err(Error::Usage { msg, hint }) = parse_args(&os(flags_only)) else {
+                panic!("{flags_only:?}")
+            };
+            assert!(msg.starts_with("no formula given\n"), "{msg}");
+            assert!(hint.is_some(), "{flags_only:?}");
         }
     }
 
@@ -1167,6 +1165,10 @@ mod tests {
                 "a count and a seed are plain digits, e.g. tapeout verify 500 --seed 0x5EED",
             ),
             (os(&["--no-color=1", "a&b"]), "use --no-color"),
+            (
+                os(&["--break", "short"]),
+                "add one, e.g. tapeout '(a&b)|~c' --break short",
+            ),
             (
                 vec![not_utf8()],
                 "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;",
