@@ -4,7 +4,7 @@ The pipeline is a library. A judge never sees it. What a judge sees is a process
 
 This chapter builds that layer. It's small, and almost all of it is about the cases where something is wrong.
 
-The code is in `src/main.rs` and `src/error.rs`, with the end-to-end tests in `tests/cli.rs`, as of commit `0030f4f`. Every output block below was pasted from a build of that commit.
+The code is in `src/main.rs` and `src/error.rs`, with the end-to-end tests in `tests/cli.rs`, as of commit `aaa7061`. Every output block below was pasted from a build of that commit.
 
 ## A thin binary
 
@@ -90,6 +90,24 @@ error: unexpected '-' at column 1
 hint: '-' is not an operator here: for NOT write ~a
 ```
 
+There's one more place a flag can go wrong: inside the formula. A flag typed after `--`, or inside the quotes, is formula text by the rules above, so the parser stops at its `-`. The NOT hint would be wrong there, because the word is one of my flags. `flag_in_formula` keeps the parser's error and caret and swaps in a hint that says where the flag goes:
+
+```text
+$ tapeout 'a&b --break short'
+error: unexpected '-' at column 5
+a&b --break short
+    ^
+hint: '--break' is a flag: put it outside the formula's quotes
+
+$ tapeout -- 'a&b' --no-color
+error: unexpected '-' at column 5
+a&b --no-color
+    ^
+hint: '--no-color' is a flag: put it before -- and outside the quotes
+```
+
+The second hint mentions `--` only because the command line had one. Telling someone who never typed `--` to put the flag before it would send them looking for it.
+
 ## One error type, one layout
 
 Every way tapeout can say no is one variant of one enum, `Error`, in `src/error.rs`. I chose one enum for the whole crate over one error type per module because the CLI has exactly one thing to do with an error: print it and pick an exit code. With one enum that's one `match`, and the compiler makes me decide the exit code of every new variant the moment I add it, because `Error::exit_code` matches every variant by name with no `_` arm. A `Box<dyn Error>`, or per-stage types wrapped at the top, would let a new failure slip through with a default exit code nobody chose.
@@ -163,7 +181,12 @@ error: output is just input a: nothing to fabricate
 hint: if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'
 ```
 
-A bare name is almost always that accident, so the hint talks about the shell. But `~~a` and `a&1` reduce to `a` too, and someone who typed those did quote them; the shell advice would only confuse them. So `Error::JustWire` carries a `simplified` flag, and those get `it simplifies to input a; use a formula with a gate, e.g. 'a & b'` instead (`wire_hint_matches_input`). With two or more outputs, the `;` in the formula proves it was quoted, so a bare-wire output among several gets the gate hint, never the shell one. The same goes for anything more than the bare name: in `y = a` the `=` reached me, and in `(a)` or `a;` the bracket or the `;` did, so the shell kept the text. The parser records whether the whole formula was one name and nothing else (`Design::bare_name`), and only that case keeps the shell hint; `JustWire` carries the answer as its `quoted` flag, and the others get the gate hint. The message names the output only if the user did (`output y is just input a`); `(a)` says `output is just input a`, as `a` does. And `verify` in the wrong place gets its own:
+A bare name is almost always that accident, so the hint talks about the shell. Two other kinds of input end in the same error, and the shell advice would only confuse the people who typed them. `Error::JustWire` carries a flag for each:
+
+- **`simplified`**: `~~a` and `a&1` were typed in full and only fold down to `a`. Their hint says what the formula became: `it simplifies to input a; use a formula with a gate, e.g. 'a & b'`.
+- **`quoted`**: in `y = a` the `=` reached me, and in `(a)` or `a;` the bracket or the `;` did, so the shell kept the text. The parser records whether the whole formula was one name and nothing else (`Design::bare_name`), and `quoted` is the opposite of that. These get `an output needs at least one gate; use a formula with a gate, e.g. 'a & b'`. A bare-wire output among several lands here too, because the `;` between the outputs proves the formula was quoted.
+
+Only the bare name keeps the shell hint, and `wire_hint_matches_input` checks all three. The message names the output only if the user did (`output y is just input a`); `(a)` says `output is just input a`, as `a` does. And `verify` in the wrong place gets a hint of its own:
 
 ```text
 $ tapeout -- verify
@@ -181,7 +204,7 @@ Three codes, and the help prints all three:
 - **1**: bad input. The user can fix it, so it always has a hint.
 - **2**: tapeout rejected its own work. The layout I drew failed my own DRC or LVS, a `verify` design failed a check, or a `--break` fault slipped past every check.
 
-The line between 1 and 2 is a line between blame. An exit-2 error is never the user's fault, and the message says so, with no hint, because a hint would suggest the formula needs changing. `report` gives it a different block, the one sketched in its doc comment: the first line says what the check found, the second says it's my bug ("this is a bug in tapeout, not in your formula; no layout was accepted" for a refused layout; a failed `verify` and an uncaught `--break` fault get a second line of their own), then a `repro:` line with the command and the exact build, then where to report it. I can't paste one from a real run: the router doesn't draw layouts its own checks reject, and the sweep, `verify` and the property tests all depend on that. So I build them by hand. `report_exit_2_has_repro_line` checks the DRC and LVS blocks line for line, and `unreachable_failures_still_report` checks that a failed `verify`, an uncaught `--break` fault and a lost `--break` site each exit 2 with the right second line and a repro that reruns exactly that command. `report_exit_codes` checks the exit code of a sample of variants, and the rest are checked where they're built; `exit_code` has no `_` arm, so a new variant can't get a code I didn't choose.
+The line between 1 and 2 is a line between blame. An exit-2 error is never the user's fault, and the message says so, with no hint, because a hint would suggest the formula needs changing. `report` gives it a different block, the one sketched in its doc comment: the first line says what the check found, the second says it's my bug ("this is a bug in tapeout, not in your formula; no layout was accepted" for a refused layout; a failed `verify` and an uncaught `--break` fault get a second line of their own), then a `repro:` line with the command and the exact build, then where to report it. I can't paste one from a real run: the router doesn't draw layouts its own checks reject, and the sweep, `verify` and the property tests all depend on that. So I build them by hand. `report_exit_2_has_repro_line` checks the DRC and LVS blocks line for line, and `unreachable_failures_still_report` checks that a failed `verify`, an uncaught `--break` fault and a lost `--break` site each exit 2 with a repro that reruns exactly that command, and that the first two print their own second line. `report_exit_codes` checks the exit code of a sample of variants, and the rest are checked where they're built; `exit_code` has no `_` arm, so a new variant can't get a code I didn't choose.
 
 The repro line is the one a user pastes into a bug report and into their own shell, so it has to reproduce the bug and do nothing else. `formula_repro` builds `tapeout '<formula>'` only when every byte of the formula is a lowercase letter, a digit or one of `_ ~!&^|()=;` and tab. Inside single quotes, sh-style shells and PowerShell take each of those literally, and none of them is a `'` that would end the quoting early. A formula with a quote, a `$`, a newline or a control character gets no repro line at all, rather than a command that does something other than reproduce the bug. `internal_error_lines_format` tries `a' ; rm -rf ~ '` and `$(x)` among others, and checks that the line is dropped.
 
@@ -251,7 +274,7 @@ Every run must end the way the exit-code table says a user can make it end: 0, o
 
 ## How it's tested
 
-At commit `0030f4f` there are 15 unit tests in `src/main.rs`, 8 in `src/error.rs`, and 51 tests in `tests/cli.rs` that run the real binary, and CI passed on that commit on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
+At commit `aaa7061` there are 15 unit tests in `src/main.rs`, 8 in `src/error.rs`, and 47 tests in `tests/cli.rs` that run the real binary. All of them pass at that commit, on my Linux machine and in CI on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
 
 ## What's next
 

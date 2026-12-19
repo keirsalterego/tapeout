@@ -2,7 +2,7 @@
 
 Every chapter in this part has ended with a check that says pass. In the Precision lane that word has to be read exactly, and a check is only as precise as the statement of what it checked. So this chapter is the other half of every pass line: what each one actually claims, and what tapeout never looked at.
 
-Nothing here is a bug. Each is a line I drew on purpose, and most of them are in the README's "Known limits" too. The facts are as of commit `57f7a65`, and the output blocks are from a build of it.
+Nothing here is a bug. Each is a line I drew on purpose, and most of them are in the README's "Known limits" too. The facts are as of commit `aaa7061`, and the output blocks are from a build of it.
 
 ## What the three lines claim
 
@@ -104,7 +104,7 @@ So a pass covers formulas of that size and nothing bigger. The limits are what m
 
 The checks in this part check tapeout against itself, through code written twice: the union-find referee against the flood-fill extractor, the scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, the parser against the enumerator's masks. Code written twice by the same person can share a misunderstanding. The two extractors both encode my reading of what connects to what: a link needs both sides, a via needs both layers. If that model were wrong about silicon, both would agree, and every sweep would still pass. Independence protects against a slip in one implementation, not against a wrong idea in both.
 
-Random testing is a sample. The default property run is 500 formulas, CI's tier 2 runs 10,000, and the soak was 10 million fuzz inputs. Only the formulas with at most 3 operators over `a, b, c` were checked exhaustively, against a truth table worked out without the parser. A formula with 8 operators over 4 inputs is checked against the parser's own reading of it. The print-and-parse round trip and the precedence unit tests cover the parser's reading, but for the larger formulas they're the only cover it has.
+Random testing is a sample. The default property run is 500 formulas, CI's tier 2 runs 10,000, and the soak was 10 million fuzz inputs. Only the small formulas were checked exhaustively, against a truth table worked out without the parser: every one with at most 3 operators over `a, b, c`, and every one with at most 2 once `0` and `1` are leaves too. A formula with 8 operators over 4 inputs is checked against the parser's own reading of it. The print-and-parse round trip and the precedence unit tests cover the parser's reading, but for the larger formulas they're the only cover it has.
 
 The sweep tries single edits only, of a few kinds, near the metal, plus 64 random ones per layout. It doesn't try pairs. And `tapeout verify` printing PASS means those designs, from that seed, passed. Another seed is another sample, which is why the seed is printed and why one argument changes it.
 

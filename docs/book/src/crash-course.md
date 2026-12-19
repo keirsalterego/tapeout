@@ -162,7 +162,7 @@ If NANDs are cheap, it pays to write a formula in terms of them. The tool for th
 ~(x | y)  =  ~x & ~y
 ```
 
-Call the AND part x, so the formula is `x | ~c`. The upper law, read from right to left with ~x in place of x, says `x | ~c = ~(~x & c)`. And `~x` is `~(a & b)`, which is a NAND of a and b. Putting those together:
+Call the AND part x, so the formula is `x | ~c`. Take the upper law, put ~x in place of x and c in place of y, and read it from right to left: `~~x | ~c = ~(~x & c)`. Two NOTs cancel, so the left side is `x | ~c`, our formula. And `~x` is `~(a & b)`, which is a NAND of a and b. Putting those together:
 
 ```text
 (a&b) | ~c   =   ~( ~(a&b) & c )   =   NAND( NAND(a, b), c )
@@ -250,7 +250,7 @@ tapeout's grid has no widths or spacings to get wrong, because every wire is exa
 - **dangling**: a stub of wire connects to nothing;
 - **via**: a via is missing its metal on one of the two layers.
 
-In a production flow, shorts and opens are usually reported by the next check, LVS, rather than by DRC. tapeout's DRC reports them itself, alongside the other wiring rules. The DRC chapter has the details.
+In a production flow, shorts and opens are usually reported by the next check, LVS, rather than by DRC. tapeout's DRC reports them itself, alongside the other wiring rules. The chapter on extraction and DRC has the details.
 
 ## Checking the layout: extraction and LVS
 
@@ -335,7 +335,7 @@ So three patterns are forced. Between them they detect `a/0`, `b/0`, `n3/1` and 
 
 The minimum is four patterns, for example `000`, `011`, `101` and `111`. No set of three can work: every complete set contains the three forced patterns, so the only three-pattern candidate is those three, and they miss `c/1`. That's the introduction's last line: `4 tests catch all 10 catchable stuck wires; no 3 can`.
 
-There are three equally small sets, one for each choice of the fourth pattern. tapeout always picks the same one, by a fixed rule that the test-generation chapter explains. For a circuit with 8 input patterns, testing half of them is a modest saving. For the 64-input block above, the gap between all patterns and a small test set is the gap between centuries and a moment.
+There are three equally small sets, one for each choice of the fourth pattern. tapeout always picks the same one, by a fixed rule that the factory-test chapter explains. For a circuit with 8 input patterns, testing half of them is a modest saving. For the 64-input block above, the gap between all patterns and a small test set is the gap between centuries and a moment.
 
 ### Two results from the textbooks
 
@@ -345,7 +345,7 @@ A two-input NAND, with inputs a and b and output y, has six faults: `a/0`, `a/1`
 
 The same argument works for an AND gate with n inputs. The all-ones pattern is the only one that detects any input stuck at 0, and the output stuck at 0. For each input, the pattern with that input at 0 and every other input at 1 is the only one that detects that input stuck at 1. That's n + 1 patterns, all forced, and together they also catch the output stuck at 1. So an n-input AND needs exactly n + 1 tests. The mirror-image argument, with the roles of 0 and 1 swapped, gives the same count for an n-input OR.
 
-These are standard results. For a fuller treatment of faults and test generation, Abramovici, Breuer and Friedman's *Digital Systems Testing and Testable Design* is a classic textbook. The test-generation chapter checks tapeout against both results.
+These are standard results. For a fuller treatment of faults and test generation, Abramovici, Breuer and Friedman's *Digital Systems Testing and Testable Design* is a classic textbook. The factory-test chapter checks tapeout against both results.
 
 ## The whole path, once more
 

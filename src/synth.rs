@@ -213,8 +213,7 @@
 //!   output, never an input, and never another output's. With one output and
 //!   no name in the formula, the output is called `out`.
 //!
-//! Nothing outside the parser assumes there is only one output: the full
-//! adder has two.
+//! No stage assumes there is only one output: the full adder has two.
 
 use crate::error::Error;
 use crate::parse::{DEFAULT_OUTPUT, Design, Expr, bit, vars};
@@ -392,9 +391,9 @@ impl Netlist {
 ///
 /// The output's name is in the first two errors whenever the user gave one
 /// (several outputs, or one written `y = …`), so the message can say which
-/// output is at fault, and for a wire typed as more than the bare name
-/// (`(a)`), which can't be the shell's doing. Otherwise the default `out`
-/// goes unnamed.
+/// output is at fault; a lone output called `out`, typed or default, goes
+/// unnamed. A wire error also says whether the wire was typed as more than
+/// the bare name (`(a)`, `y = a`), which can't be the shell's doing.
 ///
 /// # Examples
 ///
@@ -722,8 +721,10 @@ fn emit(e: &Expr, neg: bool, inputs: &[String], gates: &mut Vec<Gate>) -> NetId 
 /// the gates are in topological order, so every gate's inputs already hold
 /// their values when its turn comes. That is the whole simulator. Each gate's
 /// logic is [`GateKind::eval`], the root of trust that synthesis checks, LVS
-/// and the scalar fault simulator share (ATPG's bit-parallel simulator has
-/// its own word operators, cross-checked against the scalar one).
+/// and the scalar fault simulator share. ATPG (automatic test pattern
+/// generation, the stage that works out the factory test) has a
+/// bit-parallel simulator with its own word operators, cross-checked
+/// against the scalar one.
 ///
 /// LVS runs this on netlists rebuilt from a drawn layout, which may be
 /// broken in ways a synthesised netlist never is. So nothing here can panic
@@ -986,7 +987,8 @@ mod tests {
 
     /// Synthesis shares no gates, the first of the README's Known limits:
     /// a subformula used twice is built twice, `~a` in `~a&b | ~a&c` and
-    /// `a^b` in the full adder (two in the sum's chain, one in the carry).
+    /// `a^b` in the full adder (once in the sum's chain of two XORs, once
+    /// more in the carry: three XR2 cells).
     #[test]
     fn no_gate_sharing() {
         let count = |n: &Netlist, k: GateKind| n.gates.iter().filter(|g| g.kind == k).count();

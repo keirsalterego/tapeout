@@ -1,6 +1,6 @@
 # Planting a fault on purpose: --break
 
-"DRC and LVS found nothing" reads the same whether the checkers work or never look. The test suite shows they work by breaking tens of thousands of layouts, but a judge holding only the binary can't see the test suite. `--break` puts one of those experiments in the user's hands: build the chip, damage it in a known way, draw the damage, and show which check found it.
+"DRC and LVS found nothing" reads the same whether the checkers work or never look. The test suite shows they work by breaking thousands of layouts, but a judge holding only the binary can't see the test suite. `--break` puts one of those experiments in the user's hands: build the chip, damage it in a known way, draw the damage, and show which check found it.
 
 ```text
 tapeout '(a&b)|~c' --break short
@@ -8,7 +8,7 @@ tapeout '(a&b)|~c' --break short
 
 There are four kinds of damage, and between them they reach all three checks: DRC catches two, LVS one and the factory test one. That last part is the point. A demonstration where DRC catches everything would show that DRC works; this one shows why each check exists.
 
-The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of commit `b0a4150`. Every output block below is from a build of that commit.
+The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of commit `aaa7061`. Every output block below is from a build of that commit.
 
 ## The four kinds
 
@@ -19,7 +19,7 @@ The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of c
 | `swap` | the two inputs of one gate exchanged *before* routing | LVS: structural |
 | `stuck` | one wire inside the chip held at 0 or 1 | the factory test |
 
-`short` and `open` are wiring mistakes in the drawing: a strip of metal that ties two nets together, a wire that stops short of its pin. On silicon a speck of dust can make the same shapes, but DRC never sees silicon. It reads the layout before anything is made, so here they stand for the mistakes a router or a hand edit can make, which is how `--help` describes them. `swap` is a design mistake too, a gate wired the wrong way round, and it's the one fault that needs both checkers to exist. `stuck` is the only one that happens to a single chip off the line, the kind of defect the factory test was built for, and the drawing for it is undamaged: the design is right, one die is wrong.
+`short` and `open` are wiring mistakes in the drawing: a strip of metal that ties two nets together, a wire that stops short of its pin. On silicon a speck of dust can make the same shapes, but DRC never sees silicon. It reads the layout before anything is made, so here they stand for the mistakes a router or a hand edit can make, which is why `--help` calls the short a design bug. `swap` is a design mistake too, a gate wired the wrong way round, and it's the one fault that needs both checkers to exist. `stuck` is the only one that happens to a single chip off the line, the kind of defect the factory test was built for, and the drawing for it is undamaged: the design is right, one die is wrong.
 
 ## Where the fault goes
 
@@ -135,6 +135,8 @@ Look at the top two rows. In the clean drawing, `a`'s top row (row 0) ran from x
 
 Only LVS can object, because only LVS never reads the labels. It rebuilds the netlist from the metal and compares it with synthesis's, pin by pin. And the functional check alone would have passed this chip: a NAND gives the same answer with its inputs swapped. The structural check refuses it anyway, because the same swap on a gate that does care would change the answer, and the message says both things.
 
+The remark about the functional check sits on a line of its own, under the message, so the block fits 80 columns. Names can be up to 8 characters, and with long ones a `planted:`, DRC or LVS line would still run past 80, so `render_break` folds any such line between words and continues it under the message column. `break_verdict_lines` runs all four kinds on a design with 8-character names and checks that no line is wider than 80.
+
 ## stuck: the factory test
 
 The fourth kind plants nothing in the metal. It picks a wire inside the chip, holds it at a fixed value, and runs the factory test against the faulty chip:
@@ -196,7 +198,7 @@ The examples in this chapter are one formula. `every_kind_is_caught_on_the_examp
 
 ## How it's tested
 
-At commit `0030f4f` there are 7 tests in `src/plant.rs`, 6 `--break` tests in `tests/cli.rs` (`break_verdict_lines`, `break_marks_the_spot`, `break_no_site_exit_1`, `break_unknown_kind_usage`, `break_kinds_in_help` and `break_stuck_caught_on_examples`), and the property above. CI passed on that commit, tier 2 included.
+At commit `aaa7061` there are 7 tests in `src/plant.rs`, 6 `--break` tests in `tests/cli.rs` (`break_verdict_lines`, `break_marks_the_spot`, `break_no_site_exit_1`, `break_unknown_kind_usage`, `break_kinds_in_help` and `break_stuck_caught_on_examples`), and the property above, and CI passed on that commit on Linux, macOS and Windows.
 
 ## What's next
 

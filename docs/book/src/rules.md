@@ -13,7 +13,7 @@ These are the limits a user meets. tapeout checks the length before anything els
 | 1 | Formula length | at most 256 bytes |
 | 2 | Nesting depth | at most 32; every `(` and every `~` or `!` counts one level |
 | 3 | Names | a lowercase letter, then lowercase letters, digits or `_`; at most 8 characters (`a1` and `b0` are fine); `n` followed only by digits is later reserved for the chip's internal wires |
-| 4 | Outputs | one for now; a two-output design such as a full adder is planned, with every output named |
+| 4 | Outputs | one for now; a two-output design such as a full adder is planned, with every output named. (Built since: outputs are separated by `;`, each one named, and only the gate limit caps how many.) |
 | 5 | Distinct inputs | at most 4 |
 | 6 | Gates after synthesis | at most 8 |
 
@@ -88,7 +88,7 @@ The model is the same as for this book: Philipp Oppermann's posts, which teach t
 
 ### Size
 
-Before kickoff I set myself at most 3,500 lines of code in `src/`, at most 500 in any one module, and at most 60 in any one function, counting only code outside the tests, so comments, blank lines and tests are free. The function limit is the clippy lint above, and every push checks it. The module limit held: the largest, `src/main.rs`, has 466 lines of code outside its tests. The total didn't. `src/` ended with 3,990 lines of code outside tests, and commit `b22f4b4` brought it back under 4,000; the README's code tour gives the command, and `readme_line_counts_match_the_code` keeps that number measured. I want a program a judge can read end to end.
+Before kickoff I set myself at most 3,500 lines of code in `src/`, at most 500 in any one module, and at most 60 in any one function, counting only code outside the tests, so comments, blank lines and tests are free. The function limit is the clippy lint above, and every push checks it. The module limit held: the largest, `src/main.rs`, has 466 lines of code outside its tests. The total didn't. The full adder, `verify`, `--break` and the hint tables took `src/` past 3,500, and partway through the build I raised that limit to 4,000 instead of cutting features. Commit `b22f4b4` trimmed three lines to get back under the new limit, and `src/` now has 3,990 lines of code outside tests; the README's code tour gives the command, and `readme_line_counts_match_the_code` keeps that number measured. I want a program a judge can read end to end.
 
 ### No clocks in tests
 

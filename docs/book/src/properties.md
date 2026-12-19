@@ -4,7 +4,7 @@ Every chapter in Part II ended with unit tests, and every one of those tests che
 
 A property test states something that must hold for *every* input, and then checks it on as many generated inputs as the time budget allows. "Printing a formula and parsing it back gives the same formula." "The gates compute the formula on every row." "Every planted fault is caught." This chapter is about those properties, the corpus they run over, the oracles that don't trust tapeout's own code, and the fuzzers that hunt for a panic.
 
-The code is in `tests/properties.rs`, `tests/oracles.rs` and `src/generate.rs`, as of commit `0030f4f`.
+The code is in `tests/properties.rs`, `tests/oracles.rs` and `src/generate.rs`, as of commit `aaa7061`.
 
 ## Random formulas, as text
 
@@ -16,7 +16,7 @@ The property tests, `tapeout verify` and the fuzzers all draw formulas from one 
 
 The work happens in `gen_node`, which builds a formula with exactly `size` operators by recursion: one time in four a NOT (written `~` or `!` at random, always wrapped in parentheses), otherwise a binary operator with the remaining operators split at random between its two sides, which makes both lopsided chains and balanced trees likely. A leaf is one of `a` to `d`, or one time in ten a constant `0` or `1`, so constant folding gets exercised all the time.
 
-The generator writes **text**, not syntax trees, and that's the most important choice in it. The text is what a user types, so every generated case goes through the lexer and the parser too: spaces around an operator or not, `~` or `!`, and, half the time, no parentheses around a binary expression, leaving precedence to decide what it means. That means the formula may parse to a different tree than the one the generator had in mind. I never compare the two. The oracle is always the parsed formula itself, evaluated row by row, against the chip. So I'm free to drop parentheses at random and let the parser's precedence rules take the blame if they're wrong.
+The generator writes **text**, not syntax trees, and that's the most important choice in it. The text is what a user types, so every generated case goes through the lexer and the parser too: spaces around an operator or not, `~` or `!`, and, half the time, no parentheses around a binary expression, leaving precedence to decide what it means. That means the formula may parse to a different tree than the one the generator had in mind. I never compare the two. The oracle, the thing a test takes as the right answer, is always the parsed formula itself, evaluated row by row, against the chip. So I'm free to drop parentheses at random and let the parser's precedence rules take the blame if they're wrong.
 
 The alternative was generating `Expr` trees directly and printing them. That would have been simpler to write, but every generated case would have had exactly the spacing and parentheses of my own printer, and the parser would only ever have seen one style.
 
@@ -34,9 +34,9 @@ Case `i` of `n` gets seed `splitmix64(splitmix64(base) ^ i)` (`case_seed`; the v
 
 Before the generated cases come the lines of `tests/regressions.txt`: formulas that once broke something, or edge cases I wanted checked on every run from the start. A tautology, `a | ~a`, which is built rather than rejected. An input that folds away (`a & 0 | b & c`) and one that cancels out (`a & (b | ~b)`). Two vias of different nets that end up side by side. The widest single-output design that fits 8 gates, `a^b^c^d^a^b^c^d^a`. Names with digits and underscores. They come first so that a known bug fails on its own readable formula before anything random runs, and `regressions_corpus_passes` runs the five per-design properties on them at once. The file's own header sets the rule for the future: a formula a property test finds goes in with the date, the seed and what broke, and a unit test for it goes into the module that owns the bug.
 
-The corpus is built once per test run and kept in a `OnceLock`, so each formula goes through the pipeline once however many properties look at it. That's what makes it affordable for ten properties to share 500 formulas inside CI's 30-second budget.
+The corpus is built once per test run and kept in a `OnceLock`, so each formula goes through the pipeline once however many properties look at it. That's what makes it affordable for ten tests to share 500 formulas inside CI's 30-second budget.
 
-Two details there came from thinking about how a judge would run it. A malformed `TAPEOUT_CASES` fails the test at once with a message, never a silent fallback to 500: someone who types `TAPEOUT_CASES=1e6` should not see a green run of the wrong size. And every property failure ends with the same three lines, the problem, the case and its formula, and the exact command that reruns it:
+Two details there came from thinking about how a judge would run it. A malformed `TAPEOUT_CASES` fails the test at once with a message, never a silent fallback to 500: someone who types `TAPEOUT_CASES=1e6` should not see a green run of the wrong size. And a property that fails on a formula ends with the same three lines, the problem, the case and its formula, and the exact command that reruns it:
 
 ```text
   rerun: TAPEOUT_SEED=0x5EED TAPEOUT_CASES=500 cargo test --test properties prop_synth_preserves_function
@@ -62,7 +62,7 @@ The printer puts in only the parentheses the parser's precedence needs. A child 
 
 **Every planted fault is caught** (`prop_every_planted_fault_caught`). All four `--break` kinds on every accepted design: caught, or cleanly refused for having no site. The `--break` chapter describes it.
 
-**The referee agrees with the extractor** (`prop_oracle_agrees_with_extract`). The union-find partition and the flood-fill extractor connect the same pins on every accepted layout, as the sweep chapter needs them to.
+**The referee agrees with the extractor** (`prop_oracle_agrees_with_extract`). The referee is a second extractor, a union-find written apart from the flood-fill one the checks use; the next chapter introduces it. The two must connect the same pins on every accepted layout, as the sweep needs them to.
 
 **Every verdict line fits 80 columns** (`verdict_lines_fit_80_cols`). The verdict lines are what a judge reads first, and a wrapped line is harder to read.
 
@@ -80,17 +80,17 @@ The properties above check tapeout against itself: synthesis against the parser'
 {{#include ../../../tests/oracles.rs:truth_tables}}
 ```
 
-The full adder's table isn't written out at all: it's arithmetic, `2·co + s = a + b + c`, an oracle anyone can check in their head.
+Two tables aren't written out at all, because they're arithmetic: the full adder's is `2·co + s = a + b + c`, and the comparator's is `eq = (a == b)` on two 2-bit numbers. Anyone can check those in their head.
 
 **Metamorphic properties**: pairs of inputs whose answers must relate in a known way, for reasons that have nothing to do with how tapeout works. The first two run on 300 generated designs; the De Morgan check draws 1,000 random pairs of its own and must compare more than 200 of them.
 
-- `prop_rename_vars`: renaming the inputs a→h, b→g, c→f, d→e reverses their order, so with two or four inputs every input moves to a different pin row (with three, all but the middle one) and the layout really changes. The gate count, the factory test's size and the verdict must not.
+- `prop_rename_vars`: renaming the inputs a→h, b→g, c→f, d→e reverses their order, so with two or four inputs every input moves to a different pin row (with three, all but the middle one) and the layout really changes. The gate count and the factory test's size must not, and the renamed design must still pass.
 - `prop_whitespace_invariant`: a space after every operator and bracket and a tab in front can't change a single byte of the output.
 - `prop_demorgan_equivalent`: `~(x&y)` and `~x|~y` are the same function, so tapeout must accept or reject both alike and, when it accepts, draw two chips with the same truth table.
 
 **The two fault simulators agree** (`injection_matches_fault_sim_on_designs`): on every fault of 300 designs, forcing the wire in the scalar simulator changes the output on exactly the rows the bit-parallel one said.
 
-And two tests that check the test machinery. `generator_reaches_every_feature` fails if the generator stops making any of the shapes the checks need to see: all four gate kinds, a wire that fans out, a redundant stuck wire, a design of the full 8 gates, `!` as well as `~`, named outputs and two outputs. A generator that quietly stopped making one of these would leave a hole in every random test at once. `many_outputs_pass` goes past the generator's two outputs, to designs with three to eight.
+And two tests that check the test machinery. `generator_reaches_every_feature` fails if the generator stops making any of the shapes the checks need to see: all four gate kinds, a wire that fans out, a redundant stuck wire, a design of the full 8 gates, `!` as well as `~`, named outputs and two outputs. A generator that quietly stopped making one of these would leave a hole in every random test at once. `many_outputs_pass` goes past the generator's two outputs, to designs with three, four and eight.
 
 ## Every small formula there is
 
@@ -129,7 +129,7 @@ CI passed on commit `0030f4f`, tier 2 included.
 
 A test suite can pass because the code is right or because the tests are weak, and from the outside the two look the same. Two things in this project push back on that. The first is in this chapter already: the guards like `prop_at_least_half_accepted` and `generator_reaches_every_feature`, which fail when a test would otherwise pass on nothing.
 
-The second is mutation testing: a tool changes the code in small ways, flipping a comparison or deleting a line, and reruns the tests; a change no test notices is a gap. A partial mutation run during the event found a few, and commit `8d2d2b2` added the tests that kill them. The sweep chapter has another example: weakening the referee's mutual-link rule to "either side" passed every test until commit `cd35920` gave it single-bit edits. Late on the second day a full run at `327ec45` scored 98.1% and left 25 survivors. Five were real gaps, now tested: an error that named no output when the user had named one, a DP cost nothing checked against the gates it builds, a quote hint, and two more. The rest could never be caught, because the mutant computes the same thing, mostly `|` turned into `^` on bits that never overlap. Rather than tell the tool to skip them, I rewrote each spot so the mutant doesn't exist, and only where the code reads as well or better: sums of distinct bits, literal masks, a barycenter that turned out to be one row, and an input check that walks each row with the input off against the same row with it on. The run at `0391f8d` catches all 1,262 that compile. The tool runs from outside the project and never becomes a dependency.
+The second is mutation testing: a tool changes the code in small ways, flipping a comparison or deleting a line, and reruns the tests; a change no test notices is a gap. A partial mutation run during the event found a few, and commit `8d2d2b2` added the tests that kill them. The sweep chapter has another example: weakening the referee's mutual-link rule to "either side" passed every test until commit `cd35920` gave it single-bit edits. Late on the second day a full run at `327ec45` scored 98.1% and left 25 survivors. Four were real gaps, now tested. Two were in an error that named no output when the user had named one (`errors_name_a_named_output`). One was the cost that synthesis's dynamic program gives a formula, which nothing compared with the gates it then builds; `generated_formulas_keep_their_function` now checks the two are equal on every design it builds from its 500 generated formulas. The last was the hint for a `"` in the middle of a formula, which no test told apart from the hint for one at the very start. The other 21 could never be caught, because the mutant computes the same thing: ten of them were `|` turned into `^` on bits that never overlap. Rather than tell the tool to skip them, I rewrote each spot so the mutant doesn't exist, and only where the code reads as well or better: sums of distinct bits, literal masks, a barycenter that turned out to be one row, a row bounds check that repeated what the lookup after it already refuses, and an input check that walks each row with the input off against the same row with it on. The run at `0391f8d` made 1,330 mutants and the tests catch all 1,262 that compile, 3 of them by hanging in a loop until the timeout, which counts as caught. The tool runs from outside the project and never becomes a dependency.
 
 ## What's next
 

@@ -1,6 +1,6 @@
 # Introduction
 
-tapeout is a command-line program I'm building for Code Olympics Winter 2026, a 72-hour competition held from 18 to 21 December 2026. You give it a boolean formula such as `(a&b)|~c`. It turns the formula into logic gates, gives each gate a place on a grid, draws the wires between them on two layers of metal, and shows you the result in your terminal. Then it checks its own drawing, reading nothing but the geometry: once against the wiring rules, and once against your formula, on every possible input. Last, it works out the smallest set of test inputs that catches every stuck wire that can change the answer, and it checks the smaller sets to show that none of them is enough.
+tapeout is a command-line program I'm building for Code Olympics Winter 2026, a 72-hour competition held from 18 to 21 December 2026. You give it a boolean formula such as `(a&b)|~c`. It turns the formula into logic gates, gives each gate a place on a grid, draws the wires between them on two layers of metal, and shows you the result in your terminal. Then it checks its own drawing, reading nothing but the geometry: once against the wiring rules, and once against your formula, on every possible input. Last, it works out the smallest set of test inputs that catches every stuck wire (a wire that a manufacturing defect has left permanently at 0 or at 1) that can change the answer, and it checks the smaller sets to show that none of them is enough.
 
 My short version: formula in, chip out, proof attached.
 
@@ -42,7 +42,7 @@ ATPG  pass  factory test: 4 tests catch all 10 catchable stuck wires; no 3 can
 
 In plain words: no piece of metal breaks a wiring rule; the circuit read back from the metal has the right pins and gives the right answer on all 8 input patterns; and 4 tests, each one whole input pattern, catch all 10 stuck wires that can be caught, while no set of 3 does. The crash course works out the 10 and the 4 by hand, so you can check the line yourself.
 
-The first version printed a different last line: `4 inputs catch all 10 catchable stuck wires, 3 can't` (it's in `src/render.rs` at the tag `v0.0.1-mvp`). The hostile tester read "3 can't" as three wires that can't be caught, so commit `1752c8c` changed it to the line above, which also says "tests" to match the `tests` line printed above it.
+The first version printed a different last line: `4 inputs catch all 10 catchable stuck wires, 3 can't` (it's in `src/render.rs` at the tag `v0.0.1-mvp`). The hostile tester read "3 can't" as three wires that can't be caught, so commit `1752c8c` changed it to the line above, which also says "tests" to match the `tests` line the program prints just above these three.
 
 ## Who this book is for
 

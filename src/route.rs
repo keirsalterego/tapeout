@@ -26,7 +26,8 @@
 //! `W` bits on M1; a wire that ends in the tile sets only one. Two neighbouring
 //! tiles are connected on a layer only when **both** point at each other (the
 //! east tile's `W` bit and the west tile's `E` bit), the "mutual" rule the
-//! extractor and DRC use.
+//! next two stages use: the extractor, which re-reads the metal, and DRC
+//! (design rule checking), which judges it against the wiring rules.
 //!
 //! # Why the grid stores no net ids
 //!
@@ -273,12 +274,13 @@ impl Grid {
         self.h
     }
 
-    /// Where `(x, y)` sits in `tiles`, or `None` off the die. Only the column
-    /// needs checking: the tiles are one row-major `Vec`, so a column past
-    /// the edge would wrap onto the next row, while a row at or past `h`
-    /// lands past the end, where `get` already says `None`. I used to check
-    /// the row too, and a mutation run showed that check could never change
-    /// an answer. Checked arithmetic keeps a huge `y` from overflowing.
+    /// Where `(x, y)` sits in `tiles`, or `None` for a column off the die.
+    /// A row off the die still gets an index, and that is safe: the tiles
+    /// are one row-major `Vec`, so a column past the edge would wrap onto
+    /// the next row, while a row at or past `h` lands past the end, where
+    /// the callers' `get` already says `None`. I used to check the row too,
+    /// and a mutation run showed that check could never change an answer.
+    /// Checked arithmetic keeps a huge `y` from overflowing.
     fn index(&self, x: usize, y: usize) -> Option<usize> {
         y.checked_mul(self.w)?.checked_add(x).filter(|_| x < self.w)
     }
@@ -410,7 +412,7 @@ pub fn route(n: &Netlist, p: Placement) -> Layout {
 // ANCHOR_END: route
 
 // ANCHOR: assign_tracks
-/// Assigns every track its column, in the fixed order described above.
+/// Assigns every track its column, in the fixed order described here.
 ///
 /// A pin belongs to the gap that holds its **access tile**, the tile beside
 /// it on its outward side. In each gap, offset 0 (the access tiles of the west
@@ -543,7 +545,8 @@ mod tests {
     /// One step past the east edge is off the die, not the next row's first
     /// tile: the row-major index of `(w, y)` is `(0, y + 1)`'s, so only the
     /// bounds check tells them apart. Same for `at_mut`, and for the south
-    /// edge, where the index would run off the end of the tiles.
+    /// edge, where the index runs off the end of the tiles, so `get` already
+    /// says `None`; a row so large that `y * w` overflows is off the die too.
     #[test]
     fn at_is_none_one_past_each_edge() {
         let mut g = Grid::new(3, 2);
@@ -554,6 +557,7 @@ mod tests {
         assert!(g.at_mut(0, 2).is_none());
         assert_eq!(g.at(2, 1).map(|t| t.m1), Some(0));
         assert_eq!(g.at(0, 1).map(|t| t.m1), Some(1));
+        assert_eq!(g.at(0, usize::MAX), None);
     }
 
     /// The side bits are four distinct single bits, M1 uses only E and W, M2
@@ -796,20 +800,6 @@ mod tests {
     }
     // ANCHOR_END: grid_has_no_net_ids
 
-    /// One column past the right edge is off the die, and so is one row
-    /// past the bottom. The tiles are one flat row-major `Vec`, so without
-    /// the `x < w` check `(w, 0)` would land on the first tile of row 1
-    /// instead of returning `None`; the row needs no check of its own, and a
-    /// row so large that `y * w` overflows is off the die too.
-    #[test]
-    fn one_past_the_right_edge_is_off_the_die() {
-        let mut g = Grid::new(2, 2);
-        assert_eq!((g.at(2, 0), g.at(0, 2)), (None, None));
-        assert!(g.at_mut(2, 0).is_none() && g.at_mut(0, 2).is_none());
-        assert_eq!(g.at(1, 1), Some(Tile::default()));
-        assert_eq!(g.at(0, usize::MAX), None);
-    }
-
     /// The hero's vias, derived by hand from the fixed track order.
     /// Gap 0 holds the source tracks of a, b, c (x = 2, 3, 4, by pin row) and
     /// the sink tracks of a, b (x = 5, 6, by topmost sink row); gap 1 holds
@@ -840,8 +830,8 @@ mod tests {
         );
     }
 
-    /// The router wires pins by their placement labels, never by the netlist
-    ///. `--break swap` relies on it: with the A and B labels of the
+    /// The router wires pins by their placement labels, never by the
+    /// netlist. `--break swap` relies on it: with the A and B labels of the
     /// hero's first NAND exchanged, the wiring changes, and every labelled
     /// pin is still connected to exactly its own net.
     #[test]

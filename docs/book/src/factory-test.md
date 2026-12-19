@@ -2,7 +2,7 @@
 
 DRC and LVS prove that the drawing is right. They say nothing about any one chip that comes out of the factory. This chapter builds the last stage that decides anything: the factory test. It lists every way a single wire can be stuck, finds every input row that would expose each one, and then picks the fewest rows that expose them all, proving no smaller set does.
 
-The crash course did all of this by hand for `(a&b)|~c` and got 10 faults and 4 tests. Here's the program agreeing. These are the lines under the drawing and its key, from a build of commit `57f7a65`; the first and the last are this chapter's:
+The crash course did all of this by hand for `(a&b)|~c` and got 10 faults and 4 tests. Here's the program agreeing. These are the lines under the drawing and its key, from a build of commit `aaa7061`; the first and the last are this chapter's:
 
 ```text
 tests (a b c): 000 101 011 111
@@ -11,7 +11,7 @@ LVS   pass  the drawn chip computes your formula (pins + 8/8 rows)
 ATPG  pass  factory test: 4 tests catch all 10 catchable stuck wires; no 3 can
 ```
 
-The code is in `src/atpg.rs`, as of commit `57f7a65`. ATPG stands for automatic test pattern generation; in tapeout it means exhaustive fault simulation plus an exact minimum test set, and the rest of this chapter is what that phrase means.
+The code is in `src/atpg.rs`, as of commit `aaa7061`. ATPG stands for automatic test pattern generation; in tapeout it means exhaustive fault simulation plus an exact minimum test set, and the rest of this chapter is what that phrase means.
 
 ## The fault list
 
@@ -43,13 +43,15 @@ To find the rows that catch a fault, the program simulates the circuit with the 
 {{#include ../../../src/atpg.rs:simulate_rows}}
 ```
 
+The code builds each input's word as a sum, one power of two per row where the input is 1. The rows are distinct bits, so adding them sets each one, and for input 0 the sum comes to `0xAAAA`.
+
 The fault goes in by forcing a value. A stem fault replaces a net's word with all zeros or all ones the moment the net is computed, so every reader sees it. A branch fault replaces the word only where its own gate reads that pin; the net's other readers still see the real value. Then the program XORs the faulty outputs with the good ones, ORs the outputs together (the tester compares every pin, so a difference on any output counts), and keeps only the bits of rows that exist. The result is the fault's **detect set**: bit `r` is set when row `r` catches it. This is parallel-pattern simulation, a textbook technique; run one fault at a time, as here, it's called PPSFP, parallel-pattern single-fault propagation.
 
 A second simulator, `simulate_with_fault`, does the same job the slow way, one row and one `bool` per net. It exists to disagree with the fast one if either is wrong. `prop_fault_sim_matches_literal_injection` requires them to find the same detect set for every fault of every netlist in a large set: the examples, the adders, hand-derived netlists and 300 random ones.
 
 ## Faults no test can catch
 
-Some faults change nothing an output can show. Here's `a | ~a`, which synthesis builds as `NAND(INV(a), a)` and whose output is always 1 (commit `57f7a65`, the drawing and the key line left out):
+Some faults change nothing an output can show. Here's `a | ~a`, which synthesis builds as `NAND(INV(a), a)` and whose output is always 1 (commit `aaa7061`, the drawing and the key line left out):
 
 ```text
 $ tapeout --no-color 'a | ~a'
@@ -80,7 +82,7 @@ cov[0] = no faults
 cov[m] = cov[m without its lowest row] | row_cov[lowest row of m]
 ```
 
-Clearing the lowest set bit, `m & (m - 1)`, always gives a smaller number, so each entry is one OR with an entry already filled in. The table is at most 65,536 `u64`s, 512 KiB. Then it takes the mask with the fewest rows that catches every catchable fault, and among equals the smallest mask, so the answer is the same on every run. For the running example that rule picks `000` as the fourth test, out of the three the crash course found.
+Clearing the lowest set bit, `m & (m - 1)`, always gives a smaller number, so each entry is one OR with an entry already filled in. The table is at most 65,536 `u64`s, 512 KiB. Then it takes the mask with the fewest rows that catches every catchable fault, and among equals the smallest mask, so the answer is the same on every run. The `unwrap_or(usize::MAX)` at the end of the search is never used: the set of every row always catches everything catchable, so the search can't come back empty. I still had to give it a value, and I chose every bit set, which reads as "every row", a test set that is too big but never wrong. For the running example that rule picks `000` as the fourth test, out of the three the crash course found.
 
 The `tests` line prints the rows in ascending order, each written with the inputs in their listed order, leftmost. Row numbers put `a` in the lowest bit, so `101` (a = 1, b = 0, c = 1) is row 5 and comes before `011`, row 6. `atpg_prints_inputs_in_order` pins that: `a & ~b` must print its forced row as `10`, never `01`.
 
@@ -94,7 +96,7 @@ The verdict line didn't always read this way. It used to say `4 inputs catch all
 
 ## Seeing it catch something
 
-A test set is only worth something if it fails a broken chip. `--break stuck`, from Part III, shows that on one. It holds one wire inside the chip at a fixed value and runs the four tests against it, row by row, the way a tester on the factory floor would. Here are the lines under the drawing and its key:
+A test set is only worth something if it fails a broken chip. `--break stuck`, from Part III, shows that on one. It holds one wire inside the chip at a fixed value and runs the four tests against it, row by row, the way a tester on the factory floor would. Here are the lines under the drawing and its two key lines, from the same build:
 
 ```text
 $ tapeout --no-color '(a&b)|~c' --break stuck
@@ -128,9 +130,9 @@ LVS   pass  the drawn chip computes your formula (pins + 16/16 rows)
 ATPG  pass  factory test: 5 tests catch all 18 catchable stuck wires; no 4 can
 ```
 
-Each row with a single 0, plus all ones: the textbook answer, from a program that was never told it. (Those are the lines under the key, from commit `57f7a65`; the drawing is left out.)
+Each row with a single 0, plus all ones: the textbook answer, from a program that was never told it. (Those are the lines under the key, from commit `aaa7061`; the drawing is left out.)
 
-`hero_atpg_vectors` pins the running example's four rows, `atpg_minimum_sizes` pins the 2-bit equality comparator from the README (4 of its 16 rows for 14 faults), and `two_output_any_bit_detects` checks the adders, where a fault in the carry logic must count as caught on the carry pin even when the sum is fine. At commit `57f7a65` the module has 17 tests, and CI passed on that commit.
+`hero_atpg_vectors` pins the running example's four rows, `atpg_minimum_sizes` pins the 2-bit equality comparator from the README (4 of its 16 rows for 14 faults), and `two_output_any_bit_detects` checks the adders, where a fault in the carry logic must count as caught on the carry pin even when the sum is fine. At commit `aaa7061` the module has 16 tests, and all of them pass, and CI passed on that commit on Linux, macOS and Windows.
 
 ## What's next
 

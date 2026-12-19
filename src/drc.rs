@@ -40,9 +40,10 @@
 //!   nothing, and the wire it was meant to join is missing.
 //!
 //! In a commercial flow, shorts and opens usually come from the connectivity
-//! checks that go with LVS ([`crate::lvs`]) rather than from DRC. I check
-//! them here, against the router's own pin labels, so that LVS keeps exactly
-//! one job: comparing what was asked for with the formula.
+//! checks that go with LVS (layout versus schematic, [`crate::lvs`]) rather
+//! than from DRC. I check them here, against the router's own pin labels, so
+//! that LVS keeps exactly one job: comparing what was asked for with the
+//! formula.
 //!
 //! # The labels come from the placement
 //!
@@ -551,9 +552,9 @@ mod tests {
             .or(row.map(|y| format!("top row {y}")))
     }
 
-    /// Every layout the router draws meets every rule: the
-    /// hand-drawn ones (M2 crossing a pin's access tile included), every
-    /// fixture, and 500 random netlists with one or two outputs.
+    /// Every clean layout meets every rule: the two hand-drawn ones (M2
+    /// crossing a pin's access tile included), and the router's layout of
+    /// every fixture and of 500 random netlists with one or two outputs.
     #[test]
     fn clean_layouts_pass() {
         for (i, (l, n)) in every_layout().iter().enumerate() {

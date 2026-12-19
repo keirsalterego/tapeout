@@ -31,8 +31,8 @@
 //! I could have said "either side bit is enough". That would make one stray
 //! bit a connection: a single corrupted bit could silently join two nets,
 //! and the checker would report the result as wired, not as damaged. With
-//! the mutual rule, a lone bit joins nothing, and DRC reports it as a stub
-//! (its DANGLING rule).
+//! the mutual rule, a lone bit joins nothing, and DRC (design rule checking,
+//! the next stage) reports it as a stub (its DANGLING rule).
 //!
 //! Each layer also has a direction. M1 runs east and west, M2 north and
 //! south. A side bit pointing the other way (`N` on M1, say) describes a

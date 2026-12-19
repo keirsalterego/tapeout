@@ -4,7 +4,7 @@ Every layout the router draws passes DRC and LVS. That proves very little on its
 
 This chapter asks a stronger question, the one a chip team asks of its own rule decks: **is there any small edit to this layout that the checks miss?** To answer it, the sweep makes every edit of a few simple kinds near the metal of a good layout, one at a time, and puts each one through the same signoff a real run uses. Each edit must be caught, or proven harmless by something that isn't the checker under test.
 
-The code is in `src/sweep.rs`, the edits in `src/corrupt.rs`, and the referee in `src/oracle.rs`, as of commit `57f7a65`.
+The code is in `src/sweep.rs`, the edits in `src/corrupt.rs`, and the referee in `src/oracle.rs`, as of commit `aaa7061`.
 
 ## The edits
 
@@ -43,7 +43,7 @@ Each edited layout goes through `signoff`, the same function `run` uses, DRC fir
 - **Proven harmless**: it passed every check, *and* the referee confirms that which pins are connected to which didn't change.
 - **Missed**: it passed every check, but the pins are connected differently. That would be a hole in the checkers, so it must be 0.
 
-The bucket logic is its own function, `SweepTally::count`, for a reason that's easy to miss. Real checkers never produce a "missed" edit, so the code path that counts one never runs in a passing sweep. A bug that counted a miss as harmless would never show. `referee_counts_a_moved_connection_as_missed` feeds `count` the case by hand, a passing signoff whose pins moved, and checks it lands in `missed`. Signoff returns no other error today, but if it ever did, the last arm calls that a miss too, so the surprise is loud instead of quietly uncounted.
+The bucket logic is its own function, `SweepTally::count`, for a reason that's easy to miss. Real checkers never produce a "missed" edit, so the code path that counts one never runs in a passing sweep. A bug that counted a miss as harmless would never show. The code reviewer pointed that out, and since commit `c64e29e` `referee_counts_a_moved_connection_as_missed` feeds `count` the case by hand, a passing signoff whose pins moved, and checks it lands in `missed`. Signoff returns no other error today, but if it ever did, the last arm calls that a miss too, so the surprise is loud instead of quietly uncounted.
 
 ## The referee
 
@@ -89,7 +89,7 @@ That's good news about DRC and bad news about the sweep: it can't tell a working
 {{#include ../../../src/sweep.rs:relabel_sweep}}
 ```
 
-For every pair of sink pins (each cell's inputs and the die's output pins) that carry different nets, it swaps their labels, routes the placement as if it were true, and signs the result off against the real design and netlist. The drivers keep their labels: crossed inputs are the mistake that happens in practice, and the one `--break swap` plants. Every swap must be caught. DRC catching one is fine, because a label moved somewhere the router has no track for can leave metal DRC objects to. A swap that passes every check is a miss.
+For every pair of sink pins (each cell's inputs and the die's output pins) that carry different nets, it swaps their labels, routes the placement as if it were true, and signs the result off against the real design and netlist. The loop pairs each sink with the sinks listed before it, so every pair comes up once. The drivers keep their labels: crossed inputs are the mistake that happens in practice, and the one `--break swap` plants. Every swap must be caught. DRC catching one is fine, because a label moved somewhere the router has no track for can leave metal DRC objects to. A swap that passes every check is a miss: there's no harmless bucket here, which is why the loop hands `count` a closure that always answers `false`.
 
 `relabel_sweep_is_always_caught` runs it on the six examples, the full adder and 200 generated designs, and requires 0 missed, more than 150 designs actually run, and more than half the catches made by LVS, so the sweep really does exercise it. It also pins the tally the README quotes: 6,149 swaps on 179 designs, 3,322 caught by LVS and 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed. When I added it in commit `06d1c6f` it was 6,090 swaps, also with none missed. Most of the LVS catches land on the structural check, which refuses a chip wired to the wrong labels even when its truth table still matches. Swap a NAND's two inputs and the function is the same; LVS still names the pin and adds that the functional check passes.
 
@@ -99,7 +99,7 @@ The sweep tries single edits of a few kinds near the metal, plus 64 far ones. It
 
 ## How it's tested
 
-At commit `57f7a65`, `src/sweep.rs` has 5 tests, `src/oracle.rs` has 3, and the ignored `sweep_many_layouts` in `tests/properties.rs` runs in CI's tier 2. CI passed on that commit, tier 2 included.
+At commit `aaa7061`, `src/sweep.rs` has 7 tests, `src/oracle.rs` has 3, and the ignored `sweep_many_layouts` in `tests/properties.rs` runs in CI's tier 2; CI passed on that commit, tier 2 included. Besides the tests named above, `add_sums_every_field` checks that tallies add up field by field, and `sink_pins_are_cell_inputs_then_die_outputs` pins which pins the relabel sweep may swap: on the running example, the four NAND inputs and the die's output pin.
 
 ## What's next
 

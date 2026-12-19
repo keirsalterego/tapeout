@@ -41,7 +41,7 @@
 //! For the hero `(a&b)|~c`, synthesis builds `ND2(a, b) → n3` (depth 1) and
 //! `ND2(n3, c) → n4` (depth 2, the root), so the die has two cell columns.
 //!
-//! # Rows, and the barycenter sweeps
+//! # Rows, and the barycenter sweep
 //!
 //! In each column the cells stack from row `top` down, 4 rows apart: 3 rows of
 //! cell and 1 empty row. The die inputs sit on the west edge from row `top`,
@@ -60,7 +60,8 @@
 //! classic method alternates sweeps forward (over the pins that drive each
 //! gate) and backward (over the pins each gate drives). Here one backward
 //! sweep gives the same answer as any number of them, because the last column
-//! never moves; the docs on `barycenter` say why.
+//! never moves, and the mean is over a single pin, because no gate output is
+//! shared: the key is that pin's row. The docs on `barycenter` say why.
 //!
 //! # Gaps exactly as wide as the router needs
 //!
@@ -121,8 +122,9 @@ pub const CELL_H: usize = 3;
 
 /// Rows from one cell's top edge to the next one down in the same column: the
 /// cell's 3 rows and 1 empty row. The empty row is for the eye, not the
-/// electricity (M1 wires on neighbouring rows never connect): it keeps one
-/// cell's B pin and the next cell's A pin from sitting on adjacent rows.
+/// electricity (wires on M1, the lower metal layer, never connect across
+/// rows): it keeps one cell's B pin and the next cell's A pin from sitting
+/// on adjacent rows.
 const CELL_PITCH: usize = CELL_H + 1;
 
 /// Rows between neighbouring die input pins: one empty row between two input
@@ -238,7 +240,7 @@ pub struct Placement {
 ///
 /// The steps, in order: put each gate in the column of its logic depth, with
 /// every root in the last column (`columns`); count the router's top rows
-/// to find `top`; order each middle column by the barycenter sweeps
+/// to find `top`; order each middle column in one backward barycenter sweep
 /// (`barycenter`); size every gap from its routing demand (`gap_demand`)
 /// and add up the die; then write out the cells and the die pins. The module
 /// docs walk through all of it on the hero.
@@ -399,8 +401,9 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
     let gates = |c: usize| stacks.get(c).into_iter().flatten().map(|&g| &n.gates[g]);
     (0..stacks.len())
         .map(|g| {
-            // Column 0 drives the die inputs, which are always top-routed
-            // (an output that is just an input is rejected by synthesis).
+            // Column 0 holds the die inputs, whose nets are always
+            // top-routed (an output that is just an input is rejected by
+            // synthesis).
             let sources = if g == 0 {
                 n.inputs.len()
             } else {

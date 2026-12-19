@@ -2,7 +2,7 @@
 
 The router has drawn metal and stored nothing else: no net names, no record of what it meant to connect. This chapter builds the two stages that read that metal back. **Extraction** works out which pieces of metal touch, from the side bits alone. **DRC**, design-rule checking, then judges what extraction found against six wiring rules. And because a checker that has only seen clean layouts has proved nothing, this chapter also builds the saboteur: one function that damages a layout on purpose, so the tests can show each rule firing.
 
-The code is in `src/extract.rs`, `src/drc.rs`, `src/drc/negative.rs` and `src/corrupt.rs`, as of commit `0030f4f793`.
+The code is in `src/extract.rs`, `src/drc.rs`, `src/drc/negative.rs` and `src/corrupt.rs`, as of commit `aaa7061`.
 
 ## What extraction is for
 
@@ -19,6 +19,8 @@ Each layer also has a direction: M1 runs east and west, M2 north and south. Here
 ```rust,noplayground
 {{#include ../../../src/extract.rs:link}}
 ```
+
+`M1_SIDES` and `M2_SIDES` are the router's two masks, `E | W` and `N | S`: the sides each layer's metal may reach. So `runs & dir != 0` asks whether the layer runs that way at all, and `mutual` asks whether both tiles point at each other. A link needs both.
 
 I could have said "either side bit is enough". Then a single stray bit would be a connection: one corrupted bit could silently join two nets, and the checker would report the result as wired, not as damaged. With the mutual rule, a lone bit joins nothing, and DRC reports it as a stub instead. In the same way, a bit that points the wrong way for its layer, such as `N` on M1, describes a shape the layer doesn't make, so `link` never follows it, even when the neighbour points back. The extractor and DRC both call this function, so no bit can be ignored by one and accepted by the other.
 
@@ -85,7 +87,7 @@ These two are judged per component:
 
 A component whose pins carry two or more nets is a SHORT, named by its two lowest net ids (`short_names_the_two_lowest_nets` puts three nets on one piece of metal and checks that). A component with no pin at all is a stub, DANGLING, reported at its earliest tile in scan order.
 
-Where to report a short took me two tries. The first version reported it at the component's earliest tile in scan order too: predictable, and useless. A short merges two whole wires, so the merged piece's first tile can be anywhere along either of them. On the running example, `--break short` drew its `X` on the bridge at the left edge, and DRC said `SHORT at x=2 y=0`, the top of net `a`'s wire. Two judges reading the output saw two different places and trusted neither.
+Where to report a short took me two tries. The first version reported it at the component's earliest tile in scan order too: predictable, and useless. A short merges two whole wires, so the merged piece's first tile can be anywhere along either of them. On the running example, `--break short` drew its `X` on the bridge at the left edge, and DRC said `SHORT at x=2 y=0`, the top of net `a`'s wire. The picture pointed at one place and the report at another, and a review agent working from a fresh clone read them as two locations.
 
 So DRC now finds where the nets meet, the way a real DRC tool's short locator does:
 
@@ -109,7 +111,7 @@ Every pin of a net must sit on the same component as the net's **source**, the p
 {{#include ../../../src/drc.rs:gap}}
 ```
 
-A cut wire leaves two pieces of the same net on neighbouring tiles with no link between them, and a missing via leaves the same net on both layers of one tile in two pieces. Either way the gap is where the damage is, so that's where the OPEN goes. When the pieces aren't next to each other (a whole stretch of wire is missing), there's no single place to point at, and the OPEN falls back to the broken pin. It's one violation per broken net, and `bare_pin_is_open` checks both a bare source and a bare sink; `cut_wire_is_open` and `remove_via_is_open` check the gap.
+A cut wire leaves two pieces of the same net on neighbouring tiles with no link between them, and a missing via leaves the same net on both layers of one tile in two pieces. Either way the gap is where the damage is, so that's where the OPEN goes. For a cut, `gap` returns the earlier of the two tiles in scan order, the north or west one, which is the tile `--break open` marks. It looks for the missing via before it looks sideways, and the comment in the code says why: the router can put two vias of one net side by side, and with the sideways check first, pulling the east one out was reported a tile west of the hole. When the pieces aren't next to each other (a whole stretch of wire is missing), there's no single place to point at, and the OPEN falls back to the broken pin. It's one violation per broken net, and `bare_pin_is_open` checks both a bare source and a bare sink; `cut_wire_is_open` and `remove_via_is_open` check the gap.
 
 ### OBSTRUCTION
 
@@ -185,7 +187,7 @@ The word "exactly" matters: these tests compare DRC's whole list, so a fault tha
 
 The clean side matters as much. `clean_layouts_pass` runs DRC over the hand-drawn layouts, every fixture netlist, and the router's 500 random netlists, and expects no violations at all. `tracks_are_private` checks, on the same layouts, that every M2 track and every top-margin row is a single piece of metal, so no two nets share a track.
 
-At commit `0030f4f` the extraction module has 7 tests, the DRC module (with its negative tests) has 18, and the injector's module has 12. All of them pass.
+At commit `aaa7061` the extraction module has 7 tests, the DRC module (with its negative tests) has 18, and the injector's module has 12. All of them pass, and CI passed on that commit on Linux, macOS and Windows.
 
 ## What's next
 

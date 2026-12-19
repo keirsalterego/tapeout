@@ -4,7 +4,7 @@ The pipeline starts where the user does: with a line of text. This chapter build
 
 In the Precision lane this stage matters more than its size suggests. Every hostile input a judge types, the empty string, the curly quotes from a word processor, thirty thousand brackets, `a && b` out of habit, lands here before it reaches anything else. So the parser has two jobs of equal weight: read every valid formula correctly, and refuse every invalid one with a message a person can act on, without ever panicking or running out of stack.
 
-The parser is in `src/parse.rs`, its error messages in `src/parse/hints.rs`, and the error type in `src/error.rs`. The code below is included from those files as they are now, and every message in this chapter matches a build of commit `0030f4f`. Where a paragraph describes an earlier state, it names that commit.
+The parser is in `src/parse.rs`, its error messages in `src/parse/hints.rs`, and the error type in `src/error.rs`. The code below is included from those files as they are now, and every message in this chapter matches a build of commit `aaa7061`: I ran each input again there. Where a paragraph describes an earlier state, it names that commit.
 
 ## What a parser produces
 
@@ -24,7 +24,7 @@ In the code the tree is an enum, `Expr`, with one variant per thing the grammar 
 
 ## The grammar
 
-This is the whole language, one rule per line. Whitespace (space, tab, CR and LF) is allowed between any two tokens.
+This is the whole language, one rule per line. The quoted pieces, and the names, are **tokens**: the smallest units the text is cut into, a name, a digit or a symbol each. Whitespace (space, tab, CR and LF) is allowed between any two of them.
 
 ```text
 input      := assignment (';' assignment)* ';'?
@@ -59,7 +59,7 @@ XOR, in between, has the same shape. The `while` loop is what makes each operato
 
 ## Tokens before trees: the lexer
 
-The parser doesn't read characters. A lexer runs once, up front, and cuts the text into tokens:
+The parser doesn't read characters. A **lexer** runs once, up front, and cuts the text into the tokens the code above has been peeking at:
 
 ```rust,noplayground
 {{#include ../../../src/parse.rs:lex}}
@@ -140,7 +140,7 @@ Bytes and characters differ for anything outside ASCII: `é` is 2 bytes, and an 
 
 There's a second, quieter guarantee here. The lexer stops at the earliest non-ASCII character, and every non-ASCII character is an error, so everything *before* an error's column is ASCII. Each ASCII character takes one cell in a terminal, so the caret needs no table of character widths to line up. In practice `col` returns `at + 1`; it counts characters anyway, so the promise holds even if a non-ASCII token is ever allowed.
 
-The command line echoes the formula and puts a caret under the column. This is real output, from a build of commit `fa5693e`; the error goes to stderr and the exit code is 1:
+Here is what that looks like. This is real output, from a build of commit `aaa7061`; the error goes to stderr and the exit code is 1:
 
 ```text
 $ tapeout 'a &'
@@ -181,7 +181,7 @@ An empty formula is the same error at column 1, and a formula of three spaces pu
 
 The tests `rejects_unbalanced` and `unclosed_paren_names_the_innermost_open_one` pin the bracket messages: `(a & b` gives `expected ')' at column 7 to close '(' at column 1` with the hint `add the missing ')', e.g. '(a & b)'`, and in `a & (b` the message names the `(` at column 5, the innermost one still open. Two operands in a row, as in `a b`, give `expected an operator at column 3`.
 
-**A character the language doesn't use.** The message quotes the character, and the hint guesses what you meant. Uppercase letters get `names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)`. `+`, `*` and `'`, which mean OR, AND and NOT in other notations, each get a hint naming the operator to use instead, and so do the textbook symbols `¬ ∧ ∨ ⊕`; an arrow (`->`, `=>`, `<->`, `⇒`) gets the formula that computes it, since there's no implication operator (`notation_hints`). A character outside ASCII is quoted with its code point after it, `'é' (U+00E9)`, because a Cyrillic `а` looks exactly like a Latin `a`, and `unexpected 'а'` next to a hint that allows a-z would read as nonsense; a letter like that gets `names use the plain letters a-z: retype this one`. Curly quotes and the non-breaking space, the two things copy-paste from a document brings in, get messages that say exactly that (`nbsp_and_smart_quotes_clear_error`). Anything else gets the list of characters a formula can use.
+**A character the language doesn't use.** The message quotes the character, and the hint guesses what you meant. Uppercase letters get `names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)`. `+`, `*` and `'`, which mean OR, AND and NOT in other notations, each get a hint naming the operator to use instead, and so do the textbook symbols `¬ ∧ ∨ ⊕ ⊻`. An arrow (`->`, `=>`, `⇒`) or a double arrow (`<->`, `⇔`) gets the formula that computes it, since there's no implication or equivalence operator (all in `notation_hints`). A character outside ASCII is quoted with its code point after it, `'é' (U+00E9)`, because a Cyrillic `а` looks exactly like a Latin `a`, and `unexpected 'а'` next to a hint that allows a-z would read as nonsense; a letter like that gets `names use the plain letters a-z: retype this one`. Curly quotes and the non-breaking space, the two things copy-paste from a document brings in, get messages that say exactly that (`nbsp_and_smart_quotes_clear_error`). Anything else gets the list of characters a formula can use.
 
 A hostile input can hold characters a terminal would act on: an escape that clears the screen, a right-to-left override that reverses the rest of the line. Those never go into a message as themselves. They're written as their code point instead, so `a & \x1b[2J` gives `unexpected U+001B at column 5`, and `a`, U+202E, `b` gives `unexpected U+202E at column 2` (`characters_quoted_safely_in_messages`).
 
@@ -209,7 +209,7 @@ People who write code all day type `a && b` without thinking. The brief asks jud
 | `a == b` | `unexpected '=' at column 4` | `'==' is not an operator here: for equal write ~(a ^ b)` |
 | `a != b` | `unexpected '!' at column 3` | `'!=' is not an operator here: for not-equal write a ^ b` |
 
-These are the one place the parser looks at raw characters instead of tokens, because the giveaway is two characters standing next to each other. In `operand_error`, the `doubled` closure checks whether the character just before an unexpected `&`, `|` or `=` is the same character. In `end_operand`, `then(b'=')` checks whether an `=` or `!` is followed straight away by `=`.
+Here the parser looks at raw characters instead of tokens, because the giveaway is two characters standing next to each other. (The arrows above and the `10` case below are caught the same way.) In `operand_error`, the `doubled` closure checks whether the character just before an unexpected `&`, `|` or `=` is the same character. In `end_operand`, `then(b'=')` checks whether an `=` or `!` is followed straight away by `=`.
 
 For `&&`, `||` and `==` the caret goes on the second character, because the one before it parsed fine: `a &` is a reasonable start, and `a =` reads as naming an output called `a`. For `!=` it goes on the `!`, because a `!` right after an operand is already wrong. Spacing matters, as it should: `a ! = b` isn't `!=`, so it gets `expected an operator at column 3` (`comparisons_anywhere_get_the_programmer_hint`).
 
@@ -221,7 +221,8 @@ Two operands in a row usually mean a missing operator, and the hint says `join s
 |---|---|
 | `not a`, `a and b`, `a xor b`, `nand(a & b)` | the word is a name here; for NOT write `~`, for AND `&`, and so on. The word can be under the caret (`and`) or just before it (`not`) |
 | `y=a&b z=a\|b` | `separate outputs with ;, e.g. 's = a^b; co = a&b'`: a name and `=` at the top level start the next output |
-| `a & 10`, `a ^ 0x1` | `the constants are the single digits 0 and 1`: `10` lexes as two constants, and there's no hex |
+| `a & 10` | `the constants are the single digits 0 and 1`: `10` lexes as two constants |
+| `a ^ 0x1` | the same hint with `; there's no hex` on the end: `0x1` lexes as the constant `0` and the name `x1` |
 | `a & false` | refused: `'false' at column 5 is reserved: the constants are 0 and 1`, hint `write 0 for false` |
 
 `true` and `false` are legal names by the grammar, so the last one isn't a syntax error. It's refused anyway, in the same place as the reserved `n0`, `n1`, ...: whoever types `a & false` means the constant, and an AND gate with a pin called `false` would answer a question they didn't ask.
@@ -250,7 +251,7 @@ The module has two more public pieces, both small.
 {{#include ../../../src/parse.rs:eval}}
 ```
 
-`vars[i]` takes bit `i` of the row number, so with inputs `[a, b]`, row 1 is a = 1, b = 0. A name that isn't in `vars` reads as 0. The checks don't lean on that, though. Synthesis folds `a & 0 | b & c` down to a chip whose only inputs are b and c, and LVS walks every row of the *formula's* inputs and maps each one onto the chip's smaller input list. Evaluating with the chip's list instead would let an input that synthesis wrongly dropped read as 0 on every row, and the two sides would agree. The shift is checked, so a name past bit 31 reads as 0 instead of panicking (`eval_ignores_positions_beyond_bit_31`).
+`vars[i]` takes bit `i` of the row number, so with inputs `[a, b]`, row 1 is a = 1, b = 0. A name that isn't in `vars` reads as 0. The checks don't lean on that, though. Synthesis folds `a & 0 | b & c` down to a chip whose only inputs are b and c, and LVS walks every row of the *formula's* inputs and maps each one onto the chip's smaller input list. Evaluating with the chip's list instead would let an input that synthesis wrongly dropped read as 0 on every row, and the two sides would agree. The row is a `u32`, so it has no bit past 31; the helper `bit` reads a name at such a position as 0 instead of overflowing the shift (`eval_ignores_positions_beyond_bit_31`).
 
 The other piece is a printer: `Display` for `Expr` writes a tree back as a formula with the fewest brackets that keep its shape. The test `printer_roundtrip_examples` checks that `a|b&~c`, `(a|b)&c`, `~(a^b)`, `a|(b|c)` and `a^(b^c)` print exactly as written and parse back to the same tree. The property test `prop_print_parse_roundtrip` checks the same for every formula in the random corpus, as the property-test chapter shows.
 
@@ -267,9 +268,9 @@ The parser was built on its own branch and merged into `main` at 18:38:51 UTC. G
 
 I wrote the test table for this stage, every input and every expected error, before kickoff; my planning notes stay outside the repository, so that part you have to take on trust. What git shows is that the code and those tests landed in the same commit, `ea7c03f`, so it can't show a failing test committed before the code that fixed it, and I won't claim more than it shows. The hostile-input tests came after, and the commit message for `9db804e` records that I checked the depth and printer tests fail when I break the code they guard.
 
-At commit `dcede7b`, `cargo test` runs 45 tests in the parser module and 4 in the error module, and all of them pass.
+At commit `aaa7061`, `cargo test` runs 45 tests in the parser module and 8 in the error module, and all of them pass.
 
-Since the command line merged, every parser error reaches the screen in that format. At commit `fa5693e` a valid formula still printed nothing and exited 0, because the renderer that draws the result hadn't merged yet; it has since, and the rendering chapter shows its output. The command-line chapter covers the error plumbing; here is one more real run from commit `fa5693e`:
+Since the command line merged, every parser error reaches the screen in that format. At commit `fa5693e` a valid formula still printed nothing and exited 0, because the renderer that draws the result hadn't merged yet; it has since, and the rendering chapter shows its output. The command-line chapter covers the error plumbing; here is one more real run, from commit `aaa7061`:
 
 ```text
 $ tapeout 'a &&'

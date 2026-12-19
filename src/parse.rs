@@ -28,8 +28,8 @@
 //! and chooses a gate for every node; everything after that works on gates and
 //! wires and never sees the text again. This module has one more job, for the
 //! end of the pipeline: [`eval`] computes the formula on one row of its truth
-//! table. That is the reference LVS ([`crate::lvs`]) needs to compare the
-//! drawn chip against, row by row.
+//! table. That is the reference LVS (layout versus schematic, the check in
+//! [`crate::lvs`]) needs to compare the drawn chip against, row by row.
 //!
 //! # The language
 //!
@@ -463,16 +463,16 @@ pub fn bit(row: u32, i: usize) -> bool {
 /// 16 rows, so callers loop `0..1 << n` and see the whole function.
 ///
 /// A variable that isn't in `vars` reads as 0, and so does one at a position
-/// past bit 31, because a `u32` row has no such bit; I use a checked shift so
-/// that case can't panic.
+/// past bit 31, because a `u32` row has no such bit; [`bit`] tests the
+/// position before it shifts, so that case can't panic.
 ///
 /// Callers comparing a formula against a chip (LVS, `verify` and the
 /// property tests) pass the design's own inputs ([`Design::inputs`], every
-/// name the formula mentions) and map each row onto the chip's inputs:
-/// `verify` and the tests with `project_row`, LVS with the same mapping
-/// written inline. Walking the chip's input list instead would read an
-/// input synthesis wrongly dropped as 0 on every row, and the two sides
-/// would agree on a broken chip.
+/// name the formula mentions) and map each row onto the chip's inputs with
+/// `synth::project_row`: LVS's functional check calls it, `verify` runs
+/// that same check, and the tests call it directly. Walking the chip's
+/// input list instead would read an input synthesis wrongly dropped as 0 on
+/// every row, and the two sides would agree on a broken chip.
 ///
 /// # Examples
 ///
@@ -1064,7 +1064,7 @@ mod tests {
         );
     }
 
-    /// A 256-byte chain of `~` is `TooDeep`, not a stack overflow.
+    /// A 256-byte formula, 255 `~` and one name, is `TooDeep`, not a stack overflow.
     /// The parser counts depth before it nests, so this holds on Windows's
     /// 1 MB main-thread stack too.
     #[test]

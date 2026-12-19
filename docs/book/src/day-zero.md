@@ -30,7 +30,7 @@ Here is `Cargo.toml`:
 {{#include ../../../Cargo.toml}}
 ```
 
-**Edition and toolchain.** The crate uses edition 2024 and declares `rust-version = "1.87"`. I build with Rust 1.98.1, but CI also runs the tests on 1.87, so nobody needs a recent toolchain to check my work. Two facts sit behind the number. Edition 2024 needs Rust 1.85 or newer. And `std::io::pipe`, which `broken_pipe_no_panic` uses to hand the binary a pipe whose reader is already gone, became stable in 1.87. Declaring 1.87 also rules out let-chains, which became stable in 1.88; the msrv job in CI makes sure I don't use them by accident.
+**Edition and toolchain.** The crate uses edition 2024 and declares `rust-version = "1.87"`. I build with Rust 1.98.1, but CI also runs the tests on 1.87, so nobody needs a recent toolchain to check my work. Two facts sit behind the number. Edition 2024 needs Rust 1.85 or newer. And `std::io::pipe`, which `broken_pipe_no_panic` uses to hand the binary a pipe whose reader is already gone, became stable in 1.87. Declaring 1.87 also rules out let-chains, which became stable in 1.88; the msrv job in CI (msrv is short for minimum supported Rust version) makes sure I don't use them by accident.
 
 **Metadata.** A description, the MIT licence, the repository and a few keywords. One keyword is `atpg`, the usual abbreviation for automatic test pattern generation; in tapeout that means exhaustive fault simulation plus an exact minimum test set.
 
@@ -44,7 +44,7 @@ Here is `Cargo.toml`:
 
 **Profiles.** `[profile.test]` sets `opt-level = 1`. The property tests will do real work for every case, and a little optimisation keeps `cargo test` fast without making the build itself slow. `[profile.dist]` is the profile the release binaries are built with. It inherits from `release` and adds link-time optimisation, which lets the compiler optimise across the whole program at link time. That's slower to build, so everyday `--release` builds don't pay for it.
 
-`strip = true` arrived at 18:21, after the dry run. Judges download the release binary, and the symbols in it are of no use to them. I measured the static Linux binary on a local build of the same commit: 485,496 bytes before stripping and 397,880 after, printing the same version line. That was a binary with one test's worth of code; the comment in the manifest above has the measurement I redid on 19 December, on the full program: 2,533,392 bytes before and 692,816 after.
+`strip = true` arrived at 18:21, after the dry run. Judges download the release binary, and the symbols in it are of no use to them. I measured the static Linux binary on a local build of the same commit: 485,496 bytes before stripping and 397,880 after, printing the same version line. That binary held little more than the version line; the comment in the manifest above has the measurement I redid on 19 December, on the full program: 2,533,392 bytes before and 692,816 after.
 
 **The typos table.** The last table arrived at 18:26 with the netlist types, when the cell labels ND2, NR2 and XR2 entered the code. The spell checker reads those as misspellings of AND, NOR and XOR, so the manifest allows them, along with one more short word. Since `801ec65` it also skips commit hashes in backticks, which are hex and can contain a "word" the checker would flag. Keeping that in `Cargo.toml` saves a file in the repository root.
 
@@ -88,6 +88,8 @@ tapeout 0.1.0 (dev, linux-x86_64)
 $ ./target/debug/tapeout --version > /dev/full; echo $?
 1
 ```
+
+That build failed without a word. A build of commit `aaa7061` prints the same version line and still exits 1 on the full disk, and it now says why on stderr; the command-line chapter shows that message.
 
 And here are the lines the smoke jobs printed for the dry-run release, built in CI from the same commit:
 
@@ -141,11 +143,11 @@ The release workflow runs when I push a tag starting with `v`. It has three jobs
 | `tapeout-Darwin-x86_64` | the same kind of Mac | cross-compiled after adding the Intel target with rustup |
 | `tapeout-Windows-x86_64.exe` | Windows | with `+crt-static`, so the C runtime is inside the binary |
 
-The Linux binary needs nothing from the machine it runs on: the build log's `file` line for the dry run says "static-pie linked". The Windows one runs without the Visual C++ redistributable installed. macOS has no supported way to link a program fully statically, so the two Mac binaries link only against the system libraries every Mac ships with.
+musl is a small C library made to be linked into a program whole; glibc, the usual one on Linux, is normally loaded from the machine at run time. So the Linux binary needs nothing from the machine it runs on: the build log's `file` line for the dry run says "static-pie linked". The Windows one runs without the Visual C++ redistributable installed. macOS has no supported way to link a program fully statically, so the two Mac binaries link only against the system libraries every Mac ships with.
 
 **publish** downloads the four binaries, writes `SHA256SUMS`, one line per binary in the format `sha256sum -c` reads (added in `43de62a`), and creates the GitHub release. It needs every build job, so a release goes out with all four binaries or not at all. A tag with `-rc` in it becomes a prerelease, and anything else becomes the latest release. The install line the README carries points at the latest release, so a dry run can never be what a judge downloads.
 
-**smoke** is the reason the pipeline exists. On four fresh runners (Linux, an Apple-silicon Mac, an Intel Mac and Windows) it downloads the binary for that machine and runs it, the way a judge without Rust would. It checks the download against `SHA256SUMS`, then checks that `--version` starts with `tapeout 0.1.0 (`. For a full release it also runs the running example, `'(a&b)|~c'`, the same formula with `--break swap`, and `verify 20`. On day zero the `verify` line waited until `--help` listed it; since `a3796d6` it runs unconditionally. On Linux it runs the binary again inside an Alpine container. Alpine is built on musl rather than glibc, so a binary that runs there carries everything it needs.
+**smoke** is the reason the pipeline exists. On four fresh runners (Linux, an Apple-silicon Mac, an Intel Mac and Windows) it downloads the binary for that machine and runs it, the way a judge without Rust would. It checks the download against `SHA256SUMS`, then checks that `--version` starts with `tapeout 0.1.0 (`. For a full release it also runs the running example, `'(a&b)|~c'`, the same formula with `--break swap`, and `verify 20`. On day zero the `verify` line waited until `--help` listed it; since `a3796d6` it runs unconditionally, and the `--break swap` line arrived in the same commit. On Linux it runs the binary again inside an Alpine container. Alpine is built on musl rather than glibc, so a binary that runs there carries everything it needs.
 
 The smoke job lives in the same workflow as the release, rather than in a separate workflow triggered by the new release. GitHub doesn't start new workflow runs from events caused by a workflow's own token, so a separate `on: release` workflow would never fire.
 

@@ -68,8 +68,9 @@
 //! field: the same net ids, so the same display names, so the hero's first
 //! NAND drives `n3` in both. The tests check exactly that equality on every
 //! example, every fixture and 300 random netlists. It's the strongest form
-//! of "LVS passes" I can state, and it's what lets ATPG run on the extracted
-//! netlist without anyone noticing the switch.
+//! of "LVS passes" I can state, and it's what lets ATPG (the next stage,
+//! which works out the factory test) run on the extracted netlist without
+//! anyone noticing the switch.
 //!
 //! # Two checks, because each one misses something
 //!
@@ -435,7 +436,8 @@ mod tests {
     /// functional check something to compare with for netlists that never
     /// came from a formula (the fixtures and the random ones). [`eval`] reads
     /// the result and [`simulate`] reads the netlist, two evaluators that
-    /// share no code, so agreement still means something.
+    /// share only the row numbering ([`bit`]), so agreement still means
+    /// something.
     fn design_of(n: &Netlist) -> Design {
         fn expr(n: &Netlist, net: NetId) -> Expr {
             if let Some((name, _)) = n.inputs.iter().find(|(_, id)| *id == net) {

@@ -4,7 +4,7 @@ Synthesis hands over a netlist: a list of gates and the nets that join them. Bef
 
 On a commercial chip, placement is an optimisation over millions of cells, trading wire length against crowding and timing. I have at most 8 cells, so I can use rules simple enough to check by hand. They have one overriding goal: the router that comes next must never fail. Placement makes sure every routing gap is exactly as wide as the router needs, and no wider.
 
-All the code here is in `src/place.rs`, as of commit `fa5693e`. One thing to know before we start: I wrote placement before synthesis existed. So this chapter's tests run on netlists built by hand, following my synthesis rules, the way the crash course built the running example. Synthesis has since merged, and its test `synth_matches_hand_fixtures` checks that it builds every one of those netlists exactly. For `(a&b)|~c` that's two NANDs: `ND2(a, b) → n3`, then `ND2(n3, c) → n4`, where n4 drives the output.
+All the code here is in `src/place.rs`, as of commit `aaa7061`. One thing to know before we start: I wrote placement before synthesis existed. So this chapter's tests run on netlists built by hand, following my synthesis rules, the way the crash course built the running example. Synthesis has since merged, and its test `synth_matches_hand_fixtures` checks that it builds every one of those netlists exactly. For `(a&b)|~c` that's two NANDs: `ND2(a, b) → n3`, then `ND2(n3, c) → n4`, where n4 drives the output.
 
 ## The die, the cells and the pins
 
@@ -86,7 +86,7 @@ The test `die_sizes_match_model` checks five designs against the sizes I worked 
 
 ## Rows, and why four sweeps became one
 
-Which cell goes on top of a column changes neither whether routing works nor how big the die is: the router's argument never looks at rows. It does change how far the vertical wires run, and how tidy the drawing is. So I order the middle columns with the classic heuristic for drawing layered graphs, from Sugiyama, Tagawa and Toda (1981): sort each column by its **barycenter**, the mean row of the pins the gate connects to, so that connected pins end up close in height. The classic method uses the neighbouring columns and alternates sweeps: forward, keyed by the pins that drive each gate, and backward, keyed by the pins each gate drives. Mine keys each gate by the rows of the input pins its output drives, wherever they are.
+Which cell goes on top of a column changes neither whether routing works nor how big the die is: the router's argument never looks at rows. It does change how far the vertical wires run, and how tidy the drawing is. So I order the middle columns (every column of cells except the last, whose order the outputs fix) with the classic heuristic for drawing layered graphs, from Sugiyama, Tagawa and Toda (1981): sort each column by its **barycenter**, the mean row of the pins the gate connects to, so that connected pins end up close in height. The classic method uses the neighbouring columns and alternates sweeps: forward, keyed by the pins that drive each gate, and backward, keyed by the pins each gate drives. Mine keys each gate by the rows of the input pins its output drives, wherever they are.
 
 I planned four sweeps before kickoff, forward, backward, forward, backward, and my original version of `place` (commit `f8a0bff`, at 18:45 UTC) ran four. But its doc comment already noted something odd: with the last column fixed and ties broken by gate index, the final backward sweep decides the order on its own, whatever the three before it did. I ran all four anyway, because I'd planned four.
 
@@ -108,10 +108,10 @@ The router and the checkers rely on a few promises, and each one has a test:
 
 - Every cell implements its gate, with its pins in the order A, B, Y at the positions drawn above, each labelled with the gate's own nets (`pins_on_cell_edges`, `cell_pins_and_extent`).
 - No two cells overlap, and each keeps at least one free tile on every side inside the die (`no_overlap_and_in_bounds`).
-- Each gap is exactly its demand plus one tile wide (`gaps_are_compact`, in the router's tests, checks this against the tracks the router really draws).
+- Each gap is exactly its demand plus one tile wide (`gaps_are_compact`, one of the checks the router's `random_netlists_route_cleanly` runs on 500 random netlists, compares this with the tracks the router really draws).
 - The same netlist always gives the same placement: no hashing, no floating point, and every tie goes to the lower gate index. Placing twice and comparing would prove nothing a deterministic bug couldn't also pass, so the tests pin exact placements worked out by hand instead (`hero_placement_by_hand`): any run-to-run difference would break them.
 
-Most of the tests run over nine hand-built netlists: the six example formulas, a half adder and the two full adders. `every_column_follows_its_sinks` adds 300 random netlists and checks that every middle column is stacked in the order of its gates' sinks. At commit `fa5693e` the module had 9 tests; one, `place_deterministic`, has since gone, for the reason given above, so it has 8, and all of them pass.
+Most of the tests run over nine hand-built netlists: the six example formulas, a half adder and the two full adders. `every_column_follows_its_sinks` adds 300 random netlists and checks that every middle column is stacked in the order of its gates' sinks. At commit `aaa7061` the module has 8 tests, and all of them pass. Two that my first version had are gone: `place_deterministic`, for the reason given above (commit `efe057c`), and `columns_follow_depth`, retired in a test audit (commit `cd03417`).
 
 ## What's next
 

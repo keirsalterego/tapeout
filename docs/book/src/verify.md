@@ -8,7 +8,7 @@ tapeout verify
 
 It draws 10,000 random designs, puts every one through five independent checks, puts 20 of the layouts through a sixth, the corruption sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
-The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `0030f4f`. Every output block below was pasted from a build of that commit.
+The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `aaa7061`. Every output block below was pasted from a build of that commit.
 
 ## What a run prints
 
@@ -63,13 +63,13 @@ Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and
 {{#include ../../../src/verify.rs:sound_and_minimal}}
 ```
 
-ATPG finds its minimum test set with a table that has one entry per set of rows, filled in one pass, as the factory-test chapter showed. Here I check that answer by brute force over the subsets of one size, the plainest method that's still exact. With at most 4 inputs a chip has at most 16 rows, so at most 2^16 subsets of rows, and checking them all is instant. It checks three things: every fault ATPG calls catchable is caught by the chosen rows, every fault it calls redundant is caught by no row at all, and no set of exactly one row fewer catches them all.
+The code counts the checks from 0, so its comments call this one check 3, and the next two 4 and 5. ATPG finds its minimum test set with a table that has one entry per set of rows, filled in one pass, as the factory-test chapter showed. Here I check that answer by brute force over the subsets of one size, the plainest method that's still exact. With at most 4 inputs a chip has at most 16 rows, so at most 2^16 subsets of rows, and checking them all is instant. It checks three things: every fault ATPG calls catchable is caught by the chosen rows, every fault it calls redundant is caught by no row at all, and no set of exactly one row fewer catches them all.
 
 "Exactly one fewer" is enough, and the reason is a one-line argument. Adding rows to a set that catches every fault still catches every fault. So if some set of 2 rows caught everything on a chip where ATPG chose 4, adding any one row would give a set of 3 that also catches everything. If no set of 3 works, no smaller set can.
 
 **Check 5** compares the two fault simulators. ATPG decides which rows catch which faults with the bit-parallel simulator, `simulate_rows`, which runs every row of the truth table at once, as the bits of one word, with at most one wire forced. That's fast and easy to get subtly wrong: one shift in the wrong direction and every detection set is off by one row. Check 5 recomputes every detection set the slow way, one fault and one row at a time, with `simulate_with_fault`, and the two must agree bit for bit. `--break stuck` uses the same slow simulator to show its FAIL rows, so check 5 is also what makes those rows trustworthy. Before any of that, check 5 makes sure ATPG listed the right faults: it builds the list itself, every net's stem and every pin of a net with two or more readers, each stuck at 0 and at 1, by searching for each pin's other readers instead of counting them in one pass as ATPG does, and compares the two lists by their contents. Comparing only their lengths would pass a list with one fault twice in place of another, and check 4 would then judge the tests against the wrong faults.
 
-`each_check_can_fail` shows the new checks aren't decoration: a netlist that dropped a live input fails check 1, an ATPG answer with one test too many fails check 4, and a detection set with one bit flipped, or a fault listed twice in place of another, fails check 5. Each failure comes back under its own check's number, so the `failed:` line names the check that really failed.
+`each_check_can_fail` shows the new checks aren't decoration: a netlist that dropped a live input fails check 1, an ATPG answer with one test too many fails check 4, and a detection set with one bit flipped, or a fault listed twice in place of another, fails check 5. A sweep tally with one missed edit, handed over by the test because the real sweep never produces one, fails check 6. Each failure comes back under its own check's number, so the `failed:` line names the check that really failed.
 
 ## Where the designs come from
 
@@ -87,7 +87,7 @@ Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a
 
 That rule came out of a review. A review agent I ran to look for silent failures, alongside the three the AI-tools chapter lists, found that `verify` used to skip *every* error as bad input. A parser that started refusing valid formulas would then have shown up only as a slightly larger skipped count, under a PASS. Commit `4103066` narrowed it, and `only_fair_rejections_are_skipped` checks that a parse error, a name clash and a fifth input each fail check 1 rather than being skipped.
 
-Draws are bounded too. If the generator ever produced nothing but refusals, the run stops after 64 draws per requested design and reports the shortfall as a failure of the first check, rather than looping forever.
+Draws are bounded too. If the generator ever produced nothing but refusals, the run stops after 64 draws per requested design and reports the shortfall as a failure of its own kind, with no check and no formula to name, rather than looping forever.
 
 ## Which layouts get swept
 
@@ -109,7 +109,7 @@ failed: case 17 'a&b|c': LVS structural and functional
 verify: FAIL
 ```
 
-That block is from the test, which plants the failure by hand, because sound checkers never produce one. The run can also stop with no check failing: if the generator's designs keep getting refused as bad input, 64 draws per design asked for run out, and the line reads `failed: only K of N designs were accepted in M draws` instead, with no formula, since there isn't one. With the report on stdout, stderr gets the exit-2 bug block from the command-line chapter: the error line says "verify failed; the 'failed:' line above says where", followed by "this is a bug in tapeout, not in anything you typed", then a repro line. For `verify` the repro isn't a formula, it's the command itself, `tapeout verify 3 --seed 0x7`, since the count and seed rebuild the exact run. `unreachable_failures_still_report` checks that repro line and the exit code 2.
+That block is from the test, which plants the failure by hand, because sound checkers never produce one. The run can also stop with no check failing: if the generator's designs keep getting refused as bad input, 64 draws per design asked for run out, and the line reads `failed: only K of N designs were accepted in M draws` instead, with no formula, since there isn't one. With the report on stdout, stderr gets the exit-2 bug block from the command-line chapter: the error line says "verify failed; the 'failed:' line above says where", followed by "this is a bug in tapeout, not in anything you typed", then a repro line. For `verify` the repro isn't a formula, it's the command itself, `tapeout verify 3 --seed 0x7`, since the count and seed rebuild the exact run. `unreachable_failures_still_report` checks the repro line, on a run of one design from seed 1, and the exit code 2.
 
 A PASS exits 0. Bad arguments exit 1 with a hint, like every other user mistake:
 
@@ -131,7 +131,7 @@ I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s wh
 
 ## How it's tested
 
-At commit `57f7a65`, `src/verify.rs` has 5 tests, `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it. CI passed on that commit.
+At commit `aaa7061`, `src/verify.rs` has 8 tests, `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`, and CI passed on that commit on Linux, macOS and Windows. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it.
 
 ## What's next
 

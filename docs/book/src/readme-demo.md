@@ -2,11 +2,11 @@
 
 A judge meets tapeout through the README, probably for a couple of minutes, before deciding whether to read further. Everything in this book is behind that page. So the README has two jobs: get a judge from nothing to a running chip as fast as possible, and make only claims that are true. The first is a writing problem. The second, it turns out, is a testing problem.
 
-This chapter is about how the README is built, the two tests that keep it honest, and the GIF at the top of it. The README and its tests are as of commit `288941d`.
+This chapter is about how the README is built, the tests that keep it honest, and the GIF at the top of it. The README and its tests are as of commit `aaa7061`.
 
 ## The judge's path
 
-The README is ordered by what a judge does, not by how the code is organised. Commit `613e496`, which wrote it, lists the order: the pitch, a GIF, a two-minute box of commands, then what it prints, why the limits, how it works, every attack a hostile tester would try with the test that covers it, the measured evidence, prior art, platform notes, design decisions, known limits, and how I used AI tools.
+The README is ordered by what a judge does, not by how the code is organised. Commit `613e496`, which wrote it, lists the order: the pitch, a GIF, a two-minute box of commands, then what it prints, why the limits, how it works, every attack a hostile tester would try with the test that covers it, the measured evidence, prior art, platform notes, design decisions, known limits, and how I used AI tools. Since then the top has gained a table of the three checks and a table of how each level is tested, and a short "Build from source" section sits before the platform notes. The order is otherwise the same.
 
 The top is the part most judges will read, so it carries the most weight:
 
@@ -20,29 +20,31 @@ The full "Try to break it" table further down lists 37 attacks in six groups (em
 
 ## Every claim ends in a test name
 
-The README makes a lot of specific claims: zero dependencies, that the picture is drawn from the same grid the checkers read, that `tapeout a&b` unquoted gets a hint about the shell, that every planted fault is caught on every random design. Each one is followed by the name of the test that proves it, in parentheses or in the last column of a table.
+The README makes a lot of specific claims: zero dependencies, that the picture is drawn from the same grid the checkers read, that `tapeout a&b` unquoted gets a hint about the shell, that on random designs every kind of planted fault with a place to plant is caught. Each one is followed by the name of the test that proves it, in parentheses or in the last column of a table.
 
-A test name in prose is only worth something if the test exists. Tests get renamed while a project moves fast, and a README that still cites a test's old name is making a claim nobody checks. So the README's line above the quick start says what keeps it honest, and two tests in `tests/repo.rs` do it.
+A test name in prose is only worth something if the test exists. Tests get renamed while a project moves fast, and a README that still cites a test's old name is making a claim nobody checks. So the README's line above the quick start says what keeps it honest, and tests in `tests/repo.rs` do it. Two of them do most of the work.
 
 **`readme_claims_name_real_tests`** collects every name the README cites: each backticked name after `test:` or `tests:`, and each backticked name in the last column of a table row. A name counts if it looks like a Rust function name, lowercase with an underscore. Then it reads the `.rs` files in `src/`, its submodules (`src/corrupt`, `src/drc`, `src/lvs`, `src/parse`, `src/render`) and `tests/`, and fails if any cited name isn't a `fn` with `#[test]` in the few lines above it, so a helper that shares a test's old name doesn't count. It also fails if it finds fewer than 30 names, so a change to the README's format that made the collector find nothing can't pass by checking nothing.
 
-**`readme_examples_run`** runs the README's commands. It walks the README's shell code blocks (`sh`, `bash`, `console`, `powershell`, `bat`), takes every line that starts with `tapeout `, `./tapeout ` or `.\tapeout.exe `, splits it into words the way `sh` would for the quoting the README uses, and runs the real binary with those words. A trailing comment like `# exit 1: expected operand at column 1` sets the expected exit code; no such comment means 0. Lines in `text` blocks are output, not commands, so they're skipped. `verify` lines are skipped too, because one run takes a second or two and `verify` has its own tests. It fails if it found fewer than 8 commands.
+**`readme_examples_run`** runs the README's commands. It walks the README's shell code blocks (`sh`, `bash`, `console`, `powershell`, `bat`), takes every line that starts with `tapeout `, `./tapeout ` or `.\tapeout.exe `, splits it into words the way `sh` would for the quoting the README uses, and runs the real binary with those words. A trailing comment like `# exit 1: expected operand at column 1` sets the expected exit code; no such comment means 0. Lines in `text` blocks are output, not commands, so they're skipped. `verify` lines are skipped too, because one run takes a second or two and `verify` has its own tests (`verify_small_n` runs it on 3 designs). It fails if it found fewer than 8 commands.
 
-The splitter, `shell_words`, is small on purpose: single and double quotes group, an unquoted `#` starts a comment, and that's all the README needs. A real shell parser would handle `$` and backslashes, and the README uses neither in a command, so supporting them would be code for a case that doesn't occur.
+The splitter, `shell_words`, is small on purpose: single and double quotes group, an unquoted `#` starts a comment, and that's all the README needs. A real shell parser would handle `$` and backslashes, and the `tapeout` lines in the README's shell blocks use neither, so supporting them would be code for a case that doesn't occur.
 
-That line itself was corrected by a review. The fresh-clone review agent, reading the README the way a judge would, found that it used to say "every command on this page is run by the suite", which wasn't true: the suite skipped `verify`, `curl` and `cargo`. Commit `a3796d6` changed the line to say exactly what the test does. That's the kind of claim the Precision lane is about: not wrong in spirit, but wrong in a way a careful reader can check.
+A third test, `claim_bullets_name_tests`, closes a gap the first one leaves. `readme_claims_name_real_tests` checks that a cited test exists, but not that a claim cites one. This test fails if a row of the "Try to break it" table has no test name in its last cell, or if a bullet under "How it works" or "Known limits" has no `test:` or `tests:` in it.
+
+The README's line above the quick start was itself corrected by a review. The fresh-clone review agent, reading the README the way a judge would, found that it used to say "every command on this page is run by the suite", which wasn't true: the suite skipped `verify`, `curl` and `cargo`. Commit `a3796d6` changed the line to say exactly what the test does. That's the kind of claim the Precision lane is about: not wrong in spirit, but wrong in a way a careful reader can check.
 
 ## Evidence, with the commit it was measured at
 
-The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score with every survivor explained, the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 113 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
+The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score (all 1,262 mutants that compile caught, in the run at `0391f8d`), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 113 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
 
 The numbers carry the commit they were measured at, `b0a4150` for all of them except the mutation score, one 25-minute run at `0391f8d`, because the code kept moving after I measured. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
 
 ## Platform notes
 
-The README's quoting advice is a table, because it differs by shell, and getting it wrong produces errors that look like tapeout's fault. In bash and zsh, single quotes, since `!` breaks inside double quotes in bash. In PowerShell, single quotes. In cmd, double quotes, since `^` is cmd's escape character. Every shell splits an unquoted `;`, which matters for two-output formulas. And if quotes reach tapeout itself, because cmd passes single quotes through, the error says so.
+The README's quoting advice is a table, because it differs by shell, and getting it wrong produces errors that look like tapeout's fault. In bash and zsh, single quotes, since `!` breaks inside double quotes in bash. In PowerShell, single quotes. In cmd, double quotes, since `^` is cmd's escape character. bash, zsh and PowerShell split an unquoted `;`, which matters for two-output formulas. And if quotes reach tapeout itself, because cmd passes single quotes through, the error says so.
 
-Windows gets its own `curl.exe` line, and a note that double-clicking a console program only flashes a window. A macOS browser download may need its quarantine flag removed. There's no Linux-on-ARM binary, and the `curl` line fails cleanly there because of `-f`, rather than saving an HTML error page as `tapeout`. These are the things that go wrong in the first minute on someone else's machine, and the first minute is when a judge decides.
+Under the quick start, Windows gets its own `curl.exe` line, and a note that double-clicking a console program only flashes a window. A macOS browser download may need its quarantine flag removed. There's no Linux-on-ARM binary, and the `curl` line fails cleanly there because of `-f`, rather than saving an HTML error page as `tapeout`. These are the things that go wrong in the first minute on someone else's machine, and the first minute is when a judge decides.
 
 The `curl` line is tested too, from the outside: the release workflow's smoke test downloads the published binary on Linux, two Macs and Windows, the way a judge would, as the day-zero chapter describes.
 
@@ -70,7 +72,7 @@ The script has three beats, about 30 seconds in all, each introduced by a shell 
    caught: the planted swap was found by LVS (structural)
    ```
 
-   I chose the swap over a short because a short is the fault every wiring check catches. A swap is legal metal, so DRC passes it, and an XOR gives the same answer either way round, so even the functional check passes. Only the structural check, pin by pin, sees it. (The GIF before commit `8f1a645` showed `--break short`; the H26 fresh-clone review pointed out that it hid the one fault only LVS can catch.)
+   I chose the swap over a short because a short is the fault every wiring check catches. A swap is legal metal, so DRC passes it, and an XOR gives the same answer either way round, so even the functional check passes. Only the structural check, pin by pin, sees it. (The GIF before commit `dc7d9ab` showed `--break short`; a later fresh-clone review pointed out that it hid the one fault only LVS can catch.)
 
 3. **"now it checks itself on 20 random chips"**, then `tapeout verify 20`: six check lines and PASS.
 
@@ -84,7 +86,7 @@ The launch video is separate from the GIF. Its voice is AI-generated, with Kokor
 
 ## How it's tested
 
-At commit `57f7a65`, `tests/repo.rs` has `no_dependencies_in_manifest`, `readme_examples_run` and `readme_claims_name_real_tests`, and CI passed on that commit. The book has a test of its own of the same kind: CI builds it with mdbook on every push, and its code samples are included from `src/` by anchor, so a sample can't drift from the code it shows.
+At commit `aaa7061`, `tests/repo.rs` has five tests: `no_dependencies_in_manifest`, `readme_examples_run`, `readme_claims_name_real_tests`, `claim_bullets_name_tests`, and `readme_line_counts_match_the_code`, which recounts the line counts in the README's code tour, and CI passed on that commit on Linux, macOS and Windows. The book has a test of its own of the same kind: CI builds it with mdbook on every push, and its code samples are included from `src/` by anchor, so a sample can't drift from the code it shows.
 
 ## What's next
 

@@ -56,13 +56,13 @@ Rust gives me three things this lane needs.
 
 - **One file to download.** I can't assume a judge has Rust installed. A Rust program compiles to a single executable, and my release pipeline builds one each for Linux, macOS (Apple silicon and Intel) and Windows. The Linux one is statically linked, so it doesn't depend on the system's C library. A judge without Rust downloads one file and runs it.
 - **The compiler as a reviewer.** Errors are values (`Result`), a `match` has to handle every case, and clippy lints can forbid the shortcuts that panic. A judge's input should end in a clear error message, not a panic; Rust lets me turn much of that into rules the build enforces. The next chapter lists them.
-- **Speed.** My plan has `cargo test` build and check 500 random designs, plus thousands of fuzz inputs, inside a 20-second budget. Native code makes that budget realistic.
+- **Speed.** My plan has `cargo test` build and check 500 random designs, plus thousands of fuzz inputs (random and deliberately damaged text, to see whether anything panics), inside a 20-second budget. Native code makes that budget realistic.
 
 The Precision lane allows libraries, so zero dependencies is my choice, not a rule of the event. My reasons:
 
 - A judge's `cargo test` has nothing to download beyond the Rust toolchain itself, so nothing between my last commit and their run can change.
 - Every line that runs is code I wrote and can explain, which is what the brief's AI rule asks of me anyway.
-- What I'd otherwise pull in is small: a random number generator for the property tests, a loop that runs those tests over many seeds, and terminal colour codes. Each is small enough to write and test myself.
+- What I'd otherwise pull in is small: a random number generator for the property tests (tests that check a rule on many random designs instead of on one hand-picked case), a loop that runs those tests over many seeds, and terminal colour codes. Each is small enough to write and test myself.
 
 `Cargo.toml` has no `[dependencies]`, `[dev-dependencies]` or `[build-dependencies]` table, and I plan a test that fails if one ever appears. (It exists now: `no_dependencies_in_manifest`.) The tools I use to measure the project from outside, such as coverage, mutation testing and the GIF recorder, never become dependencies.
 
