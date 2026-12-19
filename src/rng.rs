@@ -223,17 +223,6 @@ mod tests {
         );
     }
 
-    /// The same seed gives the same sequence, which is the property every
-    /// "rerun with TAPEOUT_SEED=..." instruction in this project relies on.
-    #[test]
-    fn same_seed_same_sequence() {
-        let mut a = Rng::new(42);
-        let mut b = Rng::new(42);
-        for _ in 0..1000 {
-            assert_eq!(a.next_u64(), b.next_u64());
-        }
-    }
-
     /// Seed 0 must not get stuck. A raw xorshift started at 0 would return 0
     /// forever; seeding through splitmix64 (plus the fallback) prevents it.
     #[test]

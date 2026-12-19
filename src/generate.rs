@@ -392,12 +392,15 @@ mod tests {
         }
     }
 
-    /// Same seed, same formula. Every "rerun this seed" message depends on it.
+    /// Same seed, same formula. Every "rerun this seed" message depends on
+    /// it, so I pin the formula itself: comparing two runs with each other
+    /// would also pass a generator that quietly changed what a seed means.
     #[test]
     fn gen_expr_is_deterministic() {
-        let a = gen_expr(&mut Rng::new(99), 6);
-        let b = gen_expr(&mut Rng::new(99), 6);
-        assert_eq!(a, b);
+        assert_eq!(
+            gen_expr(&mut Rng::new(99), 6),
+            "((b & 1)^(b | (c&(c^d)^a)))"
+        );
     }
 
     /// Over a few thousand draws the generator uses every feature it

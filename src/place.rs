@@ -725,14 +725,6 @@ mod tests {
         assert!(!cell.contains(9, 4) && !cell.contains(4, 6) && !cell.contains(3, 3));
     }
 
-    /// A gate sits in the column after the gates it reads. In the hero, the
-    /// root NAND reads the first NAND's output, so it is further east.
-    #[test]
-    fn columns_follow_depth() {
-        let p = place(&hero());
-        assert!(p.cells[1].x > p.cells[0].x);
-    }
-
     /// No two cells overlap, and every cell keeps a free tile on all four
     /// sides inside the die, on every fixture. The router counts on both: a
     /// wire may never cross a cell body, and the edges hold only the die pins.

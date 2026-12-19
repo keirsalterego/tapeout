@@ -993,14 +993,6 @@ mod tests {
         assert_eq!(col("a &"), 4);
     }
 
-    /// Uppercase and non-ASCII letters are refused at their own
-    /// character column (`é` is 2 bytes but 1 column).
-    #[test]
-    fn rejects_uppercase_and_unicode() {
-        assert_eq!(col("A & b"), 1);
-        assert_eq!(col("a & é"), 5);
-    }
-
     /// A missing `)` names the `(` it should close; a stray `)` is pointed at
     /// directly.
     #[test]
@@ -1174,7 +1166,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 33] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 34] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1208,6 +1200,7 @@ mod tests {
         ("a & 10", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1"),
         ("a ^ 0x1", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1; there's no hex"),
         ("\u{430}&b", 1, "unexpected '\u{430}' (U+0430) at column 1", "names use the plain letters a-z: retype this one"),
+        ("a & é", 5, "unexpected 'é' (U+00E9) at column 5", "names use the plain letters a-z: retype this one"),
     ];
 
     /// Printing then parsing gives the same tree back, and these

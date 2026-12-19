@@ -97,7 +97,7 @@ The corruption sweep is where almost all of the run's time goes: about a thousan
 
 Design number `i` is drawn from a generator seeded with `case_seed(seed, i)`, which is `splitmix64(splitmix64(seed) ^ i)`. splitmix64 is a fixed scrambling function: flipping one bit of its input flips about half the bits of its output, so neighbouring draws get unrelated designs, and the same seed and index give the same design on every machine, forever. The inner scramble is there for neighbouring *seeds*. The hostile review found that with a bare `seed ^ i`, seed 1 drew exactly seed 0's designs in pairwise-swapped order (`0 ^ 1` is `1 ^ 0`), so a judge running `--seed 1` after `--seed 0` would have rechecked the same 10,000 designs; `neighbouring_bases_share_no_cases` checks that the first thousand of each don't overlap at all. The default seed is `0x5EED`, the same as the property tests'.
 
-So two numbers, the count and the seed, name exactly one run. The count matters as well as the seed, because it sets the size schedule and which layouts get swept. `verify_same_seed_same_output` in `tests/cli.rs` runs the binary twice with the same arguments and checks the output is byte for byte identical once the time at the end is removed.
+So two numbers, the count and the seed, name exactly one run. The count matters as well as the seed, because it sets the size schedule and which layouts get swept. `verify_same_seed_same_output` in `tests/cli.rs` runs the binary twice with the same arguments and checks the output is byte for byte identical once the time at the end is removed, then once with another seed and checks the edit count differs, so a CLI that ignored `--seed` would fail it too.
 
 ## When a check fails
 

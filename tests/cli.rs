@@ -522,7 +522,8 @@ fn verify_bad_args_exit_1() {
 }
 
 /// One seed, one run. Two runs with the same arguments print
-/// the same bytes once the time at the end of the last line is removed.
+/// the same bytes once the time at the end of the last line is removed,
+/// and a different seed draws different designs.
 #[test]
 fn verify_same_seed_same_output() {
     let strip = |s: String| {
@@ -533,6 +534,18 @@ fn verify_same_seed_same_output() {
     let a = tapeout(["verify", "3", "--seed", "7"]);
     let b = tapeout(["verify", "3", "--seed", "7"]);
     assert_eq!(a.code, 0);
+    // Another seed must give other designs, so a CLI that ignored `--seed`
+    // (deterministic too, and so invisible to the comparison above) fails
+    // here: the edit count on the PASS line depends on the layouts drawn.
+    let other = tapeout(["verify", "3", "--seed", "8"]);
+    let edits = |s: &str| {
+        s.lines()
+            .last()
+            .and_then(|l| l.split(" · ").nth(1))
+            .map(str::to_owned)
+    };
+    assert_ne!(edits(&a.stdout), edits(&other.stdout));
+    assert!(edits(&a.stdout).is_some_and(|e| e.ends_with(" edits checked")));
     assert_eq!(strip(a.stdout), strip(b.stdout));
 }
 

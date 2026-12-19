@@ -136,7 +136,7 @@ Every syntax error carries a column, and the command line echoes the formula wit
 {{#include ../../../src/parse.rs:columns}}
 ```
 
-Bytes and characters differ for anything outside ASCII: `é` is 2 bytes, and an emoji is 4. A caret placed by byte offset would land in the wrong place. The tests check both: in `a & é` the error is at column 5 (`rejects_uppercase_and_unicode`), and in `a & 😀` it's at column 5 too (`characters_quoted_safely_in_messages`).
+Bytes and characters differ for anything outside ASCII: `é` is 2 bytes, and an emoji is 4. A caret placed by byte offset would land in the wrong place. The tests check both: in `a & é` the error is at column 5 (`notation_hints`), and in `a & 😀` it's at column 5 too (`characters_quoted_safely_in_messages`).
 
 There's a second, quieter guarantee here. The lexer stops at the earliest non-ASCII character, and every non-ASCII character is an error, so everything *before* an error's column is ASCII. Each ASCII character takes one cell in a terminal, so the caret needs no table of character widths to line up. In practice `col` returns `at + 1`; it counts characters anyway, so the promise holds even if a non-ASCII token is ever allowed.
 

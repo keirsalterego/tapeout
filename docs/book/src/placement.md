@@ -37,7 +37,7 @@ There's one exception. The gate that drives an output, its **root**, always goes
 {{#include ../../../src/place.rs:columns}}
 ```
 
-Gates arrive in topological order (every gate after the gates it reads), so a single pass works out every depth. For the running example, the NAND that drives n3 has depth 1 and the root has depth 2, so the die has two columns of cells. The test `columns_follow_depth` checks that the root sits east of the other NAND. The test `roots_in_last_column` uses a half adder, where the sum's root is shallower than the carry's, and checks that both roots still land in the last column, in the order the formula names them, each with its die output pin on its own row.
+Gates arrive in topological order (every gate after the gates it reads), so a single pass works out every depth. For the running example, the NAND that drives n3 has depth 1 and the root has depth 2, so the die has two columns of cells. `hero_placement_by_hand` pins every cell's corner for this example, root east of the other NAND included. The test `roots_in_last_column` uses a half adder, where the sum's root is shallower than the carry's, and checks that both roots still land in the last column, in the order the formula names them, each with its die output pin on its own row.
 
 ## The top margin
 
