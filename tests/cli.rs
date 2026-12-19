@@ -414,7 +414,7 @@ fn full_adder_routes_and_passes() {
         );
         assert!(
             r.stdout.contains(
-                "\nLVS   pass  the drawn chip computes all 2 formulas (pins + 8/8 rows each)\n"
+                "\nLVS   pass  the drawn chip computes both formulas (pins + 8/8 rows each)\n"
             ),
             "{src}"
         );
@@ -565,7 +565,12 @@ fn break_marks_the_spot() {
         assert_eq!(row[3 + x], 'X', "{kind}: {}", r.stdout);
         assert_eq!(drawing(&r.stdout).matches('X').count(), 1, "{kind}");
         // Under the key, one more line says what the `X` is.
-        assert!(r.stdout.contains("\n     X the planted fault\n"), "{kind}");
+        assert!(
+            r.stdout.contains(
+                "\n     X the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)\n"
+            ),
+            "{kind}"
+        );
     }
 }
 
@@ -664,7 +669,10 @@ fn break_stuck_caught_on_examples() {
             .iter()
             .position(|l| l.starts_with("planted: "))
             .unwrap();
-        assert!(lines[at - 1].ends_with(" the planted fault"), "{src}");
+        assert!(
+            lines[at - 1].starts_with("     X the planted fault ("),
+            "{src}"
+        );
         assert!(lines[at + 1].starts_with("tests ("), "{src}");
     }
 }

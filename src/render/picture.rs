@@ -213,6 +213,7 @@ fn color_spans_reset() {
         "\x1b[1m●",
         "\x1b[2m",
         "\x1b[41mX\x1b[0m",
+        "\x1b[32mpass\x1b[0m",
     ] {
         assert!(all.contains(sgr), "{sgr:?} never drawn");
     }

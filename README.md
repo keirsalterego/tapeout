@@ -89,7 +89,7 @@ c ║────●●┼─▒▒▒▒  ││           ●┼─▒▒▒�
 key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
 tests (a b c): 100 010 110 001 101 011
 DRC   pass  wiring rules: 0 violations
-LVS   pass  the drawn chip computes all 2 formulas (pins + 8/8 rows each)
+LVS   pass  the drawn chip computes both formulas (pins + 8/8 rows each)
 ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can
 ```
 

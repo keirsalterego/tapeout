@@ -66,7 +66,7 @@ c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
 key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
-     X the planted fault
+     X the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)
 planted: a short between nets a and b at x=0 y=6
 DRC   FAIL     SHORT at x=0 y=6: one piece of metal touches nets a and b
 LVS   not run  the layout failed DRC
@@ -92,7 +92,7 @@ c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
 key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
-     X the planted fault
+     X the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)
 planted: a cut in net a at x=3 y=0
 DRC   FAIL     OPEN at x=3 y=0: net a is broken into separate pieces
 LVS   not run  the layout failed DRC
@@ -122,7 +122,7 @@ c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
 key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
-     X the planted fault
+     X the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)
 planted: nets a and b swapped on cell 0 (ND2) pins A and B
 DRC   pass     wiring rules: 0 violations
 LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)
@@ -160,7 +160,7 @@ c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
 key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
-     X the planted fault
+     X the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)
 planted: net n3 stuck at 0
 tests (a b c): 000 101 011 111
 test 1 of 4 (000): out should be 1, chip gives 1  ok

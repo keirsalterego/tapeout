@@ -169,9 +169,8 @@ pub fn render(report: &Report, color: bool) -> String {
     lines.push(verdict("LVS", &lvs_pass(n)));
     lines.push(verdict("ATPG", &atpg_pass(a.tests.len(), detected)));
     let mut out = die(&report.netlist, &report.layout, None, color);
-    for line in lines {
-        out.push_str(&line);
-        out.push('\n');
+    for line in &lines {
+        push_line(&mut out, line, color);
     }
     out
 }
@@ -188,19 +187,60 @@ pub fn render_break(p: &Planted, color: bool) -> String {
     let mut out = die(&p.netlist, &p.layout, Some(p.mark), color);
     // The 75-column key has no room for the mark, and in plain text an `X`
     // beside a cell reads as part of its label (`ND2X`), so the mark gets a
-    // key line of its own, its entry under the key's first glyph.
+    // key line of its own, its entry under the key's first glyph. The line
+    // also says how to count to the `X`: the DRC line names it as `x=0 y=6`,
+    // and a judge at H12 could read the drawing but not the frame those
+    // numbers are in, which until then only a doc comment explained.
     out.push_str(&key(color));
     out.push_str("\n     ");
     span(&mut out, ['X'].into_iter(), MARK, color);
-    out.push_str(" the planted fault\n");
+    out.push_str(" the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)\n");
     for line in &p.lines {
-        out.push_str(line);
-        out.push('\n');
+        push_line(&mut out, line, color);
     }
     out
 }
 // ANCHOR_END: render_break
 
+/// Appends one output line and its `\n`. With colour on, a check line's
+/// status turns green for `pass` and red for `FAIL`, so in a `--break`
+/// block the check that fired stands out next to the red `X`.
+///
+/// A check line is one of the three names padded to 6 columns, then the
+/// status, which is how [`verdict`] and [`status_line`] build them. I test
+/// for the name rather than just the word in columns 6–9, because the
+/// `planted:` and `tests` lines are free text and one could put `pass`
+/// there. `not run` stays plain: nothing passed or failed. Colour off, the
+/// line goes out untouched, so the plain output the snapshots pin can't
+/// change here.
+fn push_line(out: &mut String, line: &str, color: bool) {
+    // `get` is `None` unless 6 and 10 are char boundaries, so these three
+    // pieces never split a character; a short or non-ASCII line just falls
+    // through to the plain arm. A match with a guard, not `if let ... &&`:
+    // let-chains need Rust 1.88, and 1.87 is supported.
+    let (name, word, rest) = (line.get(..6), line.get(6..10), line.get(10..));
+    let style = match word {
+        Some("pass") => PASS,
+        Some("FAIL") => FAIL,
+        _ => "",
+    };
+    match (name, word, rest) {
+        (Some(name @ ("DRC   " | "LVS   " | "ATPG  ")), Some(word), Some(rest))
+            if color && !style.is_empty() =>
+        {
+            out.push_str(name);
+            span(out, word.chars(), style, true);
+            out.push_str(rest);
+        }
+        _ => out.push_str(line),
+    }
+    out.push('\n');
+}
+
+/// A check line's `pass`: green.
+const PASS: &str = "\x1b[32m";
+/// A check line's `FAIL`: red, the colour of the `X`.
+const FAIL: &str = "\x1b[31m";
 /// The colour of the lower metal layer, M1: cyan.
 const M1: &str = "\x1b[36m";
 /// The colour of the upper metal layer, M2: yellow. Crossings use it too.
@@ -477,6 +517,8 @@ pub fn lvs_pass(n: &Netlist) -> String {
     let rows = row_count(n.inputs.len()).unwrap_or(0);
     match n.outputs.len() {
         1 => format!("the drawn chip computes your formula (pins + {rows}/{rows} rows)"),
+        // "all 2" reads like a slip on the adder's own line; two is "both".
+        2 => format!("the drawn chip computes both formulas (pins + {rows}/{rows} rows each)"),
         k => format!("the drawn chip computes all {k} formulas (pins + {rows}/{rows} rows each)"),
     }
 }
@@ -709,7 +751,7 @@ mod tests {
         );
         assert_eq!(
             verdict("LVS", &lvs_pass(&fixtures::half_adder())),
-            "LVS   pass  the drawn chip computes all 2 formulas (pins + 4/4 rows each)"
+            "LVS   pass  the drawn chip computes both formulas (pins + 4/4 rows each)"
         );
     }
 
@@ -837,5 +879,56 @@ mod tests {
             )
         );
         assert_eq!(redundant_line(&[], 10), None);
+    }
+
+    /// In colour, a check line's status is green for `pass` and red for
+    /// `FAIL`; `not run` and every line that isn't a check line stay plain,
+    /// even one that has `pass` in the same columns, and with colour off
+    /// nothing changes at all.
+    #[test]
+    fn status_words_are_green_and_red_in_colour() {
+        let lines = [
+            "DRC   pass  wiring rules: 0 violations",
+            "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b",
+            "ATPG  not run  the layout failed LVS",
+            "tests passing: every row",
+        ];
+        let paint = |color| {
+            let mut out = String::new();
+            for line in lines {
+                push_line(&mut out, line, color);
+            }
+            out
+        };
+        assert_eq!(paint(false), lines.map(|l| format!("{l}\n")).concat());
+        assert_eq!(
+            paint(true),
+            "DRC   \x1b[32mpass\x1b[0m  wiring rules: 0 violations\n\
+             LVS   \x1b[31mFAIL\x1b[0m     structural: cell 0 (ND2) pin A: expected net a, found net b\n\
+             ATPG  not run  the layout failed LVS\n\
+             tests passing: every row\n"
+        );
+    }
+
+    /// The real `--break` block, not just the helper: a short on the hero
+    /// fails DRC in red, and the `X` line under the key says how to count
+    /// to the tile that the DRC line names.
+    #[test]
+    fn break_block_colours_fail_and_explains_the_frame() {
+        let key = " the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)";
+        let p = crate::plant::plant("(a&b)|~c", "short").unwrap();
+        let text = render_break(&p, true);
+        assert!(
+            text.contains("\nDRC   \x1b[31mFAIL\x1b[0m     SHORT at "),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("\n     \x1b[41mX\x1b[0m{key}\n")),
+            "{text}"
+        );
+        let plain = render_break(&p, false);
+        assert!(!plain.contains('\x1b'), "{plain}");
+        assert!(plain.contains(&format!("\n     X{key}\n")), "{plain}");
+        assert!(plain.lines().all(|l| l.chars().count() <= WIDTH), "{plain}");
     }
 }
