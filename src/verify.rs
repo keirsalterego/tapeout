@@ -199,46 +199,53 @@ fn swept_here(accepted: u64, count: u64) -> bool {
 /// fails check 0, since the front end turned away a formula it should have
 /// built.
 fn check_design(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<(), usize>> {
+    let outcome = run_checks(src, v, sweep_it)?;
+    // Check k failing means checks 0 to k − 1 passed, and a design that
+    // passed them all passed each counted one. I count here, once, instead
+    // of bumping each counter as its check passes: that version needed a
+    // second bump on the LVS-failure path (DRC had passed) which no real
+    // chip ever takes, so no test could tell a wrong count there.
+    let passed = outcome.err().unwrap_or(v.passed.len());
+    v.passed.iter_mut().take(passed).for_each(|p| *p += 1);
+    Some(outcome)
+}
+
+/// The checks of [`check_design`] in order, stopping at the first that
+/// fails, with the same return value. It fills in the skipped count and
+/// the sweep's tally; the passes are counted by the caller.
+fn run_checks(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<(), usize>> {
     let Ok(design) = parse(src) else {
         return Some(Err(0));
     };
     let netlist = match synth(&design) {
         Ok(netlist) => netlist,
-        Err(e) if fair_rejection(&e) && refusal_holds(&design, &e) => {
-            let reason = match e {
-                Error::Constant { .. } => 0,
-                Error::JustWire { .. } => 1,
-                _ => 2,
+        Err(e) => {
+            // Not `?`: an unfair or untrue refusal fails check 0, while
+            // `None` would quietly count it as skipped.
+            let Some(reason) = skip_reason(&design, &e) else {
+                return Some(Err(0));
             };
             v.skipped[reason] += 1;
             return None;
         }
-        Err(_) => return Some(Err(0)),
     };
     if !matches_formula(&design, &netlist) {
         return Some(Err(0));
     }
-    v.passed[0] += 1;
     let l = layout(&netlist);
     let extracted = match signoff(&design, &netlist, &l) {
         Ok(x) => x,
-        Err(Error::Lvs(_)) => {
-            v.passed[1] += 1;
-            return Some(Err(2));
-        }
+        // Signoff runs DRC before LVS, so an LVS failure means DRC passed.
+        Err(Error::Lvs(_)) => return Some(Err(2)),
         Err(_) => return Some(Err(1)),
     };
-    v.passed[1] += 1;
-    v.passed[2] += 1;
     let a = atpg(&extracted);
     if !sound_and_minimal(&a, extracted.inputs.len()) {
         return Some(Err(3));
     }
-    v.passed[3] += 1;
     if !injection_agrees(&extracted, &a) {
         return Some(Err(4));
     }
-    v.passed[4] += 1;
     if sweep_it {
         let t = sweep(&design, &netlist, &l, v.swept);
         v.edits.add(&t);
@@ -248,6 +255,21 @@ fn check_design(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Resul
         }
     }
     Some(Ok(()))
+}
+
+/// Which skipped count a refused design goes under: 0 for nothing to build,
+/// 1 for just a wire, 2 for too large. `None` unless the refusal is one the
+/// generator can fairly get ([`fair_rejection`]) and true on the formula's
+/// truth table ([`refusal_holds`]); [`run_checks`] fails check 0 on
+/// anything else. Its own function so a test can hand it a refusal that
+/// isn't true, which real synthesis never makes.
+fn skip_reason(d: &Design, e: &Error) -> Option<usize> {
+    let reason = match e {
+        Error::Constant { .. } => 0,
+        Error::JustWire { .. } => 1,
+        _ => 2,
+    };
+    (fair_rejection(e) && refusal_holds(d, e)).then_some(reason)
 }
 
 /// Check 1: the gates compute the formula on every row of the formula's own
@@ -462,13 +484,47 @@ mod tests {
         assert_eq!(lines.len(), 9, "{text}");
         assert_eq!(lines[0], "verify  12 random designs from seed 0x1");
         assert_eq!(lines[1], "  synthesis matches the formula      12/12");
-        assert!(lines[6].starts_with("  layout edits caught or harmless    "));
-        assert!(lines[6].ends_with(" on 12 layouts"));
+        // Every swept edit is caught or harmless, so the edits line reads
+        // total/total. Some are harmless, so the sum that makes the first
+        // number is checked too, not just the caught part.
+        let t = v.edits.total;
+        assert!(v.edits.harmless > 0, "{:?}", v.edits);
+        assert_eq!(
+            lines[6],
+            format!("  layout edits caught or harmless    {t}/{t} on 12 layouts")
+        );
         assert_eq!(
             lines[7],
             "  skipped as bad input               1 (1 constant, 0 just a wire, 0 too large)"
         );
         assert!(lines[8].starts_with("verify: PASS  12 designs · "));
+    }
+
+    /// The skip decision alone. Real synthesis only ever refuses fairly and
+    /// truthfully, so `verify` runs never reach the other cases, and
+    /// mutation testing showed the condition unpinned. A fair, true refusal
+    /// is skipped under its reason; a fair one that's false isn't, and nor
+    /// is an unfair one, which `refusal_holds` passes because it has
+    /// nothing to check.
+    #[test]
+    fn skip_reason_needs_a_fair_and_true_refusal() {
+        let skip = |src: &str| {
+            let d = parse(src).unwrap();
+            skip_reason(&d, &synth(&d).unwrap_err())
+        };
+        assert_eq!(skip("a & 0"), Some(0));
+        assert_eq!(skip("a & 1"), Some(1));
+        assert_eq!(skip("a&b | c&d | a&c | b&d | a&d | b&c"), Some(2));
+        let d = parse("a & b").unwrap();
+        let false_constant = Error::Constant {
+            output: None,
+            value: false,
+            simplified: true,
+        };
+        assert_eq!(skip_reason(&d, &false_constant), None);
+        let unfair = Error::Lvs("structural: ...".to_owned());
+        assert!(refusal_holds(&d, &unfair));
+        assert_eq!(skip_reason(&d, &unfair), None);
     }
 
     /// Only nothing-to-build and too-much-to-build count as skipped, each
