@@ -1,44 +1,39 @@
 # tapeout
 
-**Formula in, chip out, proof attached.**
-
-*Code Olympics Winter 2026 · Precision lane. Run it: the box below. Test it: `cargo test`. Why Precision: a chip can't be patched after it's made, so chip design checks every layout twice, against its wiring rules and against its schematic. tapeout does both, then checks the checkers.*
+*Code Olympics Winter 2026, Precision lane.* A chip can't be patched after it's made, so chip design checks every layout twice: against its wiring rules and against its schematic. tapeout does both, then checks the checkers.
 
 Type a logic formula. Get a chip layout, a machine-checked proof that the wiring computes your formula, and the smallest factory test that catches every stuck wire that can change the answer.
 
-Every proof here is by exhaustion: at most 16 input rows, and every smaller test set tried. That's why the limits are 4 inputs and 8 gates. Then try to break it: every check that says pass has already been attacked.
+Every proof here is by exhaustion: at most 16 input rows, and every smaller test set tried. That's why the limits are 4 inputs and 8 gates.
 
 One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use.
 
 ![tapeout drawing a full adder, catching a planted short, and running its self-checks](docs/demo.gif)
 
-**Every claim on this page about what tapeout does ends in a test name, and a test fails if that name doesn't exist. Every `tapeout` command in this page's shell blocks is run by the suite, with the exit code its comment gives; `verify` runs in its own test instead, on 3 designs; the default 10,000 takes 1 to 3 s and is timed under Evidence.** (tests: `readme_claims_name_real_tests`, `claim_bullets_name_tests`, `readme_examples_run`, `verify_small_n`)
+Every claim below about what tapeout does ends in a test name, and a test fails if that name doesn't exist. Every `tapeout` command in a shell block is run by the suite and must exit as its comment says; `verify` runs on 3 designs there, to stay fast (tests: `readme_claims_name_real_tests`, `claim_bullets_name_tests`, `readme_examples_run`, `verify_small_n`).
 
-### The judge's 2-minute path
+### Quick start
 
 ```sh
 git clone https://github.com/keirsalterego/tapeout && cd tapeout
 curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-$(uname -s)-$(uname -m) && chmod +x tapeout
-./tapeout '(a&b)|~c'                  # a chip, its proof and its factory test
-./tapeout '(a&b)|~c' --break swap     # plant a wiring bug; only LVS can catch it
-./tapeout verify                      # self-check 10,000 random chips, no Rust needed
-cargo test                            # every default test: ~10 s to build, then 1 to 2 s (Rust 1.87+)
+./tapeout '(a&b)|~c'                  # a chip, its proof, its factory test
+./tapeout '(a&b)|~c' --break swap     # a wiring bug only LVS can catch
+./tapeout 's = a^b^c; co = a&b | c&(a^b)'   # a full adder, two outputs
+./tapeout verify                      # self-check 10,000 random chips
+cargo test                            # every default test (Rust 1.87+)
 # now try to break it:
 ./tapeout ''                          # exit 1: expected operand at column 1
 ./tapeout 'a&b&c&d&e'                 # exit 1: 5 inputs; the limit is 4
-./tapeout "‘a&b’"                     # exit 1: typographic quote; type a plain '
-./tapeout -a                          # exit 1: unknown option; for NOT write ~a
+./tapeout "‘a&b’"                     # exit 1: a curly quote; type a plain '
+./tapeout -a                          # exit 1: unknown option; NOT is ~a
 ./tapeout '(a & b'                    # exit 1: expected ')' at column 7
-./tapeout '1'                         # exit 1: constant output, nothing to fabricate
+./tapeout '1'                         # exit 1: a constant, nothing to build
 ```
 
-**Why this is hard.** Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula. The router writes only geometry, so the layout is re-checked from its routed metal, and the netlist against your formula on every input row, in one binary with no dependencies (tests: `grid_has_no_net_ids`, `extracted_netlist_equals_the_netlist_laid_out`).
+The binary and `tapeout verify` need nothing installed. On Windows, from a terminal (double-clicking a console app only flashes a window): `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`. `cargo test` needs Rust 1.87 or newer ([rustup.rs](https://rustup.rs)): about 10 s to build, then 1 to 2 s. It also reports 3 ignored tests, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`.
 
-### Try it in 30 seconds (no Rust needed)
-
-- **macOS or Linux:** the `curl` line above, then `./tapeout 's = a^b^c; co = a&b | c&(a^b)'`. That's a full adder: it adds the bits a+b+c, with `s` the sum and `co` the carry. `a^b` is built twice, because each output is synthesised separately (see Known limits; test: `no_gate_sharing`). The suite checks it: the layout, re-read from its metal, adds. Row 111 gives co=1 s=1, binary 11, which is 3. (test: `truth_tables_match_extracted`)
-- **Windows (PowerShell or cmd):** `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`. Run it from a terminal; double-clicking a console app only flashes a window.
-- **Tests:** `./tapeout verify` (1 to 3 s) or `cargo test`. `cargo test` runs the whole suite in 1 to 2 s once built (the count is under Evidence); cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
+Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula. The router writes only geometry, so the layout is re-checked from its routed metal, and the netlist against your formula on every input row, in one binary with no dependencies (tests: `grid_has_no_net_ids`, `extracted_netlist_equals_the_netlist_laid_out`).
 
 Limits: 4 inputs, 8 gates, 256 bytes, names of up to 8 characters, nesting up to 32 deep (tests: `rejects_five_inputs`, `dp_gate_counts`, `len_256_accepted_257_rejected`, `ident_9_chars_rejected`, `rejects_too_deep`). See [Why the limits](#why-the-limits).
 
@@ -48,7 +43,7 @@ Limits: 4 inputs, 8 gates, 256 bytes, names of up to 8 characters, nesting up to
 | LVS | the drawn chip computes your formula, pin by pin and row by row |
 | ATPG | the factory test: the fewest inputs that catch every stuck wire that can change an output (a stuck-at fault), proved minimal; the rest are listed as redundant (test: `redundancy_reported`) |
 
-### Tested three levels deep
+### How it is tested
 
 | Level | What is tested | How | Test |
 |---|---|---|---|
@@ -56,13 +51,13 @@ Limits: 4 inputs, 8 gates, 256 bytes, names of up to 8 characters, nesting up to
 | The checker | DRC and LVS themselves | every single wire and via edit near the metal is caught or proved harmless by a second, independent extractor, on 8 layouts in every `cargo test`, 200 in CI and 20 in each `tapeout verify`; on 179 designs, every swap of two pins' wires is caught; `--break` shows one live, and on random designs every kind with a place to plant is caught (a kind with none is refused, with a hint) | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
 | tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing (98.2% of the 1,266 code changes that compile caught, at `304a088`; each survivor explained under Evidence) | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
 
-**Why not test every input?** Here you could: 8 rows for the formula above. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
+Here you could test every input: 8 rows for the formula above. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
 ---
 
 ## What it prints
 
-The full adder, with `--no-color`:
+The full adder from the quick start, with `--no-color`. It adds the bits a+b+c, with `s` the sum and `co` the carry; `a^b` is built twice, because each output is synthesised separately (see Known limits; test: `no_gate_sharing`).
 
 ```text
   ╔════════════════════════════════════╗
@@ -94,9 +89,9 @@ LVS   pass  the drawn chip computes both formulas (pins + 8/8 rows each)
 ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can
 ```
 
-Each tile shows exactly its own metal: `─` is the lower wire layer, `│` the upper one, `┼` the two crossing without touching, `●` a via joining them. Cells are shaded blocks with their name (`XR2` is an XOR, `ND2` a NAND). The picture is drawn from the same grid the checkers read, tile for tile (test: `render_matches_grid`). The `tests` line is the factory test: six input rows, here read left to right as a b c.
+Each tile shows exactly its own metal: `─` is the lower wire layer, `│` the upper one, `┼` the two crossing without touching, `●` a via joining them. Cells are shaded blocks with their name (`XR2` is an XOR, `ND2` a NAND). The picture is drawn from the same grid the checkers read, tile for tile (test: `render_matches_grid`). The `tests` line is the factory test: six input rows, here read left to right as a b c. The suite checks the layout, re-read from its metal, adds: row 111 gives co=1 s=1, binary 11, which is 3 (test: `truth_tables_match_extracted`).
 
-And a planted fault, `--break swap`, which swaps the two inputs of one NAND before routing. The router draws perfectly legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the formula, can catch it. Under the die, marked with an `X`, it prints:
+And a planted fault, `--break swap`, which swaps the two inputs of one NAND before routing. The router draws legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the formula, can catch it. Under the die, marked with an `X`, it prints:
 
 ```text
 planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5
@@ -107,7 +102,7 @@ ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural)
 ```
 
-The functional check alone would have passed it: a NAND gives the same answer with its inputs swapped. The structural check, pin by pin, doesn't. (test: `hero_break_blocks_word_for_word`)
+A NAND gives the same answer with its inputs swapped, so the functional check alone would pass this chip; the structural check compares pin by pin and fails it (test: `hero_break_blocks_word_for_word`).
 
 ## Why the limits
 
@@ -143,7 +138,7 @@ One module per stage, each a function from the last stage's output to its own:
 | CLI | `src/main.rs`, `src/error.rs` | 758 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 114 | formula → report: the stages above in order, and the checks between them |
 
-3,985 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
+3,985 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
 
 ## Try to break it
 
@@ -212,7 +207,7 @@ Measured at commit `a241f35` on my laptop (Linux, x86-64, 16 threads), each with
 
 ## What already exists
 
-Production chips go through these steps in tools like [OpenROAD](https://theopenroadproject.org) and [LibreLane](https://github.com/librelane/librelane) (the flow behind [Tiny Tapeout](https://tinytapeout.com)), [Qflow](https://opencircuitdesign.com/qflow/), and the university suite [Alliance](https://github.com/lip6/alliance). ATPG tools such as [Atalanta](https://github.com/hsluoyz/Atalanta) and [Fault](https://fault.readthedocs.io/en/stable/) make the factory tests (exact minimum test sets are known work too: Flores, Neto and Marques-Silva gave an exact method in 2001, [doi:10.1145/502175.502186](https://doi.org/10.1145/502175.502186)), and [Logisim](https://cburch.com/logisim/) draws circuit diagrams from formulas. tapeout is a miniature of the whole path, from formula to checked layout to minimal test, in one dependency-free binary that draws the result in your terminal. It teaches and checks the same steps at a size where every proof is exhaustive. It replaces none of them.
+Production chips go through these steps in tools like [OpenROAD](https://theopenroadproject.org) and [LibreLane](https://github.com/librelane/librelane) (the flow behind [Tiny Tapeout](https://tinytapeout.com)), [Qflow](https://opencircuitdesign.com/qflow/), and the university suite [Alliance](https://github.com/lip6/alliance). ATPG tools such as [Atalanta](https://github.com/hsluoyz/Atalanta) and [Fault](https://fault.readthedocs.io/en/stable/) make the factory tests (exact minimum test sets are known work too: Flores, Neto and Marques-Silva gave an exact method in 2001, [doi:10.1145/502175.502186](https://doi.org/10.1145/502175.502186)), and [Logisim](https://cburch.com/logisim/) draws circuit diagrams from formulas. tapeout is a miniature of the whole path, from formula to checked layout to minimal test, in one dependency-free binary that draws the result in your terminal. It teaches and checks the same steps at a size where every proof is exhaustive, and replaces none of them.
 
 ## Build from source
 
@@ -259,8 +254,6 @@ I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 
 - **In the two hours after kickoff**, Claude Code agents wrote the stages in parallel from that plan, each in its own git branch, and I reviewed and merged them. That's why the history shows the pipeline working about 90 minutes after kickoff. Every commit is timestamped inside the window.
 - **After that**, the code and tests were written in a single session, and independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each in its own commit, and every finding about what tapeout does got a test (for example `invisible_chars_escaped_in_error_echo`); a finding about wording was fixed in the text it was about.
 - The [book](docs/book/src/SUMMARY.md) in `docs/book/` was drafted by an agent from the code and checked against it; its code samples are included from `src/`, so they can't drift. The launch video's voice is AI-generated (Kokoro) and the video was composed with HyperFrames.
-
-I can walk through every stage; the book is that walk-through.
 
 ## Licence
 
