@@ -135,10 +135,10 @@ One module per stage, each a function from the last stage's output to its own:
 | plant | `src/plant.rs` | 220 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 351 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 446 | `tapeout verify`: random designs and the self-checks, inside the binary |
-| CLI | `src/main.rs`, `src/error.rs` | 758 | arguments, errors, exit codes, output plumbing |
+| CLI | `src/main.rs`, `src/error.rs` | 763 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 114 | formula → report: the stages above in order, and the checks between them |
 
-3,984 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
+3,989 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
 
 ## Try to break it
 
@@ -257,4 +257,4 @@ I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 
 
 ## Licence
 
-MIT. 3,984 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).
+MIT. 3,989 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).

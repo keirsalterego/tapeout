@@ -422,8 +422,13 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     let text = utf8_args(args)?;
     // `verify` is a command only as the very first word: `tapeout -- verify`
     // and `tapeout a verify` stay formulas, so no formula is ever shadowed.
-    if let Some((&"verify", rest)) = text.split_first() {
-        return parse_verify(rest);
+    // A lone `help` or `version` means the flag people meant: as a formula
+    // it would be one input wired to the output, an error anyway.
+    match text.split_first() {
+        Some((&"verify", rest)) => return parse_verify(rest),
+        Some((&"help", [])) => return Ok(Cmd::Help),
+        Some((&"version", [])) => return Ok(Cmd::Version),
+        _ => {}
     }
     let (mut words, mut no_color, mut brk, mut flags_over) = (Vec::new(), false, None, false);
     let mut rest = text.into_iter();
@@ -629,6 +634,8 @@ fn unknown_option(arg: &str) -> Error {
     let formula = arg == "-" || (!arg.starts_with("--") && parse(&arg[1..]).is_ok());
     let hint = if formula {
         "for NOT write ~a, e.g. tapeout '~a & b'"
+    } else if arg.starts_with("--seed") {
+        "--seed goes with verify: tapeout verify 100 --seed 7"
     } else {
         "tapeout --help lists every option"
     };
@@ -1049,6 +1056,11 @@ mod tests {
         assert_eq!(parse_args(&os(&["--version", "-x"])), Ok(Cmd::Version));
         assert_eq!(parse_args(&os(&["--", "-h"])), run("-h", false, true));
         assert_eq!(parse_args(&os(&["--", "-V"])), run("-V", false, true));
+        // `help` and `version` alone are the flags; anywhere else, formulas.
+        assert_eq!(parse_args(&os(&["help"])), Ok(Cmd::Help));
+        assert_eq!(parse_args(&os(&["version"])), Ok(Cmd::Version));
+        assert_eq!(parse_args(&os(&["--", "help"])), run("help", false, true));
+        assert_eq!(parse_args(&os(&["help", "a"])), run("help a", false, false));
         assert_eq!(
             parse_args(&os(&["a", "--no-color", "--", "--no-color", "b"])),
             run("a --no-color b", true, true)
@@ -1249,6 +1261,14 @@ mod tests {
         for (a, hint) in arg_hints() {
             assert_hint(&parse_args(&a).expect_err("a usage error"), None, hint);
         }
+        // `--seed` is in the help text, so outside `verify` it isn't unknown
+        // so much as misplaced.
+        let seed = parse_args(&os(&["a&b", "--seed", "3"])).expect_err("--seed");
+        assert_hint(
+            &seed,
+            None,
+            "--seed goes with verify: tapeout verify 100 --seed 7",
+        );
         // A formula with nowhere to plant the fault.
         for (f, kind, hint) in [
             (
