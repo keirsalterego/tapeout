@@ -66,7 +66,8 @@ pub struct Planted {
     /// The lines under the drawing's key: the `planted:` line (for `stuck`,
     /// then the `tests` line and the test rows), the check lines (DRC, LVS
     /// and ATPG; only DRC and LVS if nothing caught the fault) and the
-    /// `caught:` line.
+    /// `caught:` line. A swap's `LVS FAIL` entry prints as two lines: its
+    /// remark goes under the message, so the block fits 80 columns.
     pub lines: Vec<String>,
     /// Whether a check caught the fault. If not, it's a bug in tapeout.
     pub caught: bool,
@@ -171,6 +172,9 @@ fn checked(
         Err(Error::Lvs(msg)) => {
             let how = msg.split(':').next().unwrap_or("structural").to_owned();
             lines.push(status_line("DRC", "pass", DRC_PASS));
+            // The remark after the message goes on a line of its own, under
+            // the message, so a swap's block fits 80 columns.
+            let msg = msg.replacen(" (functional", &format!("\n{:15}(functional", ""), 1);
             lines.push(status_line("LVS", "FAIL", &msg));
             lines.push(status_line("ATPG", "not run", "the layout failed LVS"));
             Some(format!("LVS ({how})"))
@@ -453,7 +457,7 @@ mod tests {
             [
                 "planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5",
                 "DRC   pass     wiring rules: 0 violations",
-                "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)",
+                "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b\n               (functional check passes: NAND is symmetric)",
                 "ATPG  not run  the layout failed LVS",
                 "caught: the planted swap was found by LVS (structural)",
             ]

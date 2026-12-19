@@ -88,7 +88,7 @@ The model is the same as for this book: Philipp Oppermann's posts, which teach t
 
 ### Size
 
-Before kickoff I set myself at most 3,500 lines of code in `src/`, at most 500 in any one module, and at most 60 in any one function, counting only code outside the tests, so comments, blank lines and tests are free. The function limit is the clippy lint above, and every push checks it. The module limit held: the largest, `src/main.rs`, has 458 lines of code outside its tests. The total didn't. `src/` ended with 3,992 lines of code outside tests, and commit `b22f4b4` brought it back under 4,000; the README's code tour gives the command, and `readme_line_counts_match_the_code` keeps that number measured. I want a program a judge can read end to end.
+Before kickoff I set myself at most 3,500 lines of code in `src/`, at most 500 in any one module, and at most 60 in any one function, counting only code outside the tests, so comments, blank lines and tests are free. The function limit is the clippy lint above, and every push checks it. The module limit held: the largest, `src/main.rs`, has 458 lines of code outside its tests. The total didn't. `src/` ended with 3,993 lines of code outside tests, and commit `b22f4b4` brought it back under 4,000; the README's code tour gives the command, and `readme_line_counts_match_the_code` keeps that number measured. I want a program a judge can read end to end.
 
 ### No clocks in tests
 

@@ -79,7 +79,8 @@ When the structural check fails but the functional one passes, the message says 
 $ tapeout --no-color '(a&b)|~c' --break swap
 planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5
 DRC   pass     wiring rules: 0 violations
-LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)
+LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b
+               (functional check passes: NAND is symmetric)
 ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural)
 ```

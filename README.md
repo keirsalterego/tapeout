@@ -101,7 +101,8 @@ And a planted fault, `--break swap`, which swaps the two inputs of one NAND befo
 ```text
 planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5
 DRC   pass     wiring rules: 0 violations
-LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b (functional check passes: NAND is symmetric)
+LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b
+               (functional check passes: NAND is symmetric)
 ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural)
 ```
@@ -136,13 +137,13 @@ One module per stage, each a function from the last stage's output to its own:
 | lvs | `src/lvs.rs` | 156 | metal + pins → the netlist drawn, checked against the formula |
 | atpg | `src/atpg.rs` | 166 | netlist → fault list, detection sets, minimum test set |
 | render | `src/render.rs` | 245 | report → the drawing and the lines under it |
-| plant | `src/plant.rs` | 219 | `--break`: a planted fault and which check caught it |
+| plant | `src/plant.rs` | 220 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 351 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 436 | `tapeout verify`: random designs and the self-checks, inside the binary |
 | CLI | `src/main.rs`, `src/error.rs` | 762 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 114 | formula → report: the stages above in order, and the checks between them |
 
-3,992 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
+3,993 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
 
 ## Try to break it
 
@@ -263,4 +264,4 @@ I can walk through every stage; the book is that walk-through.
 
 ## Licence
 
-MIT. 3,992 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).
+MIT. 3,993 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).

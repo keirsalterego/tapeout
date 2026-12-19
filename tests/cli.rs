@@ -549,8 +549,8 @@ fn verify_same_seed_same_output() {
 
 /// `short`, `open` and `swap` on the hero and the 6-gate full adder all exit
 /// 0 (the fault was caught), with the `planted:` line right before the check
-/// lines, exactly one FAIL, the later checks `not run`, and the last line
-/// saying who caught it.
+/// lines, exactly one FAIL, the later checks `not run`, the last line saying
+/// who caught it, and every line of the block within 80 columns.
 #[test]
 fn break_verdict_lines() {
     for src in [HERO, "s = a^b^c; co = a&b | c&(a^b)"] {
@@ -558,33 +558,29 @@ fn break_verdict_lines() {
             let r = tapeout(["--no-color", src, "--break", kind]);
             assert_eq!(r.code, 0, "{src} {kind}: {}", r.stderr);
             let lines: Vec<&str> = r.stdout.lines().collect();
-            let n = lines.len();
-            assert!(
-                lines[n - 5].starts_with("planted: "),
-                "{src} {kind}: {lines:?}"
-            );
-            assert_eq!(
-                lines[n - 4..n - 1]
-                    .iter()
-                    .filter(|l| l.contains(" FAIL "))
-                    .count(),
-                1
-            );
+            let at = lines.iter().position(|l| l.starts_with("planted: "));
+            let block = &lines[at.expect("no planted: line") + 1..];
+            let n = block.len();
+            assert_eq!(block.iter().filter(|l| l.contains(" FAIL ")).count(), 1);
+            assert!(block.iter().all(|l| l.chars().count() <= 80), "{block:?}");
             // Which check fails, by kind: a short or a cut is a wiring
             // fault DRC sees; a swap leaves the wiring legal, so DRC passes
-            // and LVS catches it.
+            // and LVS catches it, with its remark on a line of its own.
             let by = if kind == "swap" {
-                assert!(lines[n - 4].starts_with("DRC   pass "), "{lines:?}");
-                assert!(lines[n - 3].starts_with("LVS   FAIL "), "{lines:?}");
+                assert_eq!(n, 5, "{block:?}");
+                assert!(block[0].starts_with("DRC   pass "), "{block:?}");
+                assert!(block[1].starts_with("LVS   FAIL     structural: "));
+                assert!(block[2].starts_with("               (functional check passes"));
                 "LVS (structural)"
             } else {
-                assert!(lines[n - 4].starts_with("DRC   FAIL "), "{lines:?}");
-                assert_eq!(lines[n - 3], "LVS   not run  the layout failed DRC");
+                assert_eq!(n, 4, "{block:?}");
+                assert!(block[0].starts_with("DRC   FAIL "), "{block:?}");
+                assert_eq!(block[1], "LVS   not run  the layout failed DRC");
                 "DRC"
             };
-            assert!(lines[n - 2].starts_with("ATPG  not run "), "{src} {kind}");
+            assert!(block[n - 2].starts_with("ATPG  not run "), "{src} {kind}");
             assert_eq!(
-                lines[n - 1],
+                block[n - 1],
                 format!("caught: the planted {kind} was found by {by}"),
                 "{src} {kind}"
             );
