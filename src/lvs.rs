@@ -114,7 +114,10 @@
 //! chip still computes the formula, it just isn't wired the way the netlist
 //! says. If the whole difference is one swapped pair of inputs on a symmetric
 //! gate, the message names the gate kind (`NAND is symmetric`), which is the
-//! entire explanation.
+//! entire explanation. When both fail, the functional failure follows the
+//! structural one in brackets: the pin says where to look, the row says the
+//! chip really computes something else. That's the pair `--break swap`
+//! shows, with two inputs crossed between two gates.
 //!
 //! # Why DRC comes before LVS
 //!
