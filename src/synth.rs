@@ -73,8 +73,10 @@
 //!
 //! - An input can disappear. `a & 0 | b & c` doesn't depend on `a`, and its
 //!   netlist lists only `b` and `c`. Anything that compares the chip with the
-//!   formula must evaluate the formula over the chip's input names, not over
-//!   the names the formula mentions (see [`eval`](crate::parse::eval)).
+//!   formula must walk every row of the formula's own inputs and project each
+//!   one onto the chip's ([`project_row`]). Walking the chip's inputs instead
+//!   would never set an input synthesis wrongly dropped, and the two sides
+//!   would agree on a broken chip (see [`eval`](crate::parse::eval)).
 //! - An output can turn out to be a constant (`a & 0`) or just an input
 //!   (`~~a`, `a & 1`). A chip for either would have no gate on it, so
 //!   [`synth`] refuses both with an error that says what the formula became.
@@ -153,15 +155,15 @@
 //!
 //! ## Ties
 //!
-//! When two choices cost the same, my rules fix the winner,
-//! so a formula always gives the same gates and the same drawing on every
-//! machine. A direct gate beats the INV fallback. A positive XOR keeps both
-//! operands as written. A negative XOR inverts the right operand. `~(a^b)`
-//! costs 2 three ways, and comes out as INV(b), then XR2(a, INV(b)). Each
-//! node and polarity has exactly one kind of direct gate, so the tie
-//! order "NAND, then NOR, then XOR, then INV" only ever decides direct
-//! against INV. All of the rules come down to argument order in one small
-//! function, `cheaper`.
+//! When two choices cost the same, my rules fix the winner, so a formula
+//! always gives the same gates and the same drawing on every machine. A
+//! direct gate beats the INV fallback. A positive XOR keeps both operands
+//! as written. A negative XOR inverts the right operand. `~(a^b)` costs 2
+//! three ways, and comes out as INV(b), then XR2(a, INV(b)). Each node and
+//! polarity has exactly one kind of direct gate, so the tie order "NAND,
+//! then NOR, then XOR, then INV" only ever decides direct against INV. All
+//! of the rules come down to argument order in one small function,
+//! `cheaper`.
 //!
 //! # No sharing
 //!
@@ -242,9 +244,9 @@ pub struct NetId(pub usize);
 
 /// The four kinds of standard cell tapeout builds with.
 ///
-/// The order of the variants is also the tie-break order synthesis uses when
-/// two choices cost the same number of gates (NAND, then NOR, then XOR, then
-/// INV), so it is part of the deterministic output, not decoration.
+/// The order of the variants decides nothing: no code compares two kinds.
+/// When two choices cost the same, the winner comes from argument order in
+/// `cheaper`, as the module doc explains.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GateKind {
     /// An inverter: one input, output `NOT a`.
@@ -388,8 +390,10 @@ impl Netlist {
 /// - [`Error::TooLarge`] if the outputs need more than [`MAX_GATES`] gates
 ///   together.
 ///
-/// The output's name is in the first two errors only when the design has two
-/// or more outputs, so the message can say which one is at fault.
+/// The output's name is in the first two errors whenever the user gave one
+/// (several outputs, or one written `y = …`), so the message can say which
+/// output is at fault. An output left with the default name `out` goes
+/// unnamed.
 ///
 /// # Examples
 ///
@@ -422,8 +426,8 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
                 });
             }
             Expr::Var(input) => {
-                // Item 22's two hints: a bare name was probably cut short by
-                // the shell; anything else really did simplify to the wire.
+                // Two hints: a bare name was probably cut short by the
+                // shell; anything else really did simplify to the wire.
                 let simplified = !matches!(e, Expr::Var(_));
                 return Err(Error::JustWire {
                     output,
@@ -518,8 +522,8 @@ fn fold(e: &Expr) -> Expr {
     }
 }
 
-/// Builds the NOT of an already folded formula, folding as it goes:
-/// `~0 = 1`, `~1 = 0`, and `~~x = x`.
+/// Builds the NOT of an already folded formula, folding as it goes: `~0 =
+/// 1`, `~1 = 0`, and `~~x = x`.
 ///
 /// Every NOT that [`fold`] makes comes through here, so no folded tree ever
 /// holds two NOTs in a row, however many the formula had (`~~~~a` is `a`).
@@ -577,8 +581,8 @@ enum Step<'e> {
 /// fallback: build the other polarity directly and invert it, if that's
 /// strictly cheaper.
 ///
-/// Both fallbacks read the *direct* costs, and they can't both fire:
-/// `neg + 1 < pos` and `pos + 1 < neg` contradict each other. So whenever a
+/// Both fallbacks read the *direct* costs, and they can't both fire: `neg +
+/// 1 < pos` and `pos + 1 < neg` contradict each other. So whenever a
 /// polarity falls back to an INV, the other polarity is a direct gate, which
 /// is what keeps [`emit`] from bouncing between two INVs forever.
 ///

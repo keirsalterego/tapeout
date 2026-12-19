@@ -41,9 +41,8 @@ impl<'s> Parser<'s> {
     /// - `)` with nothing open: "unexpected ')'".
     /// - `=`: "write one 'name = formula' per output", unless another `=`
     ///   follows right after it, which makes it the programmer's `==`, or a
-    ///   `>`, which makes it an implication arrow.
-    ///   (Nothing to check before it: here the character before is always the
-    ///   end of an operand.)
+    ///   `>`, which makes it an implication arrow. (Nothing to check before
+    ///   it: here the character before is always the end of an operand.)
     /// - `!` followed by `=`: the programmer's `!=`, with the caret
     ///   on the `!`.
     /// - a name, constant, `(`, `~` or a lone `!`: two operands in a row,
@@ -51,10 +50,10 @@ impl<'s> Parser<'s> {
     ///   picks.
     /// - an error token from the lexer: its own message.
     ///
-    /// The `==` error's column is on the *second* `=`, which is what
-    /// `a == b` gives (the first `=` names an output). In `y = a == b` the
-    /// first `=` is already wrong, and I report the `==` error on it rather
-    /// than the stray-`=` one, because the user clearly typed a comparison.
+    /// The `==` error's column is on the *second* `=`, which is what `a ==
+    /// b` gives (the first `=` names an output). In `y = a == b` the first
+    /// `=` is already wrong, and I report the `==` error on it rather than
+    /// the stray-`=` one, because the user clearly typed a comparison.
     // ANCHOR: end_operand
     pub(super) fn end_operand(&self, open: Option<usize>) -> Result<(), Error> {
         let t = self.peek(0);
@@ -146,11 +145,10 @@ impl<'s> Parser<'s> {
     /// Some cases come before that rule. An error token from the lexer gets
     /// its own message. A `&`, `|` or `=` touching the same character just
     /// before it is the second half of `&&`, `||` or `==`: a programmer's
-    /// operator, so the hint names the one to use instead.
-    /// Where an output starts, a `)` that closes nothing gets the
-    /// "unexpected ')'" (`()` is an empty group, and after an operator the
-    /// operator's hint says more), and an `=` is a missing output name, not
-    /// a missing operand.
+    /// operator, so the hint names the one to use instead. Where an output
+    /// starts, a `)` that closes nothing gets the "unexpected ')'" (`()` is
+    /// an empty group, and after an operator the operator's hint says
+    /// more), and an `=` is a missing output name, not a missing operand.
     // ANCHOR: operand_error
     pub(super) fn operand_error(&self) -> Error {
         let t = self.peek(0);

@@ -50,10 +50,10 @@
 //! One rule per line, one function per rule. The precedence comes from which
 //! rule calls which: `expr` is built out of `xor`s, which are built out of
 //! `and`s, so `&` groups first, then `^`, then `|`, and `~` binds tightest of
-//! all. That's the order C and Rust give their bitwise operators, so
-//! `a | b & c` means `a | (b & c)` here too. Each binary operator is
-//! left-associative: `a ^ b ^ c` is `(a ^ b) ^ c`. `!` is a second spelling
-//! of `~`, because programmers type it out of habit; both become
+//! all. That's the order C and Rust give their bitwise operators, so `a | b &
+//! c` means `a | (b & c)` here too. Each binary operator is left-associative:
+//! `a ^ b ^ c` is `(a ^ b) ^ c`. `!` is a second spelling of `~`, because
+//! programmers type it out of habit; both become
 //! [`Expr::Not`].
 //!
 //! An `ident '='` at the start names the output (`y = a & b`). Without a
@@ -323,8 +323,8 @@ struct Assignment {
 /// has a name, and no name is used twice.
 ///
 /// With one output neither rule applies: an unnamed single output is simply
-/// `out`. The checks run in a fixed order, so a design that
-/// breaks both rules gets the unnamed-output error, whatever their columns.
+/// `out`. The checks run in a fixed order, so a design that breaks both
+/// rules gets the unnamed-output error, whatever their columns.
 ///
 /// # Errors
 ///
@@ -408,8 +408,8 @@ fn finish(outputs: Vec<Assignment>) -> Result<Design, Error> {
 ///
 /// This lists the names the formula *mentions*, which isn't always the
 /// inputs the function *depends on*: `a & 0 | b` mentions `a`, and synthesis
-/// will fold it away. Comparing against a synthesized chip needs the chip's
-/// own input list, not this one (see [`eval`]).
+/// will fold it away. Comparing against a synthesized chip walks every row
+/// of this list and projects each onto the chip's inputs (see [`eval`]).
 pub fn vars(e: &Expr) -> Vec<String> {
     let mut names = BTreeSet::new();
     collect_vars(e, &mut names);
@@ -450,7 +450,8 @@ fn collect_vars<'e>(e: &'e Expr, names: &mut BTreeSet<&'e str>) {
 ///
 /// Callers comparing a formula against a chip (LVS, `verify` and the
 /// property tests) pass the formula's own [`vars`] and map each row onto the
-/// chip's inputs with `project_row`. Walking the chip's input list instead
+/// chip's inputs: `verify` and the tests with `project_row`, LVS with the same
+/// mapping written inline. Walking the chip's input list instead
 /// would read an input synthesis wrongly dropped as 0 on every row, and the
 /// two sides would agree on a broken chip.
 ///
@@ -548,8 +549,9 @@ fn child(f: &mut fmt::Formatter<'_>, e: &Expr, parens: bool) -> fmt::Result {
 ///
 /// The lexer turns `y = a1&~b` into `Ident(y) Eq Ident(a1) Op(&) Not(~)
 /// Ident(b) End`. The parser then only ever looks at tokens, never at raw
-/// characters, except to recognise the programmers' operators (`&&`, `!=`),
-/// which hinge on two characters standing next to each other.
+/// characters, except to recognise the two-character notations (`&&`, `!=`,
+/// `->`, `=>`) and a constant written with more than one digit (`10`), which
+/// hinge on two characters standing next to each other.
 ///
 /// Two kinds are errors waiting to be reported: `Bad` and `LongName`. The
 /// lexer stops right after it emits one, and the parser reports it when it
@@ -712,7 +714,7 @@ impl<'s> Parser<'s> {
     // ANCHOR_END: columns
 
     /// The byte at offset `at`, if there is one. For the checks that look
-    /// at a token's neighbour (`&&`, `==`, `!=`).
+    /// at a token's neighbour (`&&`, `==`, `!=`, `->`, `=>`, `10`).
     fn byte(&self, at: usize) -> Option<u8> {
         self.src.as_bytes().get(at).copied()
     }
@@ -831,8 +833,7 @@ impl<'s> Parser<'s> {
     /// any number of NOTs, then one atom. So I count the NOTs, read the
     /// atom, and wrap it that many times. Each NOT still counts one level of
     /// depth, and is refused past [`MAX_DEPTH`] before anything else is
-    /// read; the loop just means a long chain of `~` costs
-    /// no stack at all.
+    /// read; the loop just means a long chain of `~` costs no stack at all.
     // ANCHOR: parse_unary
     fn unary(&mut self) -> Result<Expr, Error> {
         let mut nots = 0;
@@ -945,8 +946,8 @@ mod tests {
         err(src).0
     }
 
-    /// `~` binds tightest, then `&`, then `^`, then `|`, as in C
-    /// and Rust. A judge's first "ambiguous" probe is `a | b & c`.
+    /// `~` binds tightest, then `&`, then `^`, then `|`, as in C and Rust.
+    /// A judge's first "ambiguous" probe is `a | b & c`.
     #[test]
     fn parses_precedence() {
         assert_eq!(expr("a | b & ~c"), or(v("a"), and(v("b"), not(v("c")))));
@@ -1004,8 +1005,8 @@ mod tests {
         assert_eq!(col("a)"), 2);
     }
 
-    /// 258 bytes is over the 256-byte limit, and the error says
-    /// how long the input was.
+    /// 258 bytes is over the 256-byte limit, and the error says how long
+    /// the input was.
     #[test]
     fn rejects_too_long() {
         assert_eq!(parse(&"a|".repeat(129)), Err(Error::TooLong { len: 258 }));
@@ -1028,8 +1029,8 @@ mod tests {
         assert_eq!(parse(&"é".repeat(129)), Err(Error::TooLong { len: 258 }));
     }
 
-    /// 33 levels of `(` is too deep, and 100,000 `(` is refused
-    /// by the length check before the parser ever sees it.
+    /// 33 levels of `(` is too deep, and 100,000 `(` is refused by the
+    /// length check before the parser ever sees it.
     #[test]
     fn rejects_too_deep() {
         let deep = format!("{}a{}", "(".repeat(33), ")".repeat(33));
@@ -1223,8 +1224,8 @@ mod tests {
         assert_eq!(rows, [false, true, false, false]);
     }
 
-    /// A variable missing from `vars` reads as 0. Synthesis folds
-    /// `a & 0` away, and the comparison with the folded netlist relies on it.
+    /// A variable missing from `vars` reads as 0. Synthesis folds `a & 0`
+    /// away, and the comparison with the folded netlist relies on it.
     #[test]
     fn eval_unknown_var_is_false() {
         let e = expr("a | z");
@@ -1238,9 +1239,9 @@ mod tests {
         d.outputs.iter().map(|(n, _)| n.as_str()).collect()
     }
 
-    /// With two or more outputs every one needs a
-    /// name, or the chip would have two pins called `out`. The caret goes
-    /// on the first token of the unnamed formula.
+    /// With two or more outputs every one needs a name, or the chip would
+    /// have two pins called `out`. The caret goes on the first token of the
+    /// unnamed formula.
     #[test]
     fn outputs_must_be_named() {
         assert_eq!(
@@ -1266,9 +1267,9 @@ mod tests {
         );
     }
 
-    /// One output can't read another. `s` is an output, so `co`
-    /// can't use it as an input; outputs are separate formulas over shared
-    /// inputs, not a chain.
+    /// One output can't read another. `s` is an output, so `co` can't use
+    /// it as an input; outputs are separate formulas over shared inputs,
+    /// not a chain.
     #[test]
     fn output_used_as_input_rejected() {
         assert_eq!(
@@ -1281,8 +1282,8 @@ mod tests {
         );
     }
 
-    /// A `;` after the last output is allowed, as in most
-    /// languages that use it as a separator.
+    /// A `;` after the last output is allowed, as in most languages that
+    /// use it as a separator.
     #[test]
     fn trailing_semicolon_ok() {
         assert_eq!(names(&parse("y = a&b;").unwrap()), ["y"]);
@@ -1305,8 +1306,8 @@ mod tests {
         assert_eq!(err("s = a^b;\r\nco = a&").0, 18);
     }
 
-    /// A full adder parses as two named outputs over three
-    /// shared inputs, in source order.
+    /// A full adder parses as two named outputs over three shared inputs,
+    /// in source order.
     #[test]
     fn full_adder_parses_as_two_outputs() {
         let d = parse("s = a^b^c; co = a&b | c&(a^b)").unwrap();
@@ -1435,8 +1436,8 @@ mod tests {
         assert_eq!(err("10").1, "expected an operator at column 2");
     }
 
-    /// `==` after an operand is the comparison too, with the
-    /// caret on its first `=`, while `!` and `=` apart are not `!=`.
+    /// `==` after an operand is the comparison too, with the caret on its
+    /// first `=`, while `!` and `=` apart are not `!=`.
     #[test]
     fn comparisons_anywhere_get_the_programmer_hint() {
         let eq_hint = "'==' is not an operator here: for equal write ~(a ^ b)";

@@ -70,9 +70,9 @@
 //! ([`Netlist::net_name`]: `a/0`, `n3/1`, `out/0`), a branch by its cell and
 //! pin (`c1.A/0` is pin A of cell 1 stuck at 0; cell `i` is gate `i`).
 //!
-//! The limits bound the list. At most 4 inputs and 8 gates
-//! make at most 12 nets, so 24 stem faults, and at most 16 gate input pins,
-//! so 32 branch faults: 56 faults in all.
+//! The limits bound the list. At most 4 inputs and 8 gates make at most 12
+//! nets, so 24 stem faults, and at most 16 gate input pins, so 32 branch
+//! faults: 56 faults in all.
 //!
 //! # Faults no test can catch
 //!
@@ -114,8 +114,8 @@
 //! [`simulate_with_fault`] does the same job the slow way: one row, one
 //! `bool` per net, every gate through [`GateKind::eval`]. It exists to be the
 //! second opinion. The tests check that both simulators find the same detect
-//! set for every fault, and `--break stuck` uses it to show
-//! one faulty chip failing its tests.
+//! set for every fault, and `--break stuck` uses it to show one faulty chip
+//! failing its tests.
 //!
 //! # The smallest test set, exactly
 //!
@@ -166,10 +166,9 @@
 //! # Where it sits
 //!
 //! ATPG is the last check in the pipeline, after LVS and before render.
-//! [`atpg`] reads the netlist LVS rebuilt from the layout and
-//! hands on an [`Atpg`]: render prints the tests line, the
-//! redundant faults and the verdict line from it, and `tapeout verify`
-//! checks it again.
+//! [`atpg`] reads the netlist LVS rebuilt from the layout and hands on an
+//! [`Atpg`]: render prints the tests line, the redundant faults and the
+//! verdict line from it, and `tapeout verify` checks it again.
 
 use crate::synth::{GateKind, NetId, Netlist};
 
@@ -527,8 +526,8 @@ mod tests {
     use crate::rng::Rng;
     use crate::synth::{simulate, synth};
 
-    /// The two-output designs: the half adder, and the
-    /// full adder in its 6-gate and 8-gate forms.
+    /// The two-output designs: the half adder, and the full adder in its
+    /// 6-gate and 8-gate forms.
     const ADDERS: [&str; 3] = [
         "s = a^b; co = a&b",
         "s = a^b^c; co = a&b | c&(a^b)",
@@ -708,8 +707,8 @@ mod tests {
     }
 
     /// `a | ~a` is 1 on every row, so 6 of its 10 faults can never show:
-    /// exactly the redundant line the README shows, in its order.
-    /// The 4 left are the ones that pull the output to 0 somewhere.
+    /// exactly the redundant line the README shows, in its order. The 4
+    /// left are the ones that pull the output to 0 somewhere.
     #[test]
     fn tautology_note() {
         let n = synthesized("a | ~a");
@@ -754,12 +753,11 @@ mod tests {
         assert!(branches > 100, "only {branches} branch faults checked");
     }
 
-    /// An oracle from outside this project: a 2-input NAND
-    /// has 6 stuck-at faults, all catchable, and needs exactly the tests 01,
-    /// 10 and 11. Each is forced: 01 is the only row that catches `a/1`, 10
-    /// the only one for `b/1`, 11 the only one for `a/0`; 00 catches nothing
-    /// new. With `a` as bit 0, 10 (a=1 b=0) is row 1, 01 is row 2, 11 is
-    /// row 3.
+    /// An oracle from outside this project: a 2-input NAND has 6 stuck-at
+    /// faults, all catchable, and needs exactly the tests 01, 10 and 11.
+    /// Each is forced: 01 is the only row that catches `a/1`, 10 the only
+    /// one for `b/1`, 11 the only one for `a/0`; 00 catches nothing new.
+    /// With `a` as bit 0, 10 (a=1 b=0) is row 1, 01 is row 2, 11 is row 3.
     #[test]
     fn nand2_textbook() {
         let t = atpg(&synthesized("~(a&b)"));
@@ -827,10 +825,10 @@ mod tests {
         }
     }
 
-    /// An oracle for minimality: brute force, without the
-    /// table the search uses: the k test rows catch every catchable fault,
-    /// and no set of k − 1 rows does. Adding a row never uncovers a fault, so
-    /// if no k − 1 rows are enough, no smaller set is either.
+    /// An oracle for minimality: brute force, without the table the search
+    /// uses: the k test rows catch every catchable fault, and no set of k − 1
+    /// rows does. Adding a row never uncovers a fault, so if no k − 1 rows
+    /// are enough, no smaller set is either.
     #[test]
     fn minimum_cross_check() {
         for (case, n) in every().iter().enumerate() {

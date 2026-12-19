@@ -23,8 +23,8 @@
 //! rules, and each has a test:
 //!
 //! 1. **Every mistake gets its exact text, a hint and exit code 1.** The
-//!    texts are fixed and quoted in the README, so the
-//!    tests compare them byte for byte.
+//!    texts are fixed and quoted in the README, so the tests compare them
+//!    byte for byte.
 //! 2. **No Rust panic message ever reaches the user.** A `panicked at` line
 //!    and a backtrace hint tell a judge "this program fell over". A panic
 //!    would be a bug in my code, so if one ever happens, my own hook prints
@@ -98,8 +98,8 @@ examples:
 );
 // ANCHOR_END: help
 
-/// The short usage, printed to stderr when there's no formula
-/// and after an unknown option.
+/// The short usage, printed to stderr when there's no formula and after an
+/// unknown option.
 ///
 /// No trailing newline: it's used both as a whole message and in the middle
 /// of one.
@@ -619,7 +619,7 @@ fn usage(msg: String, hint: &str) -> Error {
 ///   write `-a` for "not a" in maths. The hint says how to write NOT, and
 ///   how to pass a formula that really starts with `-` (after `--`).
 ///
-/// My design prints the usage between the error and the hint. I put it in
+/// The usage goes between the error and the hint. I put it in
 /// the message itself, after a newline, so [`report`] needs no special case:
 /// it prints the message, then the hint, as for every other error.
 ///
@@ -675,9 +675,9 @@ fn unknown_option(arg: &str) -> Error {
 /// buffered, so line-by-line writes would be one system call each, and a
 /// write that fails halfway would leave half a message.
 ///
-/// A failed write to stderr is ignored on purpose: there's
-/// nowhere left to report it, and the exit code I return still tells the
-/// caller what happened (`tapeout '' 2>/dev/full` still exits 1).
+/// A failed write to stderr is ignored on purpose: there's nowhere left to
+/// report it, and the exit code I return still tells the caller what
+/// happened (`tapeout '' 2>/dev/full` still exits 1).
 // ANCHOR: report
 fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
     let text = match err {
@@ -852,8 +852,8 @@ fn echoed(s: &str) -> String {
 /// kind or number, and short enough that the error stays on one line.
 const ECHO_MAX: usize = 40;
 
-/// The block my panic hook prints, built as a pure function so
-/// a test can check it without a real panic.
+/// The block my panic hook prints, built as a pure function so a test can
+/// check it without a real panic.
 ///
 /// ```text
 /// internal error: tapeout crashed (a bug in tapeout, not in your formula)

@@ -65,8 +65,8 @@
 //! bit is never part of a real link, so it always lands in one of the two.
 //! The same goes for any bit above the four sides, which names no direction
 //! at all. That keeps the half-edge rule exact: the extractor and DRC share
-//! one definition of a link (`extract::link`), and every bit is
-//! either in a link or in a violation.
+//! one definition of a link (`extract::link`), and every bit is either in a
+//! link or in a violation.
 //!
 //! # Where it sits, and what it promises
 //!
@@ -77,10 +77,10 @@
 //! short as "the output differs", which is true and useless, where DRC can say
 //! which net touches which, and where.
 //!
-//! Every violation carries a tile and a fixed text, and the
-//! list is sorted by row, then column, then rule in [`Rule`] order. So the
-//! first violation is the one nearest the top-left corner of the die, and
-//! the same layout always gives the same list.
+//! Every violation carries a tile and a fixed text, and the list is sorted
+//! by row, then column, then rule in [`Rule`] order. So the first violation
+//! is the one nearest the top-left corner of the die, and the same layout
+//! always gives the same list.
 
 use std::collections::VecDeque;
 
@@ -134,8 +134,8 @@ pub struct Violation {
     pub x: usize,
     /// Row of the tile it's reported at.
     pub y: usize,
-    /// What's wrong, in fixed words, with nets by display
-    /// name: `one piece of metal touches nets a and b`.
+    /// What's wrong, in fixed words, with nets by display name: `one piece
+    /// of metal touches nets a and b`.
     pub detail: String,
 }
 

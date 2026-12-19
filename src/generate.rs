@@ -5,7 +5,7 @@
 //! tapeout is tested on two kinds of formula.
 //!
 //! The first kind is [`EXAMPLES`]: six hand-picked formulas, each there for a
-//! reason (the hero, the smallest possible chip, a mix of every gate kind, a
+//! reason (the hero, the smallest two-input chip, a mix of gate kinds, a
 //! folded input, a multiplexer, majority). Every "examples" test in the crate
 //! runs all six, so a regression in any stage shows up on inputs a person can
 //! read and reason about.
@@ -50,7 +50,7 @@ use crate::rng::{Rng, splitmix64};
 /// |---|---|---|
 /// | `(a&b)\|~c` | 2 | the hero: the README's running example |
 /// | `~(a\|b)` | 1 | the smallest two-input chip: one NOR gate |
-/// | `a&~b\|c^d` | 5 | 4 inputs and every gate kind, including XOR and NOT |
+/// | `a&~b\|c^d` | 5 | 4 inputs and three gate kinds: NAND, XOR and NOT |
 /// | `a & 0 \| b & c` | 2 | an input that folds away, and the note about it |
 /// | `y = s&a \| ~s&b` | 4 | a 2-to-1 multiplexer: `s` fans out to two gates |
 /// | `y = a&b \| a&c \| b&c` | 6 | majority: `a`, `b` and `c` each fan out |

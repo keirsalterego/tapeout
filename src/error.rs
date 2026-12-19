@@ -119,9 +119,11 @@ pub enum Error {
     },
     /// Parentheses and NOTs nest more than [`MAX_DEPTH`] levels deep.
     ///
-    /// The parser counts depth before it nests, so a deep input is refused
-    /// without ever recursing past the limit. This is what keeps a chain of
-    /// 255 `~` from overflowing the stack.
+    /// The parser counts depth before it nests, so 100,000 `(` are refused
+    /// without ever recursing past the limit. A chain of `~` is read with a
+    /// loop, but each `~` still counts a level, so 255 of them are refused
+    /// too, before they become a tree that deep for the stages after the
+    /// parser, which recurse over it.
     TooDeep,
     /// A name is longer than [`MAX_NAME`] characters.
     ///
@@ -386,8 +388,8 @@ impl Error {
                     "it simplifies to just input {input}; use a formula with a gate, e.g. 'a & b'"
                 ));
             }
-            // With two or more outputs the `;` shows the formula was quoted,
-            // so a bare-wire output wasn't the shell's doing.
+            // A named output was quoted: the `;` between several outputs or
+            // the `=` of a named one reached me, so the shell kept the text.
             Error::JustWire {
                 output: Some(_),
                 simplified: false,
@@ -628,8 +630,8 @@ impl std::error::Error for Error {}
 ///   the rest of the error line on screen, and a non-breaking space quoted
 ///   as itself looks like `' '`, which tells the reader nothing.
 ///
-/// Cost: one `String` of at most 8 bytes, built only when an error is
-/// reported.
+/// Cost: one `String` of at most 17 bytes (`'c' (U+10FFFF)` with a 4-byte
+/// `c`), built only when an error is reported.
 pub(crate) fn quote_char(c: char) -> String {
     if is_invisible(c) {
         // `{:04X}` pads to four hex digits, the usual way to write a code

@@ -360,8 +360,8 @@ fn not_caught(kind: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The `planted:` and `caught:` lines, one per kind, and
-    /// the line for a fault no check caught.
+    /// The `planted:` and `caught:` lines, one per kind, and the line for a
+    /// fault no check caught.
     #[test]
     fn planted_and_caught_lines_word_for_word() {
         assert_eq!(

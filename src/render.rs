@@ -177,11 +177,11 @@ pub fn render(report: &Report, color: bool) -> String {
 // ANCHOR_END: render
 
 // ANCHOR: render_break
-/// Draws the result of `--break`: the damaged chip with an `X`
-/// on the tile where the fault was planted, the key with one more entry for
-/// the `X`, then the `planted:` line, the three check lines and the
-/// `caught:` line (for `stuck`, the `tests` line and the test rows come
-/// right after `planted:`). Every line ends in `\n`.
+/// Draws the result of `--break`: the damaged chip with an `X` on the tile
+/// where the fault was planted, the key with one more entry for the `X`,
+/// then the `planted:` line, the three check lines and the `caught:` line
+/// (for `stuck`, the `tests` line and the test rows come right after
+/// `planted:`). Every line ends in `\n`.
 #[must_use]
 pub fn render_break(p: &Planted, color: bool) -> String {
     let mut out = die(&p.netlist, &p.layout, Some(p.mark), color);
@@ -260,14 +260,14 @@ const BODY: char = '▒';
 // ANCHOR: glyph
 /// The glyph and colour of one tile, from its metal alone.
 ///
-/// The mapping: a via is `●`, both layers without a via
-/// cross as `┼`, M1 alone is `─`, M2 alone is `│`, and nothing is a space.
-/// It looks only at *whether* each layer holds metal, never at which sides
-/// it reaches, so a wire's end tile draws the same as its middle. I
-/// considered end caps and corners, but every bend in this router is a via
-/// (each layer runs one way), so there is no corner to draw, and an end
-/// cap would need a glyph outside the allowed set. One glyph per occupancy
-/// is also what lets a test read the picture back into the grid.
+/// The mapping: a via is `●`, both layers without a via cross as `┼`, M1
+/// alone is `─`, M2 alone is `│`, and nothing is a space. It looks only at
+/// *whether* each layer holds metal, never at which sides it reaches, so a
+/// wire's end tile draws the same as its middle. I considered end caps and
+/// corners, but every bend in this router is a via (each layer runs one
+/// way), so there is no corner to draw, and an end cap would need a glyph
+/// outside the allowed set. One glyph per occupancy is also what lets a
+/// test read the picture back into the grid.
 ///
 /// A crossing is yellow, the colour of M2, because M2 is the upper layer:
 /// seen from above, as the drawing is, the upper wire covers the lower one
@@ -430,9 +430,9 @@ fn span(out: &mut String, text: impl Iterator<Item = char>, style: &str, color: 
 // ANCHOR_END: span
 
 // ANCHOR: key
-/// The key line under the die, 75 columns: what each glyph and
-/// each cell name means. In colour, the three glyphs take the colours they
-/// have in the drawing, so the key also explains the colours.
+/// The key line under the die, 75 columns: what each glyph and each cell
+/// name means. In colour, the three glyphs take the colours they have in
+/// the drawing, so the key also explains the colours.
 #[must_use]
 pub fn key(color: bool) -> String {
     let mut k = String::from("key  ");
@@ -505,10 +505,11 @@ pub fn atpg_pass(tests: usize, detected: usize) -> String {
 ///
 /// LVS (layout versus schematic) checks the extracted chip two ways: its
 /// pins and gates against the netlist ("pins"), and its truth table against
-/// the formula, row by row. The rows are the chip's own: 2 to the number of
-/// inputs it was *drawn* with, after folding, so `a & 0 | b & c` reports
-/// `4/4`, not `8/8`. With two or more outputs every output is checked on
-/// every row, and the line says so.
+/// the formula, row by row. LVS itself walks every row of the formula's own
+/// inputs, but the count shown is the chip's: 2 to the number of inputs it
+/// was *drawn* with, after folding, so `a & 0 | b & c` reports `4/4`, though
+/// all 8 formula rows were compared. With two or more outputs every output
+/// is checked on every row, and the line says so.
 #[must_use]
 pub fn lvs_pass(n: &Netlist) -> String {
     // A netlist from `synth` has at most 4 inputs; one built in code with 32
@@ -589,8 +590,8 @@ pub fn bits(row: u32, n: usize) -> String {
         .collect()
 }
 
-/// The factory-test line: the chip's input names, then each
-/// test pattern, in ascending row order, wrapped at 80 columns.
+/// The factory-test line: the chip's input names, then each test pattern,
+/// in ascending row order, wrapped at 80 columns.
 ///
 /// ATPG (automatic test pattern generation) picks the smallest set of input
 /// patterns that catches every stuck wire that can change an output; this
@@ -608,9 +609,9 @@ pub fn tests_line(n: &Netlist, rows: &[u32]) -> String {
     wrap(&format!("tests ({}):", names.join(" ")), patterns)
 }
 
-/// The redundant line: how many stuck wires no test can ever
-/// see, out of all of them, and their names, wrapped like the tests line.
-/// `None` when there are none, because the line appears only if any.
+/// The redundant line: how many stuck wires no test can ever see, out of
+/// all of them, and their names, wrapped like the tests line. `None` when
+/// there are none, because the line appears only if any.
 ///
 /// A redundant fault is not a hole in the test. It's a wire whose stuck
 /// value can't change any output on any row, so no test *could* catch it,
@@ -683,9 +684,9 @@ mod tests {
         }
     }
 
-    /// The exit-0 verdict lines, word for word: the check name
-    /// padded to 6 columns, `pass`, two spaces, the message. LVS counts
-    /// rows over the *drawn* inputs, and switches to the k-output wording.
+    /// The exit-0 verdict lines, word for word: the check name padded to 6
+    /// columns, `pass`, two spaces, the message. LVS counts rows over the
+    /// *drawn* inputs, and switches to the k-output wording.
     #[test]
     fn verdict_lines_word_for_word() {
         assert_eq!(
@@ -732,9 +733,9 @@ mod tests {
         assert_eq!(verdict("ATPG", &atpg_pass(16, 56)).chars().count(), 80);
     }
 
-    /// The `--break` blocks: the status padded to 7 columns
-    /// plus 2 spaces, so `pass`, `FAIL` and `not run` line up, and the DRC
-    /// message built from the first violation.
+    /// The `--break` blocks: the status padded to 7 columns plus 2 spaces,
+    /// so `pass`, `FAIL` and `not run` line up, and the DRC message built
+    /// from the first violation.
     #[test]
     fn break_lines_word_for_word() {
         let short = Violation {
@@ -777,9 +778,9 @@ mod tests {
         );
     }
 
-    /// A line that would pass 80 columns breaks between words,
-    /// and the rest continues on lines indented by 2 spaces. All 16 rows of
-    /// a 4-input design take 96 columns, so they wrap after 12 patterns.
+    /// A line that would pass 80 columns breaks between words, and the rest
+    /// continues on lines indented by 2 spaces. All 16 rows of a 4-input
+    /// design take 96 columns, so they wrap after 12 patterns.
     #[test]
     fn long_lines_wrap_at_80_columns() {
         let n = fixtures::mixed();

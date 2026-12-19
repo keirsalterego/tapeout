@@ -275,7 +275,8 @@ fn edge_layer(w: usize, h: usize, x: usize, y: usize) -> Option<Layer> {
 /// passes.
 ///
 /// Time is O(s² · signoff) for s sinks. The largest designs have 8 two-input
-/// cells and 2 outputs, so at most 18 sinks and 153 pairs.
+/// cells and, with one gate each, up to 8 outputs, so at most 24 sinks and
+/// 276 pairs.
 #[must_use]
 pub fn relabel_sweep(d: &Design, n: &Netlist) -> SweepTally {
     let p = place(n);

@@ -48,10 +48,10 @@ pub mod oracle;
 // the formula.
 pub mod drc;
 pub mod extract;
+pub mod lvs;
 // The factory test: every stuck wire that can change an output, and the
 // fewest input rows that catch them all.
 pub mod atpg;
-pub mod lvs;
 
 use error::Error;
 use parse::{Design, Expr, eval, row_count};

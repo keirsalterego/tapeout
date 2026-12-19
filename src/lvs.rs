@@ -88,9 +88,9 @@
 //! for `a`, and the report would land somewhere downstream, naming the
 //! wrong pin.
 //!
-//! **Functional** runs the extracted netlist through
-//! [`simulate`] on every row of the formula's truth table and compares each
-//! output with [`eval`] of the formula. The rows run over every input the
+//! **Functional** runs the extracted netlist through [`simulate`] on every
+//! row of the formula's truth table and compares each output with [`eval`]
+//! of the formula. The rows run over every input the
 //! formula names, including any the chip has no pin for, so an input that
 //! synthesis dropped by mistake can't hide behind "a missing input reads as
 //! 0" (`functional` explains how). With at most 4 inputs that's at most 16

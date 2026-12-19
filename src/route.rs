@@ -727,9 +727,9 @@ mod tests {
         })
     }
 
-    /// On each of the six examples, parsed and synthesised the
-    /// way `run` does it, each net's walk reaches exactly the pins labelled
-    /// with it. This is the router's whole job, read back from the geometry.
+    /// On each of the six examples, parsed and synthesised the way `run`
+    /// does it, each net's walk reaches exactly the pins labelled with it.
+    /// This is the router's whole job, read back from the geometry.
     #[test]
     fn routes_examples() {
         let examples = EXAMPLES.map(|src| synth(&parse(src).unwrap()).unwrap());
@@ -755,16 +755,16 @@ mod tests {
         assert_all(&fixtures::all(), cell_bodies_are_empty);
     }
 
-    /// Every pin is entered on M1 from its outward side only, and
-    /// no pin tile has M2.
+    /// Every pin is entered on M1 from its outward side only, and no pin
+    /// tile has M2.
     #[test]
     fn pins_entered_from_outward_side() {
         assert_all(&fixtures::all(), pins_face_outward);
     }
 
-    /// A [`Tile`] is side bits and a via, nothing else. The
-    /// pattern has no `..`, so adding any field, a net id above all, stops
-    /// this test from compiling.
+    /// A [`Tile`] is side bits and a via, nothing else. The pattern has no
+    /// `..`, so adding any field, a net id above all, stops this test from
+    /// compiling.
     // ANCHOR: grid_has_no_net_ids
     #[test]
     fn grid_has_no_net_ids() {

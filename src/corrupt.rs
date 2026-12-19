@@ -46,10 +46,10 @@
 //!
 //! # The `--break` sites
 //!
-//! `tapeout '<formula>' --break <kind>` plants one fault and
-//! shows that the checks find it. Three of the kinds change the layout, and
-//! their sites are chosen here, so the negative tests and `--break` plant
-//! exactly the same thing:
+//! `tapeout '<formula>' --break <kind>` plants one fault and shows that the
+//! checks find it. Three of the kinds change the layout, and their sites
+//! are chosen here, so the negative tests and `--break` plant exactly the
+//! same thing:
 //!
 //! - [`short_edits`] bridges the first two die inputs with a strip of M2 down
 //!   the die's west edge and a via onto each input pin. Two inputs tied
@@ -606,8 +606,8 @@ mod tests {
     /// Clearing one half of a link, on one tile only, always leaves a bit
     /// that no neighbour answers: DRC must report DANGLING (or BOUNDS at the
     /// edge). This is why the sweep never needs single-bit edits: the
-    /// half-edge rule catches them by construction.
-    /// I check the first 20 metal tiles of the routed hero, each on its own.
+    /// half-edge rule catches them by construction. I check the first 20
+    /// metal tiles of the routed hero, each on its own.
     #[test]
     fn half_edge_rule_catches_bit_toggles() {
         use crate::drc::{Rule, drc};

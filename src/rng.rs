@@ -30,7 +30,7 @@
 //! takes any 64-bit value and scrambles it thoroughly: flipping one input bit
 //! flips about half the output bits. I use it in two places. First, to turn
 //! "case number i under base seed s" into an independent-looking seed,
-//! `splitmix64(s ^ i)`, so neighbouring cases don't get neighbouring
+//! `splitmix64(splitmix64(s) ^ i)`, so neighbouring cases don't get neighbouring
 //! sequences. Second, to initialise the main generator's state, which fixes
 //! xorshift's one weak spot (below).
 //!
@@ -44,11 +44,11 @@
 //! other seed.
 //!
 //! I rejected two alternatives. A plain linear congruential generator is just
-//! as short, but its low bits are poor, and I take values modulo small
-//! numbers all the time (pick one of 4 variables, one of 6 operators).
-//! A 128-bit generator such as xoshiro256** is stronger than anything here
-//! needs, and its state no longer fits in one number I can print in a
-//! failure message.
+//! as short, but its low bits repeat with short periods, so every caller
+//! would have to remember to read only the high ones; xorshift64* is as short
+//! and has no such trap. A larger generator such as xoshiro256** (256 bits
+//! of state) is stronger than anything here needs, and its state no longer
+//! fits in one number I can print in a failure message.
 
 /// The step constant of splitmix64: 2^64 divided by the golden ratio, rounded
 /// to an odd number. Adding it each step walks through all 2^64 states before
@@ -58,8 +58,8 @@ const GOLDEN_GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// The multiplier Vigna chose for the xorshift64* output scrambler. The raw
 /// xorshift state has weak low bits; multiplying by this odd constant mixes
-/// the high bits down into them, which matters because I mostly use the
-/// low bits (through [`Rng::below`]).
+/// the high bits down into them, so every bit of the output is usable
+/// ([`Rng::below`] reads the high ones anyway).
 const XORSHIFT_STAR_MULTIPLIER: u64 = 0x2545_F491_4F6C_DD1D;
 
 /// The state I fall back to when `splitmix64(seed)` happens to be zero. Any
@@ -72,7 +72,8 @@ const NONZERO_FALLBACK: u64 = GOLDEN_GAMMA;
 ///
 /// It is a pure function, so `splitmix64(x)` is the same everywhere: that is
 /// what makes "case 17 under seed 0x5EED" a stable name for one exact formula.
-/// I use it to derive per-case seeds (`splitmix64(base ^ i)`) and to seed
+/// I use it to derive per-case seeds (`splitmix64(splitmix64(base) ^ i)`,
+/// in [`case_seed`](crate::generate::case_seed)) and to seed
 /// [`Rng`].
 ///
 /// Every operation wraps on overflow, deliberately: the algorithm is defined

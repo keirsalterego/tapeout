@@ -52,12 +52,12 @@ use crate::{layout, signoff};
 
 /// How many designs `tapeout verify` checks with no count given.
 ///
-/// I measured release builds on my laptop: the 20-layout corruption sweep
-/// costs about 0.3 s whatever the count, and each design adds about 0.1 ms, so
-/// 10,000 designs finish in 1.7 s from `cargo build --release` and in 2.7 s
-/// with the static musl binary the release page ships. A judge should see the
-/// verdict while still watching, on a slower laptop too, and 10,000 is the
-/// largest round number that stays within a couple of seconds.
+/// I measured release builds: the 20-layout corruption sweep is a fixed
+/// cost of about 0.2 s whatever the count, and each design adds well under a
+/// tenth of a millisecond. The README's Evidence gives the measured total for
+/// 10,000, at the commit it names. A judge should see the verdict while still
+/// watching, on a slower laptop too, and 10,000 is the largest round number
+/// that stays within a couple of seconds on the slowest machine I tried.
 pub const DEFAULT_N: u64 = 10_000;
 
 /// The largest count `verify` accepts. Far past anything useful in one
@@ -70,7 +70,8 @@ pub const MAX_N: u64 = 100_000;
 pub const SEED: u64 = DEFAULT_SEED;
 
 /// How many layouts get the corruption sweep. Each sweep tries about a
-/// thousand edits, so this is where most of the run's time goes.
+/// thousand edits, so the sweep is a fixed part of every run, whatever the
+/// count.
 const SWEPT_LAYOUTS: u64 = 20;
 
 /// The six checks, in the order each design goes through them, with the
@@ -294,7 +295,7 @@ fn skip_reason(d: &Design, e: &Error) -> Option<usize> {
     (fair_rejection(e) && refusal_holds(d, e)).then_some(reason)
 }
 
-/// Check 1: the gates compute the formula on every row of the formula's own
+/// Check 0: the gates compute the formula on every row of the formula's own
 /// inputs (see [`project_row`] for why not the netlist's rows), every output.
 fn matches_formula(d: &Design, n: &Netlist) -> bool {
     let names = d.inputs();
@@ -339,7 +340,7 @@ fn refusal_holds(d: &Design, e: &Error) -> bool {
 }
 
 // ANCHOR: sound_and_minimal
-/// Check 4: the factory test catches every catchable stuck wire, no wire
+/// Check 3: the factory test catches every catchable stuck wire, no wire
 /// listed as redundant is caught by any row, and no set of one row fewer
 /// catches them all.
 ///
@@ -364,7 +365,7 @@ fn sound_and_minimal(a: &Atpg, inputs: usize) -> bool {
 }
 // ANCHOR_END: sound_and_minimal
 
-/// Check 5: ATPG lists every fault, with one detection set each, and for
+/// Check 4: ATPG lists every fault, with one detection set each, and for
 /// every fault and row the scalar simulator with that one fault forced
 /// differs from the good circuit exactly on the rows ATPG's bit-parallel
 /// simulator said it would.
@@ -447,7 +448,7 @@ pub fn report(v: &Verification) -> String {
     out
 }
 
-/// Check 6: no edit got past every check while changing which pins are
+/// Check 5: no edit got past every check while changing which pins are
 /// connected. Its own function, like the other checks, so a test can hand
 /// it a tally with a miss: the real sweep, being sound, never produces one.
 fn sweep_clean(t: &SweepTally) -> bool {
@@ -598,9 +599,9 @@ mod tests {
     }
 
     /// Each check really rejects what it should. A netlist that dropped a
-    /// live input fails check 1; an ATPG result with one test too many
-    /// fails check 4; detection sets with one bit wrong fail check 5; a
-    /// sweep with one missed edit fails check 6.
+    /// live input fails check 0; an ATPG result with one test too many
+    /// fails check 3; detection sets with one bit wrong fail check 4; a
+    /// sweep with one missed edit fails check 5.
     #[test]
     fn each_check_can_fail() {
         let d = parse("~a & (b ^ c)").unwrap();
@@ -614,7 +615,7 @@ mod tests {
         padded.tests.push(1);
         assert!(!sound_and_minimal(&padded, 3));
         // A fault without its detection set, or a fault list that left one
-        // out, fails check 5 too, instead of passing by not being looked at.
+        // out, fails check 4 too, instead of passing by not being looked at.
         let mut short = a.clone();
         short.detect.pop();
         assert!(!injection_agrees(&n, &short));

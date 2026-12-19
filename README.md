@@ -242,7 +242,7 @@ Each stage's choice, with its reason, is under [How it works](#how-it-works), an
 
 - No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice.
 - No tautology detection: `a & 0` folds to a constant and is refused, but `a & ~a` is built, with a note that its output is always 0. Likewise `a & a` is built, with a note that it always equals input a, while `a & 1` folds to a wire and is refused.
-- Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (one fault per net, plus one per fan-out branch) on this netlist, not for the formula in general.
+- Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (stuck at 0 and stuck at 1 on every net, and on every fan-out branch) on this netlist, not for the formula in general.
 - Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns; the designs on this page all fit 80 × 40 (test: `showcase_fits_80x40`).
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency.
 - A closed stdout (`>&-`) behaves like `> /dev/null`: Rust's runtime reopens a closed standard stream on `/dev/null` before `main` runs, so there's no error to report (test: `closed_stdout_behaves_like_dev_null`).

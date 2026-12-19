@@ -66,9 +66,9 @@ examples:
 /// The hint every "formula uses a character it can't" error ends with.
 const HINT_CHARS: &str = "hint: formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces\n";
 
-/// End to end: a parse error exits 1 and prints the error,
-/// the formula, a caret under column 4 (just past the text, where the
-/// missing operand belongs) and the hint, and nothing on stdout.
+/// End to end: a parse error exits 1 and prints the error, the formula, a
+/// caret under column 4 (just past the text, where the missing operand
+/// belongs) and the hint, and nothing on stdout.
 #[test]
 fn parse_error_exit_1_with_caret() {
     let r = tapeout(["a &"]);
@@ -80,10 +80,10 @@ fn parse_error_exit_1_with_caret() {
     assert_eq!(r.stdout, "");
 }
 
-/// The caret counts characters, and the echo turns a tab into one `?`,
-/// so the caret still lands under `é` at column 5: a tab
-/// echoed as itself would push the text right by up to 8 columns, and `é`
-/// counted as its 2 UTF-8 bytes would push the caret one too far.
+/// The caret counts characters, and the echo turns a tab into one `?`, so
+/// the caret still lands under `é` at column 5: a tab echoed as itself
+/// would push the text right by up to 8 columns, and `é` counted as its 2
+/// UTF-8 bytes would push the caret one too far.
 #[test]
 fn caret_aligns_after_tab_and_wide_char() {
     let r = tapeout(["a\t& é"]);
@@ -155,8 +155,8 @@ fn invisible_chars_escaped_in_error_echo() {
     }
 }
 
-/// An unknown long option prints the error, the usage
-/// and the hint that points at `--help`, and exits 1.
+/// An unknown long option prints the error, the usage and the hint that
+/// points at `--help`, and exits 1.
 #[test]
 fn unknown_flag_usage() {
     let r = tapeout(["--frobnicate"]);
@@ -169,9 +169,8 @@ fn unknown_flag_usage() {
     );
 }
 
-/// `-a` is the most likely way to type "NOT a" by
-/// mistake, so its hint says how to write NOT and how to pass a formula
-/// that really starts with `-`.
+/// `-a` is the most likely way to type "NOT a" by mistake, so its hint says
+/// how to write NOT and how to pass a formula that really starts with `-`.
 #[test]
 fn dash_a_hints_not() {
     let r = tapeout(["-a"]);
@@ -226,8 +225,8 @@ fn repeated_no_color_ok() {
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
 
-/// `--no-color=1` gets its own message, not "unknown
-/// option", because the option is known and only the value is wrong.
+/// `--no-color=1` gets its own message, not "unknown option", because the
+/// option is known and only the value is wrong.
 #[test]
 fn no_color_with_value_is_usage() {
     let r = tapeout(["--no-color=1", "a&b"]);
@@ -238,8 +237,8 @@ fn no_color_with_value_is_usage() {
     );
 }
 
-/// `-V` wins over a formula next to it: the version prints and
-/// the formula is never run.
+/// `-V` wins over a formula next to it: the version prints and the formula
+/// is never run.
 #[test]
 fn version_wins() {
     let r = tapeout(["-V", "a&b"]);
@@ -380,9 +379,9 @@ fn nul_in_arg_rejected_by_os() {
     assert!(spawned.is_err(), "the OS accepted a NUL in an argument");
 }
 
-/// An argument that isn't valid UTF-8 (a stray `0xFF`
-/// byte on Unix, a lone surrogate on Windows) is an error naming its
-/// position, not a panic (`std::env::args` would panic on it).
+/// An argument that isn't valid UTF-8 (a stray `0xFF` byte on Unix, a lone
+/// surrogate on Windows) is an error naming its position, not a panic
+/// (`std::env::args` would panic on it).
 #[test]
 fn non_utf8_arg_exit_1() {
     #[cfg(unix)]
@@ -461,9 +460,9 @@ fn per_output_constant_named() {
     );
 }
 
-/// The 8-gate budget counts both outputs together. A 3-input
-/// XOR and majority over 4 inputs is exactly 8 gates and fits; a 4-input
-/// XOR with the same majority is 9 and is refused.
+/// The 8-gate budget counts both outputs together. A 3-input XOR and
+/// majority over 4 inputs is exactly 8 gates and fits; a 4-input XOR with
+/// the same majority is 9 and is refused.
 #[test]
 fn two_outputs_4_inputs_8_gates() {
     let fits = "x = a^b^d; y = a&b | a&c | b&c";
@@ -479,8 +478,8 @@ fn two_outputs_4_inputs_8_gates() {
     );
 }
 
-/// A small `verify` run passes every check, exits 0, and ends
-/// on the PASS line.
+/// A small `verify` run passes every check, exits 0, and ends on the PASS
+/// line.
 #[test]
 fn verify_small_n() {
     let r = tapeout(["verify", "3", "--seed", "1"]);
@@ -521,9 +520,9 @@ fn verify_bad_args_exit_1() {
     }
 }
 
-/// One seed, one run. Two runs with the same arguments print
-/// the same bytes once the time at the end of the last line is removed,
-/// and a different seed draws different designs.
+/// One seed, one run. Two runs with the same arguments print the same bytes
+/// once the time at the end of the last line is removed, and a different
+/// seed draws different designs.
 #[test]
 fn verify_same_seed_same_output() {
     let strip = |s: String| {
@@ -549,10 +548,10 @@ fn verify_same_seed_same_output() {
     assert_eq!(strip(a.stdout), strip(b.stdout));
 }
 
-/// `short`, `open` and `swap` on the hero and the 6-gate full
-/// adder all exit 0 (the fault was caught), with the `planted:` line right
-/// before the check lines, exactly one FAIL, the later checks `not run`, and
-/// the last line saying who caught it.
+/// `short`, `open` and `swap` on the hero and the 6-gate full adder all exit
+/// 0 (the fault was caught), with the `planted:` line right before the check
+/// lines, exactly one FAIL, the later checks `not run`, and the last line
+/// saying who caught it.
 #[test]
 fn break_verdict_lines() {
     for src in [HERO, "s = a^b^c; co = a&b | c&(a^b)"] {
@@ -590,11 +589,11 @@ fn break_verdict_lines() {
     }
 }
 
-/// The drawing marks the fault with an `X` on the tile
-/// `--break` names, so the picture shows the damage itself: the middle of the
-/// bridge on the west edge for a short, the cut wire for an open, the
-/// swapped pin for a swap. Rows count from the top of the die, columns
-/// from its west edge, after the input-name column.
+/// The drawing marks the fault with an `X` on the tile `--break` names, so
+/// the picture shows the damage itself: the middle of the bridge on the west
+/// edge for a short, the cut wire for an open, the swapped pin for a swap.
+/// Rows count from the top of the die, columns from its west edge, after the
+/// input-name column.
 #[test]
 fn break_marks_the_spot() {
     for (kind, x, y) in [("short", 0, 6), ("open", 3, 0), ("swap", 7, 5)] {
@@ -681,9 +680,9 @@ fn break_kinds_in_help() {
     assert!(help.contains(&tapeout::plant::KINDS.join(" ")), "{help}");
 }
 
-/// On every example and the adder, the stuck wire is
-/// caught by at least one FAIL row of the factory test, and the `X` sits on
-/// a cell's output pin (the driver of the stuck wire).
+/// On every example and the adder, the stuck wire is caught by at least one
+/// FAIL row of the factory test, and the `X` sits on a cell's output pin
+/// (the driver of the stuck wire).
 #[test]
 fn break_stuck_caught_on_examples() {
     let mut formulas: Vec<&str> = tapeout::generate::EXAMPLES.to_vec();

@@ -46,10 +46,10 @@ fn table(r: &Report) -> Vec<u8> {
 }
 
 // ANCHOR: truth_tables
-/// Hand-written truth tables for the designs the README
-/// shows, against the chip LVS rebuilt from the layout. Row `r` has input
-/// `i` at bit `i` (inputs sorted by name); bit `k` of each entry is output
-/// `k`. The full adder's table isn't written out at all: it's arithmetic.
+/// Hand-written truth tables for the designs the README shows, against the
+/// chip LVS rebuilt from the layout. Row `r` has input `i` at bit `i`
+/// (inputs sorted by name); bit `k` of each entry is output `k`. The full
+/// adder's table isn't written out at all: it's arithmetic.
 #[test]
 fn truth_tables_match_extracted() {
     // ~(a&b): only row 3 (a=1, b=1) gives 0.
@@ -126,10 +126,10 @@ fn renamed(d: &tapeout::parse::Design, map: &dyn Fn(&str) -> String) -> String {
     parts.join("; ")
 }
 
-/// Consistently renaming the inputs keeps the gate count, the
-/// size of the factory test and the verdict. I reverse the alphabetical
-/// order (a→h, b→g, c→f, d→e), which moves every input to a different pin
-/// row, so the layout really changes while the circuit doesn't.
+/// Consistently renaming the inputs keeps the gate count, the size of the
+/// factory test and the verdict. I reverse the alphabetical order (a→h,
+/// b→g, c→f, d→e), which moves every input to a different pin row, so the
+/// layout really changes while the circuit doesn't.
 #[test]
 fn prop_rename_vars() {
     let map = |v: &str| match v {
@@ -151,10 +151,9 @@ fn prop_rename_vars() {
     }
 }
 
-/// Whitespace between tokens never changes a byte of the
-/// output. Each formula gets a space after every operator and bracket and
-/// a tab in front; spaces can't split a name, since none is added inside
-/// one.
+/// Whitespace between tokens never changes a byte of the output. Each
+/// formula gets a space after every operator and bracket and a tab in
+/// front; spaces can't split a name, since none is added inside one.
 #[test]
 fn prop_whitespace_invariant() {
     for (f, r) in designs() {
@@ -173,10 +172,10 @@ fn prop_whitespace_invariant() {
     }
 }
 
-/// De Morgan's law, an oracle from outside the code: `~(x&y)`
-/// and `~x|~y` are the same function for any x and y, so tapeout must
-/// accept or reject both alike and, when it accepts, draw two chips with
-/// the same truth table.
+/// De Morgan's law, an oracle from outside the code: `~(x&y)` and `~x|~y`
+/// are the same function for any x and y, so tapeout must accept or reject
+/// both alike and, when it accepts, draw two chips with the same truth
+/// table.
 #[test]
 fn prop_demorgan_equivalent() {
     let mut rng = Rng::new(DEFAULT_SEED);
@@ -217,11 +216,11 @@ fn prop_fault_sim_matches_literal_injection() {
     }
 }
 
-/// The generator reaches every feature the checks need to see:
-/// all four gate kinds, a net with fan-out, a redundant stuck wire, a
-/// design of the full 8 gates, `!` as well as `~`, named outputs, and two
-/// outputs. A generator that quietly stopped making one of these would
-/// leave a hole in every random test.
+/// The generator reaches every feature the checks need to see: all four
+/// gate kinds, a net with fan-out, a redundant stuck wire, a design of the
+/// full 8 gates, `!` as well as `~`, named outputs, and two outputs. A
+/// generator that quietly stopped making one of these would leave a hole in
+/// every random test.
 #[test]
 fn generator_reaches_every_feature() {
     let mut kinds = [false; 4];
@@ -344,13 +343,12 @@ fn run_all(formulas: &[(String, u8)], allowed: fn(&Error) -> bool) -> (usize, us
 }
 
 // ANCHOR: bounded_exhaustive
-/// Every expression with at most 2 operators over `a, b, c, 0,
-/// 1`. There are 2,565 (5 leaves, 80 with one operator, 2,480 with two),
-/// and each one either passes every check or is a clean user error: a
-/// constant or a bare wire, which this alphabet makes often (`a & 0`, `~~b`).
-/// Either way the answer must match the truth table the enumerator worked
-/// out on its own: the drawn chip on every row, or the constant's value,
-/// or the wire's input.
+/// Every expression with at most 2 operators over `a, b, c, 0, 1`. There are
+/// 2,565 (5 leaves, 80 with one operator, 2,480 with two), and each one
+/// either passes every check or is a clean user error: a constant or a bare
+/// wire, which this alphabet makes often (`a & 0`, `~~b`). Either way the
+/// answer must match the truth table the enumerator worked out on its own:
+/// the drawn chip on every row, or the constant's value, or the wire's input.
 #[test]
 fn all_exprs_up_to_2_ops() {
     let leaves = ["a", "b", "c", "0", "1"];
@@ -362,10 +360,10 @@ fn all_exprs_up_to_2_ops() {
     assert_eq!(ok + rejected, 2565);
 }
 
-/// Tier 2: every expression with at most 3 operators over `a,
-/// b, c` (no constants), 14,133 of them. Exactly 6 are rejected, the
-/// formulas that are only a wire (`a`, `b`, `c`, `~~a`, `~~b`, `~~c`); the
-/// other 14,127 are drawn, routed and pass every check.
+/// Tier 2: every expression with at most 3 operators over `a, b, c` (no
+/// constants), 14,133 of them. Exactly 6 are rejected, the formulas that
+/// are only a wire (`a`, `b`, `c`, `~~a`, `~~b`, `~~c`); the other 14,127
+/// are drawn, routed and pass every check.
 #[test]
 #[ignore = "14,133 full pipeline runs; CI tier 2 runs it"]
 fn all_exprs_up_to_3_ops_over_abc() {

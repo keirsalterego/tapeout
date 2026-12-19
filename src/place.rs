@@ -103,8 +103,9 @@
 //!   inside the die.
 //! - `io` holds the die inputs in netlist order, then the die outputs in
 //!   formula order, each output on its root's `Y` row.
-//! - Gap g starts at `gap_x[g]` and is exactly its demand plus one tile wide,
-//!   which is the number of tracks the router puts there.
+//! - Gap g starts at `gap_x[g]` and is exactly demand + 1 tiles wide: one
+//!   track per unit of demand, all of which the router uses, plus the spare
+//!   column next to the west pins.
 //! - The same netlist always gives the same placement: no hashing, no
 //!   floating point, and every tie goes to the lower gate index.
 
@@ -436,9 +437,9 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 /// reaches the same order from any starting order, and the earlier sweeps were
 /// dead work.
 ///
-/// Means are compared exactly, as fractions, by cross-multiplying
-/// (a/b < c/d ⇔ a·d < c·b), so there is no floating point and no rounding
-/// to make two platforms disagree.
+/// Means are compared exactly, as fractions, by cross-multiplying (a/b <
+/// c/d ⇔ a·d < c·b), so there is no floating point and no rounding to make
+/// two platforms disagree.
 fn barycenter(n: &Netlist, stacks: &mut [Vec<usize>], top: usize) {
     let last = stacks.len().saturating_sub(1);
     for c in (1..last).rev() {
