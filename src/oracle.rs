@@ -1,21 +1,14 @@
-//! The referee: a second, independent answer to "which pins are connected?".
+//! The referee: a second, independent answer to "which pins are connected?",
+//! for the corruption sweep ([`crate::sweep`]). [`partition`] says why the
+//! sweep needs one.
 //!
 //! # Why a referee needs its own file
 //!
-//! The corruption sweep ([`crate::sweep`]) damages good layouts thousands of
-//! times with the edits in [`crate::corrupt`]. Most edits are caught by DRC or
-//! LVS. The ones that pass every check are only acceptable if I can show they
-//! changed nothing electrical, and the extractor can't be the one to say so: a
-//! bug in [`crate::extract`] would then vouch for itself. So this module works
-//! out connectivity again, a different way (a union-find over the grid instead
-//! of a flood fill), and shares nothing with the extractor except the four
-//! side-bit constants.
-//!
-//! It used to live in `corrupt.rs`, next to the edits it judges. A reviewer
-//! pointed out that the saboteur and the referee shouldn't share a file: the
-//! whole value of the oracle is that nothing else can lean on it or bend it,
-//! and that is easier to see, and to keep true, when it depends on nothing but
-//! the grid and the placement. The tests that pin it down moved with it.
+//! It used to live in `corrupt.rs`, next to the edits it judges. But the
+//! saboteur and the referee shouldn't share a file: the whole value of the
+//! oracle is that nothing else can lean on it or bend it, and that is easier
+//! to see, and to keep true, when it depends on nothing but the grid and the
+//! placement. The tests that pin it down moved with it.
 
 use crate::route::{E, Layout, N, S, W};
 

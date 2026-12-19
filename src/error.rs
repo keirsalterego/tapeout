@@ -247,8 +247,7 @@ pub enum Error {
     /// evidence, and a test or the `--break` report can read all of it.
     Drc(Vec<Violation>),
     /// The layout passed DRC but doesn't match the netlist or the formula:
-    /// LVS (layout versus schematic: re-reading the drawn wires to check they
-    /// compute the formula) found a difference.
+    /// LVS ([`crate::lvs`]) found a difference.
     ///
     /// The string is LVS's own line, `structural: ...` or `functional: ...`
     /// (see [`crate::lvs::lvs`] for both forms). Like [`Error::Drc`], it's a
@@ -487,11 +486,7 @@ impl fmt::Display for Error {
                     "output {name} is just input {input}: nothing to fabricate"
                 ),
             },
-            // The count, then the first violation in DRC's order (top-left
-            // first), in the same `SHORT at x=2 y=0: ...` form the `--break`
-            // report uses. One violation gets the singular and no "first".
-            // An empty list can't come out of `signoff`, but it still prints
-            // a true sentence rather than panicking.
+            // The count and the first violation; `drc_summary` says how.
             Error::Drc(found) => f.write_str(&drc_summary(found)),
             Error::Lvs(line) => write!(f, "{REJECTED} LVS {line}"),
             Error::VerifyFailed { .. } => {

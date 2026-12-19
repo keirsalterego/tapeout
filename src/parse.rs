@@ -28,9 +28,8 @@
 //! and chooses a gate for every node; everything after that works on gates and
 //! wires and never sees the text again. This module has one more job, for the
 //! end of the pipeline: [`eval`] computes the formula on one row of its truth
-//! table. That is the reference LVS (layout versus schematic: re-reading the
-//! drawn wires to check they compute the formula) needs to compare the drawn
-//! chip against, row by row.
+//! table. That is the reference LVS ([`crate::lvs`]) needs to compare the
+//! drawn chip against, row by row.
 //!
 //! # The language
 //!

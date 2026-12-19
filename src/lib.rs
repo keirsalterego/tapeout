@@ -276,8 +276,7 @@ pub fn signoff(d: &Design, n: &Netlist, l: &Layout) -> Result<Netlist, Error> {
 /// where every cell sits, then [`route::route`] draws the wires between the
 /// pins. The hook between them exists for one caller, `--break swap`, which
 /// exchanges the net labels of two input pins of a cell to show that LVS
-/// (layout versus schematic: re-reading the drawn wires to check they compute
-/// the formula) catches a chip wired to the wrong pins. Relabelling before
+/// ([`crate::lvs`]) catches a chip wired to the wrong pins. Relabelling before
 /// routing, rather than editing a finished layout, keeps that fault honest:
 /// the router wires every pin exactly as labelled, so the geometry stays legal
 /// and DRC (the design rules: no shorts, no breaks, no stray metal) passes.

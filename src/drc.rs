@@ -40,8 +40,7 @@
 //!   nothing, and the wire it was meant to join is missing.
 //!
 //! In a commercial flow, shorts and opens usually come from the connectivity
-//! checks that go with LVS (layout versus schematic: re-reading the drawn
-//! wires to check they compute the formula) rather than from DRC. I check
+//! checks that go with LVS ([`crate::lvs`]) rather than from DRC. I check
 //! them here, against the router's own pin labels, so that LVS keeps exactly
 //! one job: comparing what was asked for with the formula.
 //!
