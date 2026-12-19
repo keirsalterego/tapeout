@@ -4,7 +4,7 @@ The pipeline is a library. A judge never sees it. What a judge sees is a process
 
 This chapter builds that layer. It's small, and almost all of it is about the cases where something is wrong.
 
-The code is in `src/main.rs` and `src/error.rs`, with the end-to-end tests in `tests/cli.rs`, as of commit `57f7a65`. Every output block below was pasted from a build of that commit.
+The code is in `src/main.rs` and `src/error.rs`, with the end-to-end tests in `tests/cli.rs`, as of commit `0030f4f`. Every output block below was pasted from a build of that commit.
 
 ## A thin binary
 
@@ -30,7 +30,7 @@ Here is the argument reader:
 
 The rules, in the order they apply:
 
-- **`-h` and `--help` win over everything**, then `-V` and `--version`. Someone who typed `--help` wants the help, even if the rest of the line has a typo in it. These are checked on the raw `OsString`s, before any UTF-8 check, so even a line with bytes that aren't text still gets its help. `version_wins` checks that `tapeout -V 'a&b'` prints the version and never runs the formula.
+- **Before a `--`, `-h` and `--help` win over everything**, then `-V` and `--version`; after `--` they're formula text, like every other word. Someone who typed `--help` wants the help, even if the rest of the line has a typo in it. These are checked on the raw `OsString`s, before any UTF-8 check, so even a line with bytes that aren't text still gets its help. `version_wins` checks that `tapeout -V 'a&b'` prints the version and never runs the formula.
 - **Every argument must be valid UTF-8.** I read arguments with `std::env::args_os`, because `std::env::args` panics on the first one that isn't, and a panic is the outcome this file never allows. The error names the argument's position, not its content, since the content is exactly what can't be printed.
 - **`verify` is a command only as the very first word.** `tapeout -- verify` and `tapeout a verify` stay formulas, so no formula is ever shadowed by a command name.
 - **Until `--`, anything starting with `-` is a flag.** `--no-color` may repeat, since an alias plus a typed flag is common. `--break` may not: two would mean one of them is silently ignored, so the second is refused. Commit `32cddb3` gave `verify --seed` the same rule, after a review agent found that `--seed 1 --seed 2` quietly ran seed 2.
@@ -151,7 +151,7 @@ hint: names use the plain letters a-z: retype this one
 
 In the last one, `é` is printed as itself, because it's printable, with its code point after it: a Cyrillic `а` prints exactly like a Latin `a`, and only the code point (U+0430) shows the difference. It's an error only because names use the plain letters a-z. The tab before it became one `?`, and the caret sits under the `é` at column 5.
 
-That used to be two rules. The message named invisible characters by code point, while the echo printed them raw, so a right-to-left override in the formula still reversed the echo line. That was the hostile tester's first finding (F1 in commit `1752c8c`), and the fix made `is_invisible` the one rule for both. It's a hand-picked list of ranges, not the whole Unicode `Cf` table, because std has none; the code marks that with a `shortcut:` comment saying what to do when someone finds a character it misses. `invisible_chars_escaped_in_error_echo` sends eight of them through the real binary, from U+202E to a variation selector, and `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
+That used to be two rules. The message named invisible characters by code point, while the echo printed them raw, so a right-to-left override in the formula still reversed the echo line. That was the hostile tester's first finding (F1 in commit `1752c8c`), and the fix made `is_invisible` the one rule for both. It's a hand-picked list of ranges, not the whole Unicode `Cf` table, because std has none; the code marks that with a `shortcut:` comment saying what to do when someone finds a character it misses. `invisible_chars_escaped_in_error_echo` sends fourteen of them through the real binary, from U+202E and a zero-width space to a variation selector and one character from each combining-mark block, and `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
 
 ## Hints that blame the right thing
 
@@ -171,7 +171,7 @@ error: output is just input verify: nothing to fabricate
 hint: verify runs the self-checks only as the first word: tapeout verify
 ```
 
-The test `every_user_error_has_hint` runs every exit-1 error through the real code path, the library for formula errors, `parse_args` for command-line ones and `plant` for a `--break` with no site, and checks each one's exact hint as its last line. The two exceptions, the bare usage and a write failure, are checked to have none: there's nothing in the formula to change when the disk is full.
+The test `every_user_error_has_hint` runs every exit-1 error through the real code path, the library for formula errors, `parse_args` for command-line ones and `plant` for a `--break` with no site, and checks each one's exact hint as its last line. A write failure gets one too, `check the disk, or the file or pipe the output goes to`, because the fix is where the output goes, not the formula. The one exception is the bare usage, which the test checks has no `hint:` line: the usage it prints already says what to type.
 
 ## Exit codes, and whose fault it is
 
@@ -181,7 +181,7 @@ Three codes, and the help prints all three:
 - **1**: bad input. The user can fix it, so it always has a hint.
 - **2**: tapeout rejected its own work. The layout I drew failed my own DRC or LVS, a `verify` design failed a check, or a `--break` fault slipped past every check.
 
-The line between 1 and 2 is a line between blame. An exit-2 error is never the user's fault, and the message says so, with no hint, because a hint would suggest the formula needs changing. `report` gives it a different block, the one sketched in its doc comment: the first line says what the check found, the second says "this is a bug in tapeout, not in your formula; no layout was accepted", then a `repro:` line with the command and the exact build, then where to report it. I can't paste one from a real run: the router doesn't draw layouts its own checks reject, and the sweep, `verify` and the property tests all depend on that. So `report_exit_2_has_repro_line` and `unreachable_failures_still_report` build each exit-2 error by hand and check its block line for line, and `report_exit_codes` checks every variant's code.
+The line between 1 and 2 is a line between blame. An exit-2 error is never the user's fault, and the message says so, with no hint, because a hint would suggest the formula needs changing. `report` gives it a different block, the one sketched in its doc comment: the first line says what the check found, the second says it's my bug ("this is a bug in tapeout, not in your formula; no layout was accepted" for a refused layout; a failed `verify` and an uncaught `--break` fault get a second line of their own), then a `repro:` line with the command and the exact build, then where to report it. I can't paste one from a real run: the router doesn't draw layouts its own checks reject, and the sweep, `verify` and the property tests all depend on that. So I build them by hand. `report_exit_2_has_repro_line` checks the DRC and LVS blocks line for line, and `unreachable_failures_still_report` checks that a failed `verify`, an uncaught `--break` fault and a lost `--break` site each exit 2 with the right second line and a repro that reruns exactly that command. `report_exit_codes` checks the exit code of a sample of variants, and the rest are checked where they're built; `exit_code` has no `_` arm, so a new variant can't get a code I didn't choose.
 
 The repro line is the one a user pastes into a bug report and into their own shell, so it has to reproduce the bug and do nothing else. `formula_repro` builds `tapeout '<formula>'` only when every byte of the formula is a lowercase letter, a digit or one of `_ ~!&^|()=;` and tab. Inside single quotes, sh-style shells and PowerShell take each of those literally, and none of them is a `'` that would end the quoting early. A formula with a quote, a `$`, a newline or a control character gets no repro line at all, rather than a command that does something other than reproduce the bug. `internal_error_lines_format` tries `a' ; rm -rf ~ '` and `$(x)` among others, and checks that the line is dropped.
 
@@ -200,11 +200,11 @@ There are two pieces of netting here, and they do different jobs.
 - **The panic hook decides what a panic prints.** Rust's default hook writes `thread 'main' panicked at src/route.rs:123:9:` and a note about `RUST_BACKTRACE`, which looks like a crash because it is one. Mine prints a short block instead: "internal error: tapeout crashed (a bug in tapeout, not in your formula)", where in my code it happened, a repro line and where to report it. The hook runs at the moment of the panic, before anything unwinds, which is the only time the panic's location is still known. The formula it names comes from a `OnceLock` set just before the pipeline starts, because a hook is a plain function with no access to `main`'s variables.
 - **`catch_unwind` decides how the process ends.** Without it, a panic in `main` exits with code 101, which nobody's script expects. With it, the unwinding stops here and the process exits 2, the code reserved for "tapeout rejected its own work".
 
-Neither can catch everything. A stack overflow or an out-of-memory abort ends the process without unwinding. The one of those an input could cause, a stack overflow from deep nesting, the parser prevents by refusing nesting past 32 before it recurses (the parsing chapter shows how). The test helper in `tests/support/mod.rs` backs all this up from the outside: every spawn of the binary fails the test if the process died from a signal, if stderr contains `panicked` (Rust's own message, which my hook should make impossible), or if it contains `internal error` (my hook's message, which means a panic happened and was caught).
+Neither can catch everything. A stack overflow or an out-of-memory abort ends the process without unwinding. The one of those an input could cause, a stack overflow from deep nesting, the parser prevents by refusing nesting past 32 before it recurses (the parsing chapter shows how). The test helper in `tests/support/mod.rs` backs all this up from the outside: every run that goes through its `finish` fails the test if the process died from a signal, if stderr contains `panicked` (Rust's own message, which my hook should make impossible), or if it contains `internal error` (my hook's message, which means a panic happened and was caught). One test skips `finish` on purpose. `a_panic_prints_the_bug_block_and_exits_2` sets `TAPEOUT_TEST_PANIC`, which makes a debug build panic right after it stores the formula, and checks that the bug block comes out, with no `RUST_BACKTRACE` note, and that the process exits 2.
 
 ## Writing the output
 
-`println!` panics when its write fails, and two write failures are ordinary for a command-line tool. So nothing in tapeout is written with `println!`; Clippy's `print_stdout` and `print_stderr` lints are set to deny it in `Cargo.toml`. Everything goes through one function:
+`println!` panics when its write fails, and two write failures are ordinary for a command-line tool. So nothing in tapeout is written with `println!`; Clippy's `print_stdout` and `print_stderr` lints are set to deny it in `Cargo.toml`. Everything on stdout goes through one function (stderr goes through `report`, and the only writes that skip both are `verify`'s progress line and the panic hook):
 
 ```rust,noplayground
 {{#include ../../../src/main.rs:emit}}
@@ -235,7 +235,7 @@ Whether to colour is a pure function of six facts that `cli` gathers from the pr
 
 Colour is on only when stdout is a terminal, `NO_COLOR` is unset or empty (the no-color.org convention), `--no-color` wasn't given, `TERM` isn't `dumb`, and, on Windows, `WT_SESSION` or `TERM` is set. The classic Windows console shows escape codes as junk unless a program switches it into a special mode, and tapeout doesn't; Windows Terminal sets `WT_SESSION`, and Git Bash and other Unix-style terminals set `TERM`.
 
-Making it a function of its inputs, instead of reading the environment inside it, is what lets it be tested at all: a test can't fake a terminal with std alone. `color_enabled_truth_table` runs all 96 combinations (five switches and three `TERM` values) and compares them with the 7 that turn colour on, listed by hand rather than by restating the rule. From the outside, `no_color_env` and `piped_output_has_no_color` check that no escape code reaches a pipe.
+Making it a function of its inputs, instead of reading the environment inside it, is what lets it be tested at all: a test can't fake a terminal with std alone. `color_enabled_truth_table` runs all 96 combinations (five switches and three `TERM` values) and compares them with the 7 that turn colour on, listed by hand rather than by restating the rule. From the outside, `piped_output_has_no_color` checks that no escape code reaches a pipe, and `no_color_env` runs the binary on a pseudo-terminal under `script` (Linux only) and checks that it gets colour with `NO_COLOR` empty and none with `NO_COLOR=1`.
 
 ## Help and version
 
@@ -245,13 +245,13 @@ The version line is `tapeout 0.1.0 (dev, linux-x86_64)` on my laptop. A CI or re
 
 ## Fuzzing the argument list
 
-The unit tests check the arguments I thought of. `fuzz_cli_args` checks some I didn't. It builds 56 random argument lists of 0 to 5 words, drawn from 33 words chosen to hit the parser's corners (each flag alone, with `=`, with an empty value and a wrong one, every `--break` kind and a made-up one, counts and seeds in and out of range, `--`, lone dashes, the empty string, a right-to-left override, an emoji, a typographic quote) and from generated formulas, every other one with a character knocked out. One list in eight starts with `verify`, which gets a count of 2 so a debug build doesn't spend seconds on it.
+The unit tests check the arguments I thought of. `fuzz_cli_args` checks some I didn't. It builds 56 random argument lists of 0 to 5 words, drawn from 33 words chosen to hit the parser's corners (each flag alone, with `=`, with an empty value and a wrong one, every `--break` kind and a made-up one, counts and seeds in and out of range, `--`, lone dashes, the empty string, a right-to-left override, an emoji, a typographic quote) and from generated formulas, about half of them, picked at random, with one character knocked out. One list in eight starts with `verify`, which gets a count of 2 so a debug build doesn't spend seconds on it.
 
 Every run must end the way the exit-code table says a user can make it end: 0, or 1 with a stderr that starts with `error: ` or `usage: `. Exit 2 fails the test, because no argument list should be able to make tapeout reject its own work. The test also checks that both outcomes show up (at least 3 exit-0 runs and 20 exit-1 runs), so a fuzzer that never got a chip built would fail instead of passing on half its job.
 
 ## How it's tested
 
-At commit `57f7a65` there are 11 unit tests in `src/main.rs`, 7 in `src/error.rs`, and 50 tests in `tests/cli.rs` that run the real binary, and CI passed on that commit on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
+At commit `0030f4f` there are 15 unit tests in `src/main.rs`, 8 in `src/error.rs`, and 51 tests in `tests/cli.rs` that run the real binary, and CI passed on that commit on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
 
 ## What's next
 

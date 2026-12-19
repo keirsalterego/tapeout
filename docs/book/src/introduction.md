@@ -42,7 +42,7 @@ ATPG  pass  factory test: 4 tests catch all 10 catchable stuck wires; no 3 can
 
 In plain words: no piece of metal breaks a wiring rule; the circuit read back from the metal has the right pins and gives the right answer on all 8 input patterns; and 4 tests, each one whole input pattern, catch all 10 stuck wires that can be caught, while no set of 3 does. The crash course works out the 10 and the 4 by hand, so you can check the line yourself.
 
-My spec, written before kickoff, had a different last line: `4 inputs catch all 10 catchable stuck wires, 3 can't`. The hostile tester read "3 can't" as three wires that can't be caught, so commit `1752c8c` changed it to the line above, which also says "tests" to match the `tests` line printed above it.
+The first version printed a different last line: `4 inputs catch all 10 catchable stuck wires, 3 can't` (it's in `src/render.rs` at the tag `v0.0.1-mvp`). The hostile tester read "3 can't" as three wires that can't be caught, so commit `1752c8c` changed it to the line above, which also says "tests" to match the `tests` line printed above it.
 
 ## Who this book is for
 

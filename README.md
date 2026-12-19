@@ -256,7 +256,7 @@ I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 
 
 - **Before kickoff**, as the rules allow, I wrote the design and the test plan with its help: the pipeline, the limits, every error message and the test tables. No code was written before 18 December, 18:00 UTC.
 - **In the two hours after kickoff**, Claude Code agents wrote the stages in parallel from that plan, each in its own git branch, and I reviewed and merged them. That's why the history shows the pipeline working about 90 minutes after kickoff. Every commit is timestamped inside the window.
-- **After that**, the code and tests were written in a single session, and independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each with a test (for example `invisible_chars_escaped_in_error_echo`).
+- **After that**, the code and tests were written in a single session, and independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each in its own commit, and every finding about what tapeout does got a test (for example `invisible_chars_escaped_in_error_echo`); a finding about wording was fixed in the text it was about.
 - The [book](docs/book/src/SUMMARY.md) in `docs/book/` was drafted by an agent from the code and checked against it; its code samples are included from `src/`, so they can't drift. The launch video's voice is AI-generated (Kokoro) and the video was composed with HyperFrames.
 
 I can walk through every stage; the book is that walk-through.

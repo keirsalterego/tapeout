@@ -615,12 +615,11 @@ fn usage(msg: String, hint: &str) -> Error {
 ///
 /// - `--frobnicate` looks like an option, so the hint points at `--help`.
 /// - `-a` (or `-` alone, or `-(a&b)`) is far more likely a formula: people
-///   write `-a` for "not a" in maths. The hint says how to write NOT, and
-///   how to pass a formula that really starts with `-` (after `--`).
+///   write `-a` for "not a" in maths. The hint says how to write NOT.
 ///
-/// The usage goes between the error and the hint. I put it in
-/// the message itself, after a newline, so [`report`] needs no special case:
-/// it prints the message, then the hint, as for every other error.
+/// The usage goes between the error and the hint. I put it in the message
+/// itself, after a newline, so [`report`] needs no special case: it prints
+/// the message, then the hint, as for every other error.
 ///
 /// The argument is echoed back, so it goes through [`printable`] like any
 /// other text the user typed: `--\x1b[2J` must not clear the screen.

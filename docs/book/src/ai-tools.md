@@ -32,7 +32,7 @@ The commit that joined the stages into one run, `0b39e1f` (`feat(cli): end-to-en
 
 ## After that: one session, and review agents as judges
 
-After the first two hours, the code and tests were written in a single session. Independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each with a test.
+After the first two hours, the code and tests were written in a single session. Independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each in its own commit, and every finding about what tapeout does got a test; a finding about wording was fixed in the text it was about.
 
 This book cites those fixes where they happened, by commit, so the reviews are visible in the chapters they changed. Three examples, one from each:
 

@@ -4,7 +4,7 @@ The pipeline starts where the user does: with a line of text. This chapter build
 
 In the Precision lane this stage matters more than its size suggests. Every hostile input a judge types, the empty string, the curly quotes from a word processor, thirty thousand brackets, `a && b` out of habit, lands here before it reaches anything else. So the parser has two jobs of equal weight: read every valid formula correctly, and refuse every invalid one with a message a person can act on, without ever panicking or running out of stack.
 
-All the code in this chapter is in `src/parse.rs` and `src/error.rs`, as of commit `dcede7b`. The error messages have since moved to their own file, `src/parse/hints.rs`.
+The parser is in `src/parse.rs`, its error messages in `src/parse/hints.rs`, and the error type in `src/error.rs`. The code below is included from those files as they are now, and every message in this chapter matches a build of commit `0030f4f`. Where a paragraph describes an earlier state, it names that commit.
 
 ## What a parser produces
 
@@ -20,7 +20,7 @@ A formula is text, and text is the wrong shape for a program that wants to pick 
 
 Every inner node is an operator and every leaf is an input name or a constant. The brackets are gone: the shape of the tree now says what they said, that `a&b` is worked out before the `|`.
 
-In the code the tree is an enum, `Expr`, with one variant per thing the grammar can produce: `Var(String)`, `Const(bool)`, `Not`, `And`, `Or` and `Xor`, the last four holding their children in `Box`es (a type can't contain itself by value, but it can contain a pointer to itself). The parser returns a `Design`, which is a list of outputs, each a name and an `Expr`. An output you don't name is called `out`.
+In the code the tree is an enum, `Expr`, with one variant per thing the grammar can produce: `Var(String)`, `Const(bool)`, `Not`, `And`, `Or` and `Xor`, the last four holding their children in `Box`es (a type can't contain itself by value, but it can contain a pointer to itself). The parser returns a `Design`: a list of outputs, each a name and an `Expr`, plus one flag, `bare_name`, that says whether the whole text was a single name and nothing else (the command-line chapter shows what it's for). An output you don't name is called `out`.
 
 ## The grammar
 
@@ -265,7 +265,7 @@ The parser was built on its own branch and merged into `main` at 18:38:51 UTC. G
 | 18:35:47 | `9db804e` | tests for the hostile inputs a judge would try |
 | 18:36:09 | `d52fded` | two doc comments corrected to say exactly what the code checks |
 
-The test table for this stage, every input and every expected error, was written into my plan before kickoff. The code and those tests then landed in the same commit, so git can't show a failing test committed before the code that fixed it, and I won't claim more than it shows. The hostile-input tests came after, and the commit message for `9db804e` records that I checked the depth and printer tests fail when I break the code they guard.
+I wrote the test table for this stage, every input and every expected error, before kickoff; my planning notes stay outside the repository, so that part you have to take on trust. What git shows is that the code and those tests landed in the same commit, `ea7c03f`, so it can't show a failing test committed before the code that fixed it, and I won't claim more than it shows. The hostile-input tests came after, and the commit message for `9db804e` records that I checked the depth and printer tests fail when I break the code they guard.
 
 At commit `dcede7b`, `cargo test` runs 45 tests in the parser module and 4 in the error module, and all of them pass.
 
