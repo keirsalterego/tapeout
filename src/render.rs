@@ -494,17 +494,22 @@ pub const DRC_PASS: &str = "wiring rules: 0 violations";
 ///     atpg_pass(4, 10),
 ///     "factory test: 4 tests catch all 10 catchable stuck wires; no 3 can"
 /// );
-/// assert_eq!(atpg_pass(1, 1), "factory test: 1 test catches all 1 catchable stuck wire");
+/// assert_eq!(atpg_pass(1, 1), "factory test: 1 test catches the 1 catchable stuck wire");
 /// ```
 #[must_use]
 pub fn atpg_pass(tests: usize, detected: usize) -> String {
-    let wires = if detected == 1 { "wire" } else { "wires" };
+    // "all 1 catchable stuck wire" reads oddly, so one wire is "the" one.
+    let (all, wires) = if detected == 1 {
+        ("the", "wire")
+    } else {
+        ("all", "wires")
+    };
     if tests == 1 {
-        format!("factory test: 1 test catches all {detected} catchable stuck {wires}")
+        format!("factory test: 1 test catches {all} {detected} catchable stuck {wires}")
     } else {
         let fewer = tests.saturating_sub(1);
         format!(
-            "factory test: {tests} tests catch all {detected} catchable stuck {wires}; no {fewer} can"
+            "factory test: {tests} tests catch {all} {detected} catchable stuck {wires}; no {fewer} can"
         )
     }
 }
@@ -727,7 +732,7 @@ mod tests {
         );
         assert_eq!(
             atpg_pass(2, 1),
-            "factory test: 2 tests catch all 1 catchable stuck wire; no 1 can"
+            "factory test: 2 tests catch the 1 catchable stuck wire; no 1 can"
         );
         let adder = verdict("ATPG", &atpg_pass(6, 34));
         assert_eq!(

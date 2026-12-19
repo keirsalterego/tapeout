@@ -461,7 +461,9 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     // naming; only an empty command line gets the bare usage.
     if words.is_empty() && !args.is_empty() {
         let msg = format!("no formula given\n{USAGE}");
-        return Err(usage(msg, "add one, e.g. tapeout '(a&b)|~c' --break short"));
+        // The example carries `--break` only if the command line did.
+        let eg = if brk.is_some() { " --break short" } else { "" };
+        return Err(usage(msg, &format!("add one, e.g. tapeout '(a&b)|~c'{eg}")));
     }
     if words.is_empty() {
         return Err(Error::Usage {
@@ -576,6 +578,8 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
             // formula alphabet would be the wrong advice.
             let hint = if args.first().is_some_and(|a| a == "verify") {
                 "a count and a seed are plain digits, e.g. tapeout verify 500 --seed 0x5EED"
+            } else if i > 0 && args.get(i - 1).is_some_and(|a| a == "--break") {
+                "tapeout '(a&b)|~c' --break short"
             } else {
                 "formulas are ASCII: a-z 0-9 _ ~ ! & ^ | ( ) = ;"
             };
@@ -1269,6 +1273,12 @@ mod tests {
             None,
             "--seed goes with verify: tapeout verify 100 --seed 7",
         );
+        // Without `--break` the example doesn't add one; a bad byte after
+        // `--break` gets the kinds' example, not the formula alphabet.
+        let bare = parse_args(&os(&["--no-color"])).expect_err("no formula");
+        assert_hint(&bare, None, "add one, e.g. tapeout '(a&b)|~c'");
+        let kind = parse_args(&["a&b".into(), "--break".into(), not_utf8()]).expect_err("kind");
+        assert_hint(&kind, None, "tapeout '(a&b)|~c' --break short");
         // A formula with nowhere to plant the fault.
         for (f, kind, hint) in [
             (

@@ -1224,7 +1224,7 @@ mod tests {
         ("= a", 1, "expected an output name before '=' at column 1", "write 'name = formula', e.g. 'y = a & b'"),
         ("'a&b'", 1, "unexpected \"'\" at column 1", "your shell kept these quotes; in cmd use \"...\""),
         ("\"a&b\"", 1, "unexpected '\"' at column 1", "your shell kept these quotes; quote the formula only once"),
-        ("−a", 1, "unexpected '−' (U+2212) at column 1", "'-' is not an operator here: for NOT write ~a"),
+        ("−a", 1, "unexpected '−' (U+2212) at column 1", "'−' is not an operator here: for NOT write ~a"),
         ("a -> b", 3, "unexpected '-' at column 3", "there's no implication operator: for a -> b write ~a | b"),
         ("a & -> b", 5, "unexpected '-' at column 5", "there's no implication operator: for a -> b write ~a | b"),
         ("y = a => b", 7, "unexpected '=' at column 7", "there's no implication operator: for a -> b write ~a | b"),
