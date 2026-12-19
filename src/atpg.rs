@@ -363,11 +363,12 @@ fn minimum_tests(detect: &[u32], rows: usize) -> Vec<u32> {
     // `min_by_key` keeps the first of equal keys and the masks come in
     // ascending order, so a tie in size goes to the smallest mask. The mask
     // of every row always covers `need`, so the search can't come back
-    // empty; the fallback only spares an unwrap.
+    // empty; the fallback, every bit set and so every row, only spares an
+    // unwrap.
     let best = (0..cov.len())
         .filter(|&m| cov[m] == need)
         .min_by_key(|m| m.count_ones())
-        .unwrap_or(cov.len() - 1);
+        .unwrap_or(usize::MAX);
     (0u32..)
         .take(rows)
         .filter(|&r| best >> r & 1 == 1)
@@ -425,7 +426,8 @@ fn simulate_rows(n: &Netlist, fault: Option<&Fault>) -> Vec<u16> {
     for (i, &(_, net)) in n.inputs.iter().enumerate() {
         // Input i is 1 exactly on the rows with bit i set: 0xAAAA for i = 0.
         let rows = (0..16u32).filter(|row| row >> i & 1 == 1);
-        word[net.0] = stem(net, rows.fold(0, |w, row| w | 1 << row));
+        // The rows' bits are distinct, so their sum sets each one.
+        word[net.0] = stem(net, rows.map(|row| 1 << row).sum());
     }
     for (g, gate) in n.gates.iter().enumerate() {
         // A branch fault overrides only what this gate reads on that pin; the
@@ -514,7 +516,10 @@ pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u8 {
     // overflow, and no output is dropped because there are at most eight.
     debug_assert!(n.outputs.len() <= crate::synth::MAX_GATES);
     let outputs = n.outputs.iter().enumerate().take(8);
-    outputs.fold(0, |bits, (k, (_, net))| bits | u8::from(value[net.0]) << k)
+    outputs
+        .filter(|(_, (_, net))| value[net.0])
+        .map(|(k, _)| 1 << k)
+        .sum()
 }
 
 #[cfg(test)]

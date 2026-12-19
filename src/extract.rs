@@ -88,7 +88,7 @@
 //!   of its tile's M1 node (every pin is on M1).
 
 use crate::place::{Pin, Placement};
-use crate::route::{E, Grid, Layer, Layout, N, S, W, opposite};
+use crate::route::{E, Grid, Layer, Layout, M1_SIDES, M2_SIDES, N, S, W, opposite};
 
 /// The connectivity of a layout: which piece of metal every node belongs to,
 /// and which piece every pin landed on.
@@ -149,8 +149,8 @@ pub(crate) fn layer_of(node: usize) -> Layer {
 /// accepted by the rules.
 pub(crate) fn link(g: &Grid, x: usize, y: usize, layer: Layer, dir: u8) -> Option<(usize, usize)> {
     let runs = match layer {
-        Layer::M1 => E | W,
-        Layer::M2 => N | S,
+        Layer::M1 => M1_SIDES,
+        Layer::M2 => M2_SIDES,
     };
     let (nx, ny) = g.neighbour(x, y, dir)?;
     let mutual = g.at(x, y)?.connects(layer, dir) && g.at(nx, ny)?.connects(layer, opposite(dir));

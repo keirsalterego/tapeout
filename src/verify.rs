@@ -352,7 +352,10 @@ fn sound_and_minimal(a: &Atpg, inputs: usize) -> bool {
         .filter_map(|i| a.detect.get(i).copied())
         .collect();
     let catches_all = |mask: u32| catchable.iter().all(|&d| d & mask != 0);
-    let chosen = a.tests.iter().fold(0u32, |m, &t| m | 1 << t);
+    // ATPG's rows are distinct, so the sum sets one bit per test. A test
+    // listed twice fails check 3 whatever this mask says: the set without
+    // the copy is one smaller and still catches everything.
+    let chosen: u32 = a.tests.iter().map(|&t| 1 << t).sum();
     let redundant_clean = a.redundant.iter().all(|&i| a.detect.get(i) == Some(&0));
     let smaller = a.tests.len().saturating_sub(1);
     let rows = 1u32 << inputs;
@@ -391,7 +394,8 @@ fn injection_agrees(n: &Netlist, a: &Atpg) -> bool {
         && a.faults.iter().zip(&a.detect).all(|(f, &want)| {
             let got = (0..rows)
                 .filter(|&r| simulate_with_fault(n, f, r) != simulate(n, r))
-                .fold(0u32, |m, r| m | 1 << r);
+                .map(|r| 1 << r)
+                .sum::<u32>();
             got == want
         })
 }

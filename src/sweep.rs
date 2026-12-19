@@ -283,8 +283,10 @@ pub fn relabel_sweep(d: &Design, n: &Netlist) -> SweepTally {
     let labels: Vec<NetId> = pins(&p).map(|pin| pin.net).collect();
     let sinks = sink_pins(&p, n.inputs.len());
     let mut t = SweepTally::default();
-    for (i, &a) in sinks.iter().enumerate() {
-        for &b in &sinks[i + 1..] {
+    // Each sink pairs with the sinks before it, so every pair comes up once,
+    // and `sink_pins` lists them in order, so `a < b` as `swap_labels` wants.
+    for (i, &b) in sinks.iter().enumerate() {
+        for &a in &sinks[..i] {
             // Two sinks of one net: swapping them changes nothing, so it
             // isn't an edit and doesn't pad the count.
             if labels.get(a) == labels.get(b) {

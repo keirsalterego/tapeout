@@ -157,6 +157,19 @@ pub const N: u8 = 4;
 pub const S: u8 = 8;
 // ANCHOR_END: side_bits
 
+// The three masks below are literals, not `E | W` and so on: cargo-mutants
+// would turn that `|` into `^`, which gives the same mask for disjoint bits,
+// and no test could ever tell. `side_bits_are_distinct_and_paired` pins
+// each literal to the bits it stands for.
+
+/// The sides M1 runs on, `E | W`.
+pub const M1_SIDES: u8 = 0b0011;
+/// The sides M2 runs on, `N | S`.
+pub const M2_SIDES: u8 = 0b1100;
+/// Every side bit, `E | W | N | S`: any other bit in a layer's byte is no
+/// side at all.
+pub const SIDES: u8 = 0b1111;
+
 /// One of the two metal layers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Layer {
@@ -542,10 +555,10 @@ mod tests {
 
     /// The side bits are four distinct single bits, M1 uses only E and W, M2
     /// only N and S, and `opposite` pairs them up. Every later stage leans on
-    /// these four constants, so I pin them.
+    /// these four constants, so I pin them, and the three masks made of them.
     #[test]
     fn side_bits_are_distinct_and_paired() {
-        assert_eq!(E | W | N | S, 0b1111);
+        assert_eq!((M1_SIDES, M2_SIDES, SIDES), (E | W, N | S, E | W | N | S));
         for d in [E, W, N, S] {
             assert_eq!(d.count_ones(), 1);
             assert_eq!(opposite(opposite(d)), d);
@@ -779,6 +792,17 @@ mod tests {
         };
     }
     // ANCHOR_END: grid_has_no_net_ids
+
+    /// One column past the right edge is off the die. The tiles are one flat
+    /// row-major `Vec`, so without the `x < w` check `(w, 0)` would land on
+    /// the first tile of row 1 instead of returning `None`.
+    #[test]
+    fn one_past_the_right_edge_is_off_the_die() {
+        let mut g = Grid::new(2, 2);
+        assert_eq!((g.at(2, 0), g.at(0, 2)), (None, None));
+        assert!(g.at_mut(2, 0).is_none() && g.at_mut(0, 2).is_none());
+        assert_eq!(g.at(1, 1), Some(Tile::default()));
+    }
 
     /// The hero's vias, derived by hand from the fixed track order.
     /// Gap 0 holds the source tracks of a, b, c (x = 2, 3, 4, by pin row) and

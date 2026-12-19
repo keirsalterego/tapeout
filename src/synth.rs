@@ -811,13 +811,18 @@ pub fn simulate(n: &Netlist, row: u32) -> u8 {
 /// ```
 #[must_use]
 pub fn project_row(n: &Netlist, names: &[String], row: u32) -> u32 {
-    (n.inputs.iter().take(32).enumerate()).fold(0, |acc, (i, (name, _))| {
-        let on = names
+    // Each input that is on adds its own bit; the bits are distinct powers
+    // of two, so the sum is the row, and no `|` is left for a mutant to swap.
+    let on = |name: &String| {
+        names
             .iter()
             .position(|m| m == name)
-            .is_some_and(|j| bit(row, j));
-        acc | u32::from(on) << i
-    })
+            .is_some_and(|j| bit(row, j))
+    };
+    (n.inputs.iter().take(32).enumerate())
+        .filter(|(_, (name, _))| on(name))
+        .map(|(i, _)| 1 << i)
+        .sum()
 }
 // ANCHOR_END: project_row
 // ANCHOR_END: simulate
@@ -1028,6 +1033,21 @@ mod tests {
         }
     }
 
+    /// The error names the output whenever the user named it: a lone output
+    /// called `y`, and `out` too when it sits among others, where the default
+    /// name is just one of several.
+    #[test]
+    fn errors_name_a_named_output() {
+        let wire = |output: &str| Error::JustWire {
+            output: Some(output.into()),
+            input: "a".into(),
+            simplified: false,
+            quoted: true,
+        };
+        assert_eq!(try_synth("y = a"), Err(wire("y")));
+        assert_eq!(try_synth("out = a; y = a & b"), Err(wire("out")));
+    }
+
     /// With two or more outputs, the error names the output at fault: here
     /// the second one, `co`, behind a good first output `s`.
     #[test]
@@ -1148,8 +1168,10 @@ mod tests {
 
     /// The property every later check rests on, over 500 generated formulas of
     /// 1 to 8 operators (seeds and sizes as in the property tests): an
-    /// accepted design keeps the netlist invariants and computes its formula
-    /// on every row, and a refused one really is the constant or the wire the
+    /// accepted design keeps the netlist invariants, computes its formula on
+    /// every row and has exactly as many gates as the DP priced it at (one
+    /// per gate or INV, nothing per wire; with no sharing they can't drift
+    /// apart), and a refused one really is the constant or the wire the
     /// error names. A failure prints the seed and the formula, so the case can
     /// be replayed.
     #[test]
@@ -1169,6 +1191,7 @@ mod tests {
                     accepted += 1;
                     assert_invariants(&n, &context);
                     assert_eq!(first_mismatch(&d, &n), None, "{context}");
+                    assert_eq!(plan(&fold(e))[0].0, n.gates.len(), "{context}");
                 }
                 Err(Error::Constant { value, .. }) => {
                     assert!(

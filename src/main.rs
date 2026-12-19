@@ -1110,7 +1110,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over four lines.
     #[rustfmt::skip]
-    const FORMULA_HINTS: [(&str, &str); 52] = [
+    const FORMULA_HINTS: [(&str, &str); 53] = [
         ("", "type a formula, e.g. tapeout '(a&b)|~c'"),
         ("a &", "'&' needs a signal on each side, e.g. 'a & b'"),
         ("a |", "'|' needs a signal on each side, e.g. 'a | b'"),
@@ -1127,6 +1127,8 @@ mod tests {
         ("a'", "use ~a for NOT"),
         ("'a&b'", "your shell kept these quotes; in cmd use \"...\""),
         ("\"a&b\"", "your shell kept these quotes; quote the formula only once"),
+        // Only a leading `"` is a quoting mistake; one later is just a bad character.
+        ("a & \"b\"", "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces"),
         ("a - b", "'-' is not an operator here: for NOT write ~a"),
         (")a", "remove it, or add the matching '(' before it"),
         ("=a", "write 'name = formula', e.g. 'y = a & b'"),

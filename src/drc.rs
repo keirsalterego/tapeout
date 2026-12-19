@@ -86,7 +86,7 @@ use std::collections::VecDeque;
 
 use crate::extract::{Extraction, layer_of, link, node, pins, touching};
 use crate::place::{CELL_H, CELL_W, Pin};
-use crate::route::{E, Grid, Layer, Layout, N, S, W};
+use crate::route::{E, Grid, Layer, Layout, N, S, SIDES, W};
 use crate::synth::{NetId, Netlist};
 
 /// One wiring rule. The variant order is the tie-break when two violations
@@ -207,9 +207,9 @@ fn pieces(
     let w = l.grid.width();
     let mut found = Vec::new();
     for (c, (mut list, node)) in nets.into_iter().zip(first).enumerate() {
-        // A component always has a node, and then the grid is at least one
-        // tile wide; skipping the impossible case beats dividing by zero.
-        let Some(node) = node.filter(|_| w > 0) else {
+        // A component always has a node; skipping the impossible case
+        // beats an unwrap.
+        let Some(node) = node else {
             continue;
         };
         list.sort();
@@ -224,7 +224,11 @@ fn pieces(
             [_, _, ..] => meeting(&l.grid, table, c).unwrap_or(node),
             _ => node,
         };
-        let (x, y) = ((at / 2) % w, at / 2 / w);
+        // A node means the grid is at least one tile wide, so neither
+        // division can fail; checking them beats a panic if one ever did.
+        let (Some(x), Some(y)) = ((at / 2).checked_rem(w), (at / 2).checked_div(w)) else {
+            continue;
+        };
         let (rule, detail) = match list.as_slice() {
             [] => (Rule::Dangling, STUB.to_string()),
             [a, b, ..] => {
@@ -322,7 +326,8 @@ fn gap(g: &Grid, e: &Extraction, home: usize, piece: usize) -> Option<(usize, us
         for dir in dirs {
             let across = g.neighbour(x, y, dir);
             if let Some((nx, ny)) = across.filter(|&(nx, ny)| on(node(w, nx, ny, layer), home)) {
-                return Some(if (ny, nx) < (y, x) { (nx, ny) } else { (x, y) });
+                // The earlier of the two tiles in scan order, row first.
+                return Some(std::cmp::min_by_key((x, y), (nx, ny), |&(x, y)| (y, x)));
             }
         }
     }
@@ -448,7 +453,7 @@ fn edges(g: &Grid) -> Vec<Violation> {
                         flag(Rule::Dangling, STUB);
                     }
                 }
-                if bits & !(E | W | N | S) != 0 {
+                if bits & !SIDES != 0 {
                     flag(Rule::Dangling, STUB);
                 }
             }

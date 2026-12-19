@@ -86,7 +86,7 @@ The test `die_sizes_match_model` checks five designs against the sizes I worked 
 
 ## Rows, and why four sweeps became one
 
-Which cell goes on top of a column changes neither whether routing works nor how big the die is: the router's argument never looks at rows. It does change how far the vertical wires run, and how tidy the drawing is. So I order the middle columns with the classic heuristic for drawing layered graphs, from Sugiyama, Tagawa and Toda (1981): sort each column by its **barycenter**, the mean row of the pins the gate connects to, so that connected pins end up close in height. The classic method uses the neighbouring columns and alternates sweeps: forward, keyed by the pins that drive each gate, and backward, keyed by the pins each gate drives. Mine keys each gate by the rows of the input pins its output drives, wherever they are. The classic method alternates sweeps: forward, keyed by the pins that drive each gate, and backward, keyed by the pins each gate drives.
+Which cell goes on top of a column changes neither whether routing works nor how big the die is: the router's argument never looks at rows. It does change how far the vertical wires run, and how tidy the drawing is. So I order the middle columns with the classic heuristic for drawing layered graphs, from Sugiyama, Tagawa and Toda (1981): sort each column by its **barycenter**, the mean row of the pins the gate connects to, so that connected pins end up close in height. The classic method uses the neighbouring columns and alternates sweeps: forward, keyed by the pins that drive each gate, and backward, keyed by the pins each gate drives. Mine keys each gate by the rows of the input pins its output drives, wherever they are.
 
 I planned four sweeps before kickoff, forward, backward, forward, backward, and my original version of `place` (commit `f8a0bff`, at 18:45 UTC) ran four. But its doc comment already noted something odd: with the last column fixed and ties broken by gate index, the final backward sweep decides the order on its own, whatever the three before it did. I ran all four anyway, because I'd planned four.
 
@@ -98,7 +98,7 @@ Here's what's left:
 {{#include ../../../src/place.rs:barycenter}}
 ```
 
-Means are compared as exact fractions, by cross-multiplying (a/b < c/d exactly when a·d < c·b), so there's no floating point and no rounding for two platforms to disagree on.
+The mean turned out to be a single row. Synthesis shares no gates, so every gate outside the last column drives exactly one pin. My first version still kept the general mean, compared as exact fractions by cross-multiplying (a/b < c/d exactly when a·d < c·b) so that no floating point could make two platforms disagree. Then a mutation run turned each multiplication into a division and no test noticed, because every count was 1. So the key is now that one pin's row, counted from the top of the first cell (an offset shared by every key can't change an order), and `every_column_follows_its_sinks` checks the one-sink claim on every example and 300 random netlists.
 
 The running example has one cell per column, so it has nothing to sort. The test `barycenter_orders_by_sink_rows` uses the six-gate full adder instead. Its column 1 holds three gates that all read a and b. What separates them is where their outputs go: to the sum's root on row 8, to a NAND's B pin on row 10, and to the carry's root on row 12. So the sweep stacks them as gates 0, 3, 2 (on rows 8, 12 and 16), where gate order alone would have given 0, 2, 3.
 

@@ -252,7 +252,7 @@ pub fn place(n: &Netlist) -> Placement {
     // One private row in the top margin for every net except a root's
     // output, plus one empty row between those rows and the first cells.
     let top = (0..n.net_count).filter(|&m| routed(n, NetId(m))).count() + 1;
-    barycenter(n, &mut stacks, top);
+    barycenter(n, &mut stacks);
     // ANCHOR: die_size
     // Walk west to east: column 0 holds the die inputs, then each gap is its
     // demand plus one tile wide, then a column of cells, and after the last
@@ -437,37 +437,35 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 /// reaches the same order from any starting order, and the earlier sweeps were
 /// dead work.
 ///
-/// Means are compared exactly, as fractions, by cross-multiplying (a/b <
-/// c/d ⇔ a·d < c·b), so there is no floating point and no rounding to make
-/// two platforms disagree.
-fn barycenter(n: &Netlist, stacks: &mut [Vec<usize>], top: usize) {
+/// Synthesis shares no gates, so outside the last column every gate drives
+/// exactly one input pin, and its mean is that one pin's row: the key is a
+/// plain row number. I used to keep the general mean, compared as exact
+/// fractions, until a mutation run showed it could never matter: every
+/// count was 1. `every_column_follows_its_sinks` checks the one-sink claim.
+/// A gate with no sink, which can't happen, still gets a key: it goes first.
+fn barycenter(n: &Netlist, stacks: &mut [Vec<usize>]) {
     let last = stacks.len().saturating_sub(1);
     for c in (1..last).rev() {
-        let sink = sink_rows(n, stacks, top);
-        // (sum of rows, number of rows, gate). Outside the last column every
-        // gate drives exactly one sink (there is no gate sharing), so the
-        // count is never 0; `max(1)` keeps the order total even if it were.
-        let mut keyed: Vec<(usize, usize, usize)> = stacks[c]
-            .iter()
-            .map(|&g| {
-                let rows = sink.get(n.gates[g].output.0).map_or(&[][..], Vec::as_slice);
-                (rows.iter().sum(), rows.len().max(1), g)
-            })
-            .collect();
-        keyed.sort_by(|a, b| (a.0 * b.1).cmp(&(b.0 * a.1)).then(a.2.cmp(&b.2)));
-        stacks[c] = keyed.into_iter().map(|(.., g)| g).collect();
+        let sink = sink_rows(n, stacks);
+        let row = |g: usize| {
+            sink.get(n.gates[g].output.0)
+                .and_then(|rows| rows.first().copied())
+        };
+        stacks[c].sort_by_key(|&g| (row(g), g));
     }
 }
 // ANCHOR_END: barycenter
 
 /// For the current stacking, the rows of the cell input pins each net
-/// drives, indexed by net id.
-fn sink_rows(n: &Netlist, stacks: &[Vec<usize>], top: usize) -> Vec<Vec<usize>> {
+/// drives, indexed by net id. Rows count from the top of the first cell,
+/// not of the die: the margin above is the same for every pin, and an
+/// offset shared by every key can't change an order.
+fn sink_rows(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<Vec<usize>> {
     let mut sink = vec![Vec::new(); n.net_count];
     for stack in stacks {
         for (slot, &g) in stack.iter().enumerate() {
             let gate = &n.gates[g];
-            let y = top + CELL_PITCH * slot;
+            let y = CELL_PITCH * slot;
             for (m, dy) in gate.inputs.iter().zip(input_rows(gate.kind)) {
                 if let Some(s) = sink.get_mut(m.0) {
                     s.push(y + dy);
@@ -850,7 +848,7 @@ mod tests {
             for stack in &mut stacks {
                 stack.sort_by_key(|&g| p.cells[g].y);
             }
-            let sink = sink_rows(&n, &stacks, p.top);
+            let sink = sink_rows(&n, &stacks);
             let last = stacks.len().saturating_sub(1);
             for stack in stacks.iter().take(last).skip(1) {
                 let rows: Vec<usize> = stack
