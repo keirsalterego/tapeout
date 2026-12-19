@@ -416,6 +416,23 @@ mod tests {
         );
     }
 
+    /// The full adder's swap crosses pins in two different cells: the first
+    /// XOR's B input and the A input of cell 2, the carry's first NAND. That
+    /// second pin is index 6 in checker order, past two cells of three pins
+    /// each, so naming it means counting down across whole cells; on the
+    /// hero both pins sit in the first two cells, where a slip in that count
+    /// can land on the right pin by luck. An `X` sits on each pin.
+    #[test]
+    fn full_adder_swap_names_pins_across_cells() {
+        let p = plant("s = a^b^c; co = a&b | c&(a^b)", "swap").unwrap();
+        assert_eq!(
+            p.lines[0],
+            "planted: nets b and a swapped at cell 0 (XR2) pin B and cell 2 (ND2) pin A"
+        );
+        assert_eq!(p.marks, [(7, 10), (7, 16)]);
+        assert!(p.caught);
+    }
+
     /// The block for a planted fault that every check passes. No real plant
     /// gets here (`prop_every_planted_fault_caught` shows each kind is caught
     /// on every random design that has a site for it), so I hand [`checked`]
