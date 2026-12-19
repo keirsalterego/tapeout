@@ -73,7 +73,7 @@ When the structural check fails but the functional one passes, the message says 
 
 ## Seeing it catch something
 
-`--break swap`, from Part III, exchanges the labels on the A and B pins of the running example's left-hand NAND before routing. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a build of commit `a241f35` (the drawing above these lines is left out):
+`--break swap`, from Part III, exchanges the labels on the A and B pins of the running example's left-hand NAND before routing. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a build of commit `b0a4150` (the drawing above these lines is left out):
 
 ```text
 $ tapeout --no-color '(a&b)|~c' --break swap

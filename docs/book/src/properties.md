@@ -113,7 +113,7 @@ The properties check answers on valid input. The fuzzers check one thing on inpu
 - `fuzz_run_never_panics` sends 5,000 random strings of 0 to 300 characters, drawn from every printable ASCII character, the operators again so they're common, a NUL, and a two-, a three- and a four-byte UTF-8 character, because UTF-8 boundaries are where column arithmetic goes wrong. Most are rejected at once, which is the point: it's looking for the one that panics instead.
 - `fuzz_mutated_valid_exprs` sends 5,000 generated formulas with 1 to 3 random single-character edits: an insertion, a deletion or a replacement, drawn from the grammar's own characters plus the ones most likely to confuse it (a non-breaking space, an emoji, control characters, `-` and `;`). Nearly valid input reaches much deeper into the parser and synthesis than random noise does.
 
-The default run is 10,000 inputs. The ignored `fuzz_soak` runs both fuzzers at any scale. The README's soak number is 10 million inputs, 5 million of each kind, with 0 panics, in 30 s on a release build, measured at commit `a241f35` with the rest of its Evidence. The command line has a fuzzer of its own, `fuzz_cli_args`, which the command-line chapter describes.
+The default run is 10,000 inputs. The ignored `fuzz_soak` runs both fuzzers at any scale. The README's soak number is 10 million inputs, 5 million of each kind, with 0 panics, in 30 s on a release build, measured at commit `b0a4150` with the rest of its Evidence. The command line has a fuzzer of its own, `fuzz_cli_args`, which the command-line chapter describes.
 
 ## Two tiers
 
