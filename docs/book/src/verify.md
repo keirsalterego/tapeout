@@ -6,7 +6,7 @@ The claim tapeout makes is about its own checkers: that DRC and LVS really catch
 tapeout verify
 ```
 
-It draws 10,000 random designs, puts every one through five independent checks, puts 20 of the layouts through a sixth, the corruption sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
+It draws 10,000 random designs, puts every one through five independent checks, puts 20 of the layouts through a sixth, the corruption sweep and LVS's own relabel sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
 The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `aaa7061`. Every output block below was pasted from a build of that commit.
 
@@ -20,12 +20,15 @@ verify  10000 random designs from seed 0x5EED
   LVS structural and functional      10000/10000
   ATPG sound and minimal             10000/10000
   fault injection agrees with ATPG   10000/10000
-  layout edits caught or harmless    20220/20220 on 20 layouts
-  skipped as bad input               1686 (851 constant, 553 just a wire, 282 too large)
-verify: PASS  10000 designs · 20220 edits checked · seed 0x5EED · 0.8 s
+  layout edits caught or harmless    20911/20911 on 20 layouts
+  skipped as bad input               1686
+    (851 constant, 553 just a wire, 282 too large)
+verify: PASS  10000 designs · 20911 edits checked · seed 0x5EED · 0.8 s
 ```
 
 That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 1.2 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
+
+The skipped count's reasons sit on a line of their own, so at the largest count a run takes, 100,000, every line still fits 80 columns (`the_report_fits_80_columns_at_the_largest_count`).
 
 The verdict is the last line, as it is for a chip: a reader who sees only the end of the output still sees PASS or FAIL. A count can be given, and a seed:
 
@@ -37,9 +40,10 @@ verify  12 random designs from seed 0x1
   LVS structural and functional      12/12
   ATPG sound and minimal             12/12
   fault injection agrees with ATPG   12/12
-  layout edits caught or harmless    12759/12759 on 12 layouts
-  skipped as bad input               1 (1 constant, 0 just a wire, 0 too large)
-verify: PASS  12 designs · 12759 edits checked · seed 0x1 · 0.2 s
+  layout edits caught or harmless    13232/13232 on 12 layouts
+  skipped as bad input               1
+    (1 constant, 0 just a wire, 0 too large)
+verify: PASS  12 designs · 13232 edits checked · seed 0x1 · 0.3 s
 ```
 
 ## The six checks
@@ -51,9 +55,11 @@ Each accepted design goes through these in order, and the first failure stops th
 3. **LVS structural and functional.** The netlist rebuilt from the metal is the synthesised one, pin for pin, and computes the formula.
 4. **ATPG sound and minimal.** The chosen rows catch every catchable stuck wire, and no set of one row fewer does.
 5. **Fault injection agrees with ATPG.** Forcing each stuck wire in the scalar simulator, row by row, gives exactly the detection sets the bit-parallel simulator computed.
-6. **Layout edits caught or harmless.** On 20 of the layouts, every corruption-sweep edit is caught by DRC or LVS, or proven harmless by the union-find referee.
+6. **Layout edits caught or harmless.** On 20 of the layouts, every corruption-sweep edit is caught by DRC or LVS, or proven harmless by the union-find referee, and every relabel-sweep swap of two pins' labels is caught.
 
-Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and LVS, and the sweep from two chapters back. Checks 1, 4 and 5 are new here, and they're all built the same way: the program's answer is checked by a second method that shares as little as possible with the first.
+The relabel half of check 6 came from a review. An edit to the metal that gets past DRC can't change what LVS sees (the sweep chapter shows why), so the corruption sweep alone never reaches LVS, and a `verify` with a broken LVS would still have said PASS. The H25 code review, an agent reading the code the way a judge would, found that gap; commit `1c3c391` added the relabel sweep, whose swaps only LVS can catch. With the structural half of LVS replaced by one that always passes, `verify` now fails on its first swept design.
+
+Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and LVS, and the two sweeps from two chapters back. Checks 1, 4 and 5 are new here, and they're all built the same way: the program's answer is checked by a second method that shares as little as possible with the first.
 
 **Check 1** doesn't trust synthesis's own claim. It evaluates the parsed formula with `eval`, the parser's tree walker, and runs the netlist with `simulate`, synthesis's gate simulator, and compares the two on every row. It reads the rows over the formula's inputs, not the netlist's: in `a & 0 | b & c` the `a` folds away and the chip has no `a` pin, so `project_row` maps each row of the formula onto the chip's smaller set of pins. That's exactly the walk LVS's functional half makes, so check 1 calls it, `lvs::functional`, on synthesis's netlist instead of the one rebuilt from the metal: the same question, asked one stage earlier, with one copy of the code to get right.
 
@@ -127,11 +133,11 @@ The cap is 100,000 so that a typo like `verify 3000000000` is refused instead of
 
 ## Why 10,000
 
-I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s whatever the count, and each design adds well under a tenth of a millisecond. So 10,000 designs take 0.8 s from a source build, and 1.2 s with the static release binary; the older laptop I started on takes about twice as long. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000` takes about 6 s from a source build on my laptop, and up to 20 s on a slower one. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks`).
+I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s whatever the count, and each design adds well under a tenth of a millisecond. So 10,000 designs take 0.8 s from a source build, and 1.2 s with the static release binary; the older laptop I started on takes about twice as long. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000` takes about 6 s from a source build on my laptop, and up to 20 s on a slower one. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks` checks the drawing and blanking, and `verify_draws_no_progress_into_a_pipe` checks, through the real binary, that a pipe gets none).
 
 ## How it's tested
 
-At commit `aaa7061`, `src/verify.rs` has 8 tests, `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`, and CI passed on that commit on Linux, macOS and Windows. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it.
+At commit `aaa7061`, `src/verify.rs` has 10 tests, among them `a_failing_design_and_a_starved_run_end_the_loop`, which runs the real loop on a generator I hand it, so a failing design and a starved run both stop it the way the report says. `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_draws_no_progress_into_a_pipe`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`, and CI passed on that commit on Linux, macOS and Windows. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it.
 
 ## What's next
 

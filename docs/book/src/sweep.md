@@ -73,10 +73,10 @@ The README quotes the tally it prints, re-measured after commit `0e7fecb` with `
 
 DANGLING is the biggest bucket. DRC uses that rule for two things: a side bit that no neighbour answers, and a whole piece of metal that reaches no pin. A link drilled between two empty tiles beside a wire is the second kind, and the neighbourhood rule makes plenty of those. SHORT is the smallest, because a short needs one edit to touch two nets at once.
 
-You don't need Rust to run a sweep. `tapeout verify`, two chapters on, sweeps 20 of its random layouts, spread across the sizes. From a build after seeds were mixed (see the verify chapter):
+You don't need Rust to run a sweep. `tapeout verify`, two chapters on, sweeps 20 of its random layouts, spread across the sizes, with this sweep and with LVS's own, below. The count is both together:
 
 ```text
-  layout edits caught or harmless    20220/20220 on 20 layouts
+  layout edits caught or harmless    20911/20911 on 20 layouts
 ```
 
 ## Why the LVS bucket is always zero
