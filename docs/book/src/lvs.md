@@ -99,7 +99,7 @@ DRC passes, because the metal matches the labels the router was given. LVS catch
 {{#include ../../../src/lib.rs:signoff}}
 ```
 
-A short makes two nets one piece of metal. LVS would report it as `expected net b, found net a`, or as a wrong output on some row, which is true and useless; DRC says which nets touch, and on which tile. `signoff_runs_drc_before_lvs` checks that a shorted layout gets DRC's answer, never LVS's.
+A short makes two nets one piece of metal. LVS would report it as `expected net b, found net a`, with a wrong output on some row after it in brackets, which is true and useless; DRC says which nets touch, and on which tile. `signoff_runs_drc_before_lvs` checks that a shorted layout gets DRC's answer, never LVS's.
 
 The order has a stronger consequence. Once DRC passes, pins with the same label share a component and pins with different labels never do. So the components are exactly the labels, and the netlist LVS rebuilds is exactly the netlist the labels describe. Through `signoff`, then, no edit to the metal alone can make LVS fail. An LVS failure always means one of two things: the labels themselves were wrong (the swap), or the netlist doesn't compute the formula (a synthesis bug). `drc_clean_edits_never_fail_lvs` checks that claim by trying every single-link and single-via edit on two layouts.
 

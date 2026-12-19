@@ -142,7 +142,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | 5 inputs; 13 gates | the limit is 4; too large: 13 gates (max 8) | `rejects_five_inputs`, `dp_gate_counts` |
 | **Ambiguous** | | |
 | `a \| b & c` | `a \| (b & c)`: `~` binds tightest, then `&`, `^`, `\|` | `parses_precedence` |
-| `tapeout verify` vs `tapeout -- verify` | the command vs. the formula `verify` | `verify_word_after_double_dash_is_expression` |
+| `tapeout verify` vs `tapeout -- verify`, `tapeout --no-color verify 20` | the command vs. the formula `verify`; a `verify` after a flag gets a hint to put it first | `verify_word_after_double_dash_is_expression` |
 | `y = a = b`, a repeated output name | refused, with the column of the second `=` or name | `grammar_edge_cases`, `duplicate_output_rejected` |
 | `a & false`, `y = true \| a` | refused: the constants are 0 and 1, and the hint names the digit | `notation_hints` |
 | an input or output named `n3` | refused: `n0`, `n1`, ... name the chip's internal wires, and one label must mean one wire | `notation_hints` |

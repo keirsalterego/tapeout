@@ -6,7 +6,7 @@ The claim tapeout makes is about its own checkers: that DRC and LVS really catch
 tapeout verify
 ```
 
-It draws 10,000 random designs, puts every one through five independent checks, puts 20 of the layouts through a sixth, the corruption sweep and LVS's own relabel sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
+It draws 10,000 random designs, puts every one through five checks, puts 20 of the layouts through a sixth, the corruption sweep and LVS's own relabel sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
 The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `aaa7061`. Every output block below was pasted from a build of that commit.
 

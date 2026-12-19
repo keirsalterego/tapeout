@@ -6,7 +6,7 @@ This chapter is about how the README is built, the tests that keep it honest, an
 
 ## The judge's path
 
-The README is ordered by what a judge does, not by how the code is organised. Commit `613e496`, which wrote it, lists the order: the pitch, a GIF, a two-minute box of commands, then what it prints, why the limits, how it works, every attack a hostile tester would try with the test that covers it, the measured evidence, prior art, platform notes, design decisions, known limits, and how I used AI tools. Since then the top has gained a table of the three checks and a table of how each level is tested, and a short "Build from source" section sits before the platform notes. The order is otherwise the same.
+The README is ordered by what a judge does, not by how the code is organised. Commit `613e496`, which wrote it, lists the order: the pitch, a GIF, a two-minute box of commands, then what it prints, why the limits, how it works, every attack a hostile tester would try with the test that covers it, the measured evidence, prior art, platform notes, design decisions, known limits, and how I used AI tools. Since then the top has gained a paragraph that maps the page to the Precision brief, a table of the three checks and a table of how each level is tested, and a short "Build from source" section sits before the platform notes. Commit `ed8f7ec` also changed the order, after a fresh-clone review: the attacks and the known limits now come straight after what it prints and how it is tested, and then the evidence, how it works, the design decisions and why the limits. Prior art, the platform notes and the AI section still close the page.
 
 The top is the part most judges will read, so it carries the most weight:
 
@@ -61,7 +61,7 @@ vhs is a tool run from outside the project. Like the coverage and mutation tools
 The script has three beats, about 30 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
 
 1. **"a full adder: 1+1+1 = 11 in binary. s = sum, co = carry"**, then `tapeout 's = a^b^c; co = a&b | c&(a^b)'`. I chose the full adder over the running example because it's a design a viewer can check in their head: two outputs, the sum and the carry, and 1+1+1 is 3, binary 11.
-2. **"now swap two wires: legal metal, wrong pins"**, then the same formula with `--break swap`. An X appears on each of the two crossed pins, the first XOR's B pin and the carry NAND's A pin, and the verdict lines end:
+2. **"now swap two wires: legal metal, wrong pins"**, then the same formula with `--break swap`. An X appears on each of the two crossed pins, the first XOR's B pin and the A pin of the carry's first NAND, the one that reads `a` and `b`, and the verdict lines end:
 
    ```text
    planted: nets b and a swapped at cell 0 (XR2) pin B and cell 2 (ND2) pin A
@@ -82,7 +82,7 @@ The setup at the start of the script is hidden: it puts the freshly built releas
 
 ## The video
 
-The launch video is separate from the GIF. Its voice is AI-generated, with Kokoro, and it was composed with HyperFrames. The README says that in its section on AI tools, and so does the next chapter.
+The launch video is separate from the GIF. Its voice is AI-generated, with Kokoro, and it was composed with HyperFrames. The README said so in its section on AI tools until commit `ed8f7ec` took the sentence out, to go back in when the video is linked. The next chapter still says it.
 
 ## How it's tested
 

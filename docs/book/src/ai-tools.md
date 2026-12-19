@@ -53,8 +53,8 @@ The introduction sets the rule for every statement in the book: you can check it
 
 ## The video
 
-The launch video's voice is AI-generated, with Kokoro, and the video was composed with HyperFrames.
+The launch video's voice is AI-generated, with Kokoro, and the video was composed with HyperFrames. The README carried this sentence until commit `ed8f7ec` took it out, to go back in when the video is linked.
 
 ## What I can explain
 
-The README's section ends with one sentence, and so does this chapter: I can walk through every stage; the book is that walk-through.
+The README's section ended with one sentence when it was first written (commit `613e496`), and this chapter still ends with it: I can walk through every stage; the book is that walk-through.

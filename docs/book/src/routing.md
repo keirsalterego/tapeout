@@ -140,13 +140,13 @@ I rejected the two obvious alternatives anyway, because each one saves area by t
 {{#include ../../../src/lib.rs:layout}}
 ```
 
-`layout` is placement then routing. `layout_with` lets a caller edit the placement in between. `--break swap` uses it to plant a wiring fault on purpose and show that LVS catches it, and LVS's own sweep, in the corruption-sweep chapter, uses it for every pair of labels it swaps. Both exchange the net labels of two input pins *before* routing. The router wires every pin exactly as labelled, so the geometry stays legal and DRC passes; only a check against the formula can object. That's the whole reason the router takes every pin's net from the placement and never from the netlist.
+`layout` is placement then routing. `layout_with` lets a caller edit the placement in between. `--break swap` uses it to plant a wiring fault on purpose and show that LVS catches it, and LVS's own sweep, in the corruption-sweep chapter, uses it for every pair of labels it swaps. Both exchange the net labels of two pins a net arrives at (cell inputs or die outputs) *before* routing. The router wires every pin exactly as labelled, and `--break swap` plants a swap whose geometry stays legal, so DRC passes and only LVS can object. (In the sweep, DRC catches some swaps before LVS sees them, which still counts as caught.) That's the whole reason the router takes every pin's net from the placement and never from the netlist.
 
 The test `router_follows_pin_labels` checks it on the running example: with the labels on the left-hand NAND's A and B pins swapped, the grid changes, and every pin is still connected to exactly the net on its label.
 
 ## How it's tested
 
-The router module has 13 tests at commit `aaa7061`, and all of them pass. Besides the checks named above, `random_netlists_route_cleanly` runs one more, `gaps_are_compact`, which checks that placement and routing agree: the column next to a gap's west pins holds no track, and every other column of the gap holds exactly one.
+The router module has 12 tests at commit `aaa7061`, and all of them pass. Besides the checks named above, `random_netlists_route_cleanly` runs one more, `gaps_are_compact`, which checks that placement and routing agree: the column next to a gap's west pins holds no track, and every other column of the gap holds exactly one.
 
 A few small tests pin the grid itself. `side_bits_are_distinct_and_paired` checks that E, W, N and S are four separate bits, and that the masks built from them, `M1_SIDES`, `M2_SIDES` and `SIDES`, hold exactly the bits their names say. `at_is_none_one_past_each_edge` covers the edges of the die, down to a row so far south that `y * w` would overflow. The tiles sit in one flat vector, row after row, so a column one past the east edge would land on the first tile of the next row if nothing stopped it. `Grid::at` checks the column for that reason; a row past the south edge runs off the end of the vector, which already answers `None`.
 
