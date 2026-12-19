@@ -36,7 +36,7 @@ const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer ch
 
 usage:
   tapeout '<formula>' [--no-color] [--break KIND]
-  tapeout verify [N] [--seed S]  check N random chips (default 10000, about 2 s)
+  tapeout verify [N] [--seed S]  check N random chips (default 10000, 2 to 3 s)
 
 formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1
@@ -108,10 +108,10 @@ fn control_chars_escaped_in_error_echo() {
     );
 }
 
-/// The echo hides the invisible characters the error names (hostile-tester
-/// finding F1): a right-to-left override, a zero-width space, a byte-order
-/// mark and a tag character each become one `?`, so nothing reorders the
-/// line on screen and the caret still points at the culprit.
+/// The echo hides the invisible characters the error names: a right-to-left
+/// override, a zero-width space, a byte-order mark and a tag character each
+/// become one `?`, so nothing reorders the line on screen and the caret
+/// still points at the culprit.
 #[test]
 fn invisible_chars_escaped_in_error_echo() {
     for (bad, code) in [

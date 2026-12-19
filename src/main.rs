@@ -70,7 +70,7 @@ const HELP: &str = concat!(
 
 usage:
   tapeout '<formula>' [--no-color] [--break KIND]
-  tapeout verify [N] [--seed S]  check N random chips (default 10000, about 2 s)
+  tapeout verify [N] [--seed S]  check N random chips (default 10000, 2 to 3 s)
 
 formula:
   a & b  AND    a | b  OR    a ^ b  XOR    ~a or !a  NOT    ( ) group    0 1
@@ -581,7 +581,7 @@ fn unknown_option(arg: &str) -> Error {
 /// ```
 ///
 /// The middle two lines appear only for errors that point at a column
-/// (`Parse` and `IdentTooLong`), and only when there's a formula to echo.
+/// (`Parse`, `IdentTooLong` and `NameClash`), and only when there's a formula to echo.
 /// The caret line is (column − 1) spaces and a `^`: the parser counts
 /// columns in characters, and [`printable`] turns every character into
 /// exactly one character, so the caret lands under the right one whatever
@@ -613,9 +613,6 @@ fn unknown_option(arg: &str) -> Error {
 fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
     let text = match err {
         Error::Usage { msg, hint: None } => format!("{msg}\n"),
-        // Keyed on the exit code rather than on `Drc | Lvs` by name, so any
-        // later exit-2 variant gets the bug block too, not the user-error
-        // layout with its promise of a hint.
         // A failed `verify` reproduces with its own arguments, not a formula.
         Error::VerifyFailed { count, seed } => format!(
             "error: {err}\n{NOT_YOURS_VERIFY}\n{}",
@@ -631,6 +628,9 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
             },
             bug_tail(formula_repro(formula).map(|r| format!("{r} --break {kind}")))
         ),
+        // Keyed on the exit code rather than on `Drc | Lvs` by name, so any
+        // later exit-2 variant gets the bug block too, not the user-error
+        // layout with its promise of a hint.
         _ if err.exit_code() == 2 => {
             format!(
                 "error: {err}\n{NOT_YOURS}\n{}",
@@ -1141,7 +1141,7 @@ mod tests {
         for (a, hint) in arg_hints() {
             assert_hint(&parse_args(&a).expect_err("a usage error"), None, hint);
         }
-        // Items 34 to 37: a formula with nowhere to plant the fault.
+        // A formula with nowhere to plant the fault.
         for (f, kind, hint) in [
             (
                 "~a",

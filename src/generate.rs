@@ -49,7 +49,7 @@ use crate::rng::{Rng, splitmix64};
 /// | Formula | Gates | Why it is here |
 /// |---|---|---|
 /// | `(a&b)\|~c` | 2 | the hero: the README's running example |
-/// | `~(a\|b)` | 1 | the smallest chip: one NOR gate |
+/// | `~(a\|b)` | 1 | the smallest two-input chip: one NOR gate |
 /// | `a&~b\|c^d` | 5 | 4 inputs and every gate kind, including XOR and NOT |
 /// | `a & 0 \| b & c` | 2 | an input that folds away, and the note about it |
 /// | `y = s&a \| ~s&b` | 4 | a 2-to-1 multiplexer: `s` fans out to two gates |

@@ -509,9 +509,6 @@ impl fmt::Display for Error {
     }
 }
 
-/// `Error` is a normal Rust error, so it works with `?` and
-/// `Box<dyn std::error::Error>` in callers that want that. It wraps no other
-/// error, so there's no `source`.
 // ANCHOR: is_invisible
 /// Whether a character would mislead if printed as itself: a control
 /// character, any whitespace but a plain space, or one of the invisible
@@ -609,6 +606,9 @@ fn no_site(kind: &str) -> String {
     }
 }
 
+/// `Error` is a normal Rust error, so it works with `?` and
+/// `Box<dyn std::error::Error>` in callers that want that. It wraps no other
+/// error, so there's no `source`.
 impl std::error::Error for Error {}
 
 /// Quotes one character for an error message, following the rule below.
@@ -617,28 +617,11 @@ impl std::error::Error for Error {}
 /// - The single quote itself goes in double quotes, `"'"`, because `'''`
 ///   is unreadable.
 /// - A character the terminal would act on or wouldn't show is written as
-///   its code point, `U+001B`, never as itself.
-///
-/// My design names control characters for the last case: C0 (U+0000 to
-/// U+001F), DEL and C1 (U+0080 to U+009F), exactly what
-/// [`char::is_control`] tests. I widen "not printable" to two more groups,
-/// because the reason for the rule applies to them just as much:
-///
-/// - Whitespace other than a plain space, such as U+3000 or a line
-///   separator. Quoted as itself it looks like `' '`, which tells the reader
-///   nothing.
-/// - The invisible formatting characters: soft hyphen, the Arabic letter
-///   mark, the Mongolian vowel separator, zero-width space and joiners, the
-///   bidirectional marks, embeddings, overrides and isolates, word joiners,
-///   the byte-order mark, and the tag characters (U+E0000 to U+E007F, which
-///   can spell out hidden ASCII text). A right-to-left override (U+202E)
-///   printed as itself reverses the rest of the error line on screen.
-///
-/// std has no Unicode general-category table, so I list these by range.
-/// They're the bidirectional controls and the invisible characters of the
-/// Unicode `Cf` (format) category; I leave out the few `Cf` characters that
-/// render as a visible mark (such as the Arabic number sign), because
-/// quoting those as themselves shows the user what they typed.
+///   its code point, `U+001B`, never as itself. [`is_invisible`] decides
+///   which, and its doc lists them. A control character can move the
+///   cursor, a right-to-left override (U+202E) printed as itself reverses
+///   the rest of the error line on screen, and a non-breaking space quoted
+///   as itself looks like `' '`, which tells the reader nothing.
 ///
 /// Cost: one `String` of at most 8 bytes, built only when an error is
 /// reported.

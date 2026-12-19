@@ -188,9 +188,9 @@ pub fn render_break(p: &Planted, color: bool) -> String {
     // The 75-column key has no room for the mark, and in plain text an `X`
     // beside a cell reads as part of its label (`ND2X`), so the mark gets a
     // key line of its own, its entry under the key's first glyph. The line
-    // also says how to count to the `X`: the DRC line names it as `x=0 y=6`,
-    // and a judge at H12 could read the drawing but not the frame those
-    // numbers are in, which until then only a doc comment explained.
+    // also says how to count to the `X`, because the DRC line names it only
+    // by coordinates (`x=0 y=6`), and nothing else on screen says where they
+    // start.
     out.push_str(&key(color));
     out.push_str("\n     ");
     span(&mut out, ['X'].into_iter(), MARK, color);
@@ -842,8 +842,7 @@ mod tests {
         );
     }
 
-    /// The test-plan rows `hero_atpg_vectors` and `atpg_prints_inputs_in_order`: a
-    /// test pattern prints `inputs[0]` leftmost, and the patterns come in
+    /// A test pattern prints `inputs[0]` leftmost, and the patterns come in
     /// ascending row order whatever order they arrive in.
     #[test]
     fn tests_line_orders_rows_and_bits() {

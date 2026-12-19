@@ -22,7 +22,7 @@
 //!    so a known bug fails on its own, readable formula before anything
 //!    random runs.
 //! 2. Then `TAPEOUT_CASES` generated formulas (500 by default). Case `i` uses
-//!    seed `splitmix64(base ^ i)` and size `1 + i * 8 / cases` operators, so
+//!    seed `case_seed(base, i)` and size `1 + i * 8 / cases` operators, so
 //!    small formulas come first. The base is `TAPEOUT_SEED` (decimal or `0x`
 //!    hex) or `0x5EED`.
 //!

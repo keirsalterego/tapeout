@@ -279,7 +279,8 @@ pub fn layout_with(n: &Netlist, edit: impl Fn(&mut Placement)) -> Layout {
 /// # Examples
 ///
 /// `~(a|b)` is one NOR gate reading nets 0 and 1 and driving net 2. Its die
-/// is 13 tiles wide and 7 tall, the smallest any formula gets.
+/// is 13 tiles wide and 7 tall, the smallest for a two-input gate (`~a`, one
+/// inverter, is 11 × 6).
 ///
 /// ```
 /// use tapeout::synth::{Gate, GateKind, NetId, Netlist};

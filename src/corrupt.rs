@@ -14,10 +14,10 @@
 //! This module is that saboteur. It knows how to make four kinds of damage,
 //! the [`Edit`] variants, and [`apply`] is the only way anything outside the
 //! router changes a finished layout. The negative tests go through it, and
-//! the `--break` flag and the corruption sweep are specified to as well, so
-//! "DRC catches a cut wire" means the same cut everywhere. That's also why the grid's mutable access
-//! is crate-private: a test can't poke tiles by hand and accidentally build a
-//! fault that no real edit could make.
+//! so do the `--break` flag and the corruption sweep, so "DRC catches a cut
+//! wire" means the same cut everywhere. That's also why the grid's mutable
+//! access is crate-private: a test can't poke tiles by hand and accidentally
+//! build a fault that no real edit could make.
 //!
 //! # Edits work on links, not on bits
 //!

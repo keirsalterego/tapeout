@@ -25,7 +25,7 @@ verify  10000 random designs from seed 0x5EED
 verify: PASS  10000 designs · 20220 edits checked · seed 0x5EED · 1.7 s
 ```
 
-That time is from a release build on a laptop that was busy with another long job. The README's 1.2 s is the same build on an idle one. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
+That time is from `cargo build --release`. The static musl binary on the release page takes about 2.7 s on the same laptop. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
 
 The verdict is the last line, as it is for a chip: a reader who sees only the end of the output still sees PASS or FAIL. A count can be given, and a seed:
 
@@ -127,7 +127,7 @@ The cap is 100,000 so that a typo like `verify 3000000000` is refused instead of
 
 ## Why 10,000
 
-I measured release builds on my laptop: the 20-layout sweep costs about 0.3 s whatever the count, and each design adds about 0.1 ms. So 10,000 designs take 1.2 s. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000`.
+I measured release builds on my laptop: the 20-layout sweep costs about 0.3 s whatever the count, and each design adds about 0.1 ms. So 10,000 designs take 1.7 s from a source build, and 2.7 s with the static release binary. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000`.
 
 ## How it's tested
 

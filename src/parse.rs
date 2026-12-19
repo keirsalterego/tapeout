@@ -84,7 +84,8 @@
 //! 2. **Syntax**: the grammar above, plus two limits that only make sense
 //!    while reading it: nesting at most [`MAX_DEPTH`] levels
 //!    ([`Error::TooDeep`]) and names at most [`MAX_NAME`] characters
-//!    ([`Error::IdentTooLong`]). Everything else is [`Error::Parse`] with a
+//!    ([`Error::IdentTooLong`]). The names `n0`, `n1`, ... are reserved for
+//!    the chip's internal wires. Everything else is [`Error::Parse`] with a
 //!    column. The syntax errors are reported left to right: whichever
 //!    problem comes first in the text wins.
 //! 3. **Naming**: with two or more outputs, every output is named and no
@@ -144,7 +145,8 @@
 //! - Every name matches `[a-z][a-z0-9_]*` and has at most 8 characters, so
 //!   names are printable ASCII and safe to draw next to the chip.
 //! - At most 4 distinct inputs appear across the design.
-//! - No output name is also an input name.
+//! - No output name is also an input name, and no name is `n` followed by
+//!   digits only: those label the chip's internal wires in every report.
 //! - Every tree is at most [`MAX_LEN`] nodes deep. On any path from the root
 //!   to a leaf, each node owns at least one character of the input that no
 //!   other node on the path owns (its operator, its `~`, or the leaf's name
