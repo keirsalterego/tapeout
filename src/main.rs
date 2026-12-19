@@ -1062,11 +1062,19 @@ mod tests {
             parse_args(&[]),
             Err(Error::Usage { hint: None, .. })
         ));
-        for flags_only in [&["--no-color"][..], &["--"], &["--no-color", "--"]] {
+        // Flags with no formula get the whole usage text after the message,
+        // not just its first line, and the hint.
+        let flag_sets = [
+            &["--no-color"][..],
+            &["--"],
+            &["--no-color", "--"],
+            &["--break", "short"],
+        ];
+        for flags_only in flag_sets {
             let Err(Error::Usage { msg, hint }) = parse_args(&os(flags_only)) else {
                 panic!("{flags_only:?}")
             };
-            assert!(msg.starts_with("no formula given\n"), "{msg}");
+            assert_eq!(msg, format!("no formula given\n{USAGE}"), "{flags_only:?}");
             assert!(hint.is_some(), "{flags_only:?}");
         }
     }

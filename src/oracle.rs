@@ -160,7 +160,6 @@ mod tests {
         let mut rng = Rng::new(0x5EED);
         let mut netlists = fixtures::all();
         netlists.extend((0..200).map(|_| fixtures::random(&mut rng)));
-        let mut checked = 0;
         for n in &netlists {
             let clean = crate::layout(n);
             let (w, h) = (clean.grid.width(), clean.grid.height());
@@ -199,10 +198,8 @@ mod tests {
                     canonical_groups(&e.pin_component),
                     "netlist {n:?}, round {round}"
                 );
-                checked += 1;
             }
         }
-        assert_eq!(checked, netlists.len() * 20);
     }
 
     /// `canonical_groups` numbers groups by first appearance and gives

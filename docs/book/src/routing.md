@@ -39,7 +39,7 @@ This is the most important design decision in tapeout.
 
 If each tile remembered which net it belonged to, the checkers could simply read those labels back. Then a router bug that drew a wire to the wrong place would come back labelled with the right net, and the checks would be agreeing with the router instead of checking it. So the grid holds only geometry. The extractor has to rediscover every connection from the metal alone, the way a layout checker reads the shapes on a mask, and if the router drew something wrong, the shapes say so.
 
-A test makes the decision hard to undo by accident. `grid_has_no_net_ids` takes a `Tile` apart with a pattern that names `m1`, `m2` and `via` and nothing else, with no `..` to stand for "the rest". So adding any field to `Tile`, a net id above all, stops that test from compiling.
+A test makes the decision hard to undo by accident. `grid_has_no_net_ids` takes a `Tile` apart with a pattern that names `m1`, `m2` and `via` and nothing else, with no `..` to stand for "the rest". So adding any field to `Tile`, a net id above all, stops that test from compiling. It takes `Grid` and `Layout` apart the same way, so a net table can't sneak in one level up either.
 
 ## Private tracks
 

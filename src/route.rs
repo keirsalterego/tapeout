@@ -762,14 +762,21 @@ mod tests {
         assert_all(&fixtures::all(), pins_face_outward);
     }
 
-    /// A [`Tile`] is side bits and a via, nothing else. The pattern has no
-    /// `..`, so adding any field, a net id above all, stops this test from
-    /// compiling.
+    /// A [`Tile`] is side bits and a via, nothing else; a [`Grid`] is its
+    /// size and its tiles; a [`Layout`] is the placement it was given and
+    /// the grid. The patterns have no `..`, so adding any field, a net id
+    /// above all, to any of the three stops this test from compiling.
     // ANCHOR: grid_has_no_net_ids
     #[test]
     fn grid_has_no_net_ids() {
         let Tile { m1, m2, via } = Tile::default();
         assert_eq!((m1, m2, via), (0, 0, false));
+        let Grid { w, h, tiles } = Grid::new(2, 1);
+        assert_eq!((w, h, tiles), (2, 1, vec![Tile::default(); 2]));
+        let _only_these = |l: Layout| {
+            let Layout { placement, grid } = l;
+            (placement, grid)
+        };
     }
     // ANCHOR_END: grid_has_no_net_ids
 

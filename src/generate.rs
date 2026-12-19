@@ -407,9 +407,9 @@ mod tests {
 
     /// Over a few thousand draws the generator uses both NOT spellings, all
     /// three binary operators, both constants, all four variables, named
-    /// outputs and spaced operators. Unspaced operators and dropped
-    /// parentheses are only loosely pinned: `&` also matches ` & `, and a
-    /// named or NOT-rooted formula never starts with `(`. A generator that
+    /// outputs, spaced operators and a binary operator outside every
+    /// parenthesis. Unspaced operators are only loosely pinned, since `&`
+    /// also matches ` & `. A generator that
     /// silently stopped producing a pinned feature would leave a hole in
     /// every property test.
     #[test]
@@ -422,10 +422,15 @@ mod tests {
         ] {
             assert!(joined.contains(needle), "never generated {needle:?}");
         }
-        assert!(
-            all.iter().any(|f| !f.starts_with('(')),
-            "parentheses never dropped"
-        );
+        // A binary operator at depth 0 means the root went unparenthesised.
+        let bare_root = |f: &String| {
+            let mut depth = 0;
+            f.chars().any(|c| {
+                depth += i32::from(c == '(') - i32::from(c == ')');
+                depth == 0 && "&|^".contains(c)
+            })
+        };
+        assert!(all.iter().any(bare_root), "parentheses never dropped");
         assert!(
             all.iter().all(|f| f.len() <= 256),
             "a formula exceeded the length limit"

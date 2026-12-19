@@ -960,34 +960,48 @@ fn a_panic_prints_the_bug_block_and_exits_2() {
     assert!(!stderr.contains("RUST_BACKTRACE"), "{stderr}");
 }
 
-/// `NO_COLOR=1` (no-color.org) keeps escape codes out of stdout, even on a
-/// terminal. A pipe turns colour off by itself, so this runs the binary under
-/// `script`, which gives it a pseudo-terminal, and checks both sides: colour
-/// with `NO_COLOR` empty, none with it set. Linux only, where `script` comes
-/// with util-linux; a machine without it skips the test and says so.
+/// Every way to turn colour off works on a real terminal, not only in a
+/// pipe (which turns colour off by itself): `NO_COLOR=1` (no-color.org),
+/// `TERM=dumb` and `--no-color`. The binary runs under `script`, which gives
+/// it a pseudo-terminal, and every run must exit 0 and print the chip, so a
+/// crash can't pass for "no escape codes". Linux only, where `script` comes
+/// with util-linux; a machine without it skips the test and says so, except
+/// in CI (which sets `CI`), where a skip would hide the test.
 #[cfg(target_os = "linux")]
 #[allow(clippy::print_stderr)] // the skip note, shown with --nocapture
 #[test]
 fn no_color_env() {
-    let escapes = |no_color: &str| {
-        let cmd = format!("'{}' '{HERO}'", env!("CARGO_BIN_EXE_tapeout"));
+    // One run on a pseudo-terminal, with one variable set and maybe a flag;
+    // it gives the number of escape codes on stdout.
+    let escapes = |(var, value): (&str, &str), flag: &str| {
+        let cmd = format!("'{}' '{HERO}' {flag}", env!("CARGO_BIN_EXE_tapeout"));
         let out = std::process::Command::new("script")
             .args(["-qec", &cmd, "/dev/null"])
-            .env("NO_COLOR", no_color)
+            .env("NO_COLOR", "")
             .env("TERM", "xterm")
-            .output();
-        out.map(|o| String::from_utf8_lossy(&o.stdout).matches("\x1b[").count())
+            .env(var, value)
+            .output()?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{var}={value} {flag}: {text}");
+        assert!(text.contains("LVS"), "{var}={value} {flag}: {text}");
+        Ok::<_, std::io::Error>(text.matches("\x1b[").count())
     };
-    let Ok(on) = escapes("") else {
+    let Ok(on) = escapes(("NO_COLOR", ""), "") else {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "`script` is missing in CI"
+        );
         eprintln!("no_color_env: skipped, `script` is not installed");
         return;
     };
     assert!(on > 0, "a terminal with NO_COLOR empty gets colour");
-    assert_eq!(
-        escapes("1").unwrap(),
-        0,
-        "NO_COLOR=1 keeps escape codes out"
-    );
+    for (env, flag) in [
+        (("NO_COLOR", "1"), ""),
+        (("TERM", "dumb"), ""),
+        (("NO_COLOR", ""), "--no-color"),
+    ] {
+        assert_eq!(escapes(env, flag).unwrap(), 0, "{env:?} {flag}");
+    }
 }
 
 /// Output going to a pipe or a file has no escape codes, even without

@@ -400,7 +400,8 @@ fn prop_always_routes_and_passes() {
 }
 
 /// Every kind of `--break` on every accepted case is either caught by a
-/// check or cleanly refused because the chip has no site for it, and a
+/// check or cleanly refused because the chip has no site for it (checked
+/// by [`has_site`], not taken from `plant`'s word), and a
 /// planted short or open is reported on the very tile its `X` marks. A
 /// fault that slips through, a report that points elsewhere, or any other
 /// error fails with the repro line.
@@ -410,8 +411,8 @@ fn prop_always_routes_and_passes() {
 /// ones included, instead of on seven formulas I picked.
 #[test]
 fn prop_every_planted_fault_caught() {
-    let mut caught = 0;
-    for (case, _) in accepted() {
+    let (mut caught, mut refused) = (0, [0; 4]);
+    for (case, r) in accepted() {
         for kind in KINDS {
             match plant(&case.formula, kind) {
                 Ok(p) if p.caught => {
@@ -426,7 +427,10 @@ fn prop_every_planted_fault_caught() {
                     }
                     caught += 1;
                 }
-                Err(Error::BreakNotApplicable { .. }) => {}
+                // A refusal is fair only where the chip really has no site.
+                Err(Error::BreakNotApplicable { .. }) if !has_site(kind, &r.netlist) => {
+                    refused[KINDS.iter().position(|k| *k == kind).unwrap_or(0)] += 1;
+                }
                 Ok(_) => panic!(
                     "{}",
                     repro(
@@ -453,6 +457,28 @@ fn prop_every_planted_fault_caught() {
         caught >= accepted * 2,
         "only {caught} faults planted on {accepted} designs"
     );
+    // On the default corpus the tally is pinned, as the sweep pins its own:
+    // an open or stuck search that stopped finding sites would change it.
+    if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
+        assert_eq!((caught, refused), (1670, [37, 3, 26, 0]), "{KINDS:?}");
+    }
+}
+
+/// Whether `--break kind` has somewhere to plant on this netlist, read from
+/// the netlist itself rather than from `plant`'s own search: a swap needs a
+/// gate with two different input nets, a short two input pins on the die's
+/// edge. An open's site depends on the routed metal and a stuck wire's on
+/// which faults are catchable, so for those two this says no, and the
+/// caller pins how many are refused instead.
+fn has_site(kind: &str, n: &tapeout::synth::Netlist) -> bool {
+    match kind {
+        "swap" => n
+            .gates
+            .iter()
+            .any(|g| g.inputs.len() == 2 && g.inputs[0] != g.inputs[1]),
+        "short" => n.inputs.len() >= 2,
+        _ => false,
+    }
 }
 
 /// Running the same formula twice draws exactly the same picture, byte for
