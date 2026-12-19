@@ -4,7 +4,7 @@ The pipeline starts where the user does: with a line of text. This chapter build
 
 In the Precision lane this stage matters more than its size suggests. Every hostile input a judge types, the empty string, the curly quotes from a word processor, thirty thousand brackets, `a && b` out of habit, lands here before it reaches anything else. So the parser has two jobs of equal weight: read every valid formula correctly, and refuse every invalid one with a message a person can act on, without ever panicking or running out of stack.
 
-All the code in this chapter is in `src/parse.rs` and `src/error.rs`, as of commit `dcede7b`.
+All the code in this chapter is in `src/parse.rs` and `src/error.rs`, as of commit `dcede7b`. The error messages have since moved to their own file, `src/parse/hints.rs`.
 
 ## What a parser produces
 
@@ -157,7 +157,7 @@ Every syntax error goes through one small function, `syntax`, which builds an `E
 **A missing operand.** The hint depends on the token *before* the gap, because that's the token missing its partner:
 
 ```rust,noplayground
-{{#include ../../../src/parse.rs:operand_error}}
+{{#include ../../../src/parse/hints.rs:operand_error}}
 ```
 
 From `expected_operand_hint_follows_the_token_before_the_gap`:
@@ -176,7 +176,7 @@ An empty formula is the same error at column 1, and a formula of three spaces pu
 **Something wrong after an operand.** When an operand is complete, only certain tokens may follow it: `)` inside brackets, and `;` or the end at the top level. `end_operand` decides which mistake anything else is:
 
 ```rust,noplayground
-{{#include ../../../src/parse.rs:end_operand}}
+{{#include ../../../src/parse/hints.rs:end_operand}}
 ```
 
 The tests `rejects_unbalanced` and `unclosed_paren_names_the_innermost_open_one` pin the bracket messages: `(a & b` gives `expected ')' at column 7 to close '(' at column 1` with the hint `add the missing ')', e.g. '(a & b)'`, and in `a & (b` the message names the `(` at column 5, the innermost one still open. Two operands in a row, as in `a b`, give `expected an operator at column 3`.

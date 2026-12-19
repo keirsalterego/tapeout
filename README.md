@@ -127,22 +127,22 @@ One module per stage, each a function from the last stage's output to its own:
 
 | Stage | File | Code lines | Contract |
 |---|---|---|---|
-| parse | `src/parse.rs` | 494 | formula text → named outputs, or an error with a column and a hint |
-| synth | `src/synth.rs` | 251 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
+| parse | `src/parse.rs`, `src/parse/hints.rs` | 545 | formula text → named outputs, or an error with a column and a hint |
+| synth | `src/synth.rs` | 252 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
 | place | `src/place.rs` | 193 | netlist → cells and pins on a grid |
 | route | `src/route.rs` | 216 | placement → two-layer metal, with no net names stored |
 | extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
 | drc | `src/drc.rs` | 244 | metal + pins → wiring-rule violations |
-| lvs | `src/lvs.rs` | 155 | metal + pins → the netlist drawn, checked against the formula |
-| atpg | `src/atpg.rs` | 165 | netlist → fault list, detection sets, minimum test set |
-| render | `src/render.rs` | 272 | report → the drawing and the lines under it |
-| plant | `src/plant.rs` | 197 | `--break`: a planted fault and which check caught it |
+| lvs | `src/lvs.rs` | 156 | metal + pins → the netlist drawn, checked against the formula |
+| atpg | `src/atpg.rs` | 166 | netlist → fault list, detection sets, minimum test set |
+| render | `src/render.rs` | 245 | report → the drawing and the lines under it |
+| plant | `src/plant.rs` | 221 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 351 | the edit injector, the union-find oracle, the corruption sweep |
-| verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 413 | `tapeout verify`: random designs and the self-checks, inside the binary |
-| CLI | `src/main.rs`, `src/error.rs` | 738 | arguments, errors, exit codes, output plumbing |
-| pipeline | `src/lib.rs` | 100 | formula → report: the stages above in order, and the checks between them |
+| verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 423 | `tapeout verify`: random designs and the self-checks, inside the binary |
+| CLI | `src/main.rs`, `src/error.rs` | 755 | arguments, errors, exit codes, output plumbing |
+| pipeline | `src/lib.rs` | 114 | formula → report: the stages above in order, and the checks between them |
 
-3,878 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every module opens with what its stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
+3,970 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every module opens with what its stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
 
 ## Try to break it
 
@@ -266,4 +266,4 @@ I can walk through every stage; the book is that walk-through.
 
 ## Licence
 
-MIT. 3,878 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).
+MIT. 3,970 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).
