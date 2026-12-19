@@ -126,7 +126,7 @@ One module per stage, each a function from the last stage's output to its own:
 | parse | `src/parse.rs`, `src/parse/hints.rs` | 547 | formula text → named outputs, or an error with a column and a hint |
 | synth | `src/synth.rs` | 251 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
 | place | `src/place.rs` | 189 | netlist → cells and pins on a grid |
-| route | `src/route.rs` | 219 | placement → two-layer metal, with no net names stored |
+| route | `src/route.rs` | 215 | placement → two-layer metal, with no net names stored |
 | extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
 | drc | `src/drc.rs` | 246 | metal + pins → wiring-rule violations |
 | lvs | `src/lvs.rs` | 145 | metal + pins → the netlist drawn, checked against the formula |
@@ -138,7 +138,7 @@ One module per stage, each a function from the last stage's output to its own:
 | CLI | `src/main.rs`, `src/error.rs` | 767 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 114 | formula → report: the stages above in order, and the checks between them |
 
-3,990 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
+3,986 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
 
 ## Try to break it
 
@@ -257,4 +257,4 @@ I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 
 
 ## Licence
 
-MIT. 3,990 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).
+MIT. 3,986 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).

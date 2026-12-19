@@ -273,14 +273,20 @@ impl Grid {
         self.h
     }
 
+    /// Where `(x, y)` sits in `tiles`, or `None` off the die. Only the column
+    /// needs checking: the tiles are one row-major `Vec`, so a column past
+    /// the edge would wrap onto the next row, while a row at or past `h`
+    /// lands past the end, where `get` already says `None`. I used to check
+    /// the row too, and a mutation run showed that check could never change
+    /// an answer. Checked arithmetic keeps a huge `y` from overflowing.
+    fn index(&self, x: usize, y: usize) -> Option<usize> {
+        y.checked_mul(self.w)?.checked_add(x).filter(|_| x < self.w)
+    }
+
     /// The tile at `(x, y)`, or `None` off the die.
     #[must_use]
     pub fn at(&self, x: usize, y: usize) -> Option<Tile> {
-        if x < self.w && y < self.h {
-            self.tiles.get(y * self.w + x).copied()
-        } else {
-            None
-        }
+        self.tiles.get(self.index(x, y)?).copied()
     }
 
     /// Mutable access to the tile at `(x, y)`, or `None` off the die.
@@ -288,11 +294,8 @@ impl Grid {
     /// Crate-private: only the router and the corruption injector may change a
     /// layout.
     pub(crate) fn at_mut(&mut self, x: usize, y: usize) -> Option<&mut Tile> {
-        if x < self.w && y < self.h {
-            self.tiles.get_mut(y * self.w + x)
-        } else {
-            None
-        }
+        let i = self.index(x, y)?;
+        self.tiles.get_mut(i)
     }
 
     /// All tiles, row-major, for scans that visit every tile in order.
@@ -793,15 +796,18 @@ mod tests {
     }
     // ANCHOR_END: grid_has_no_net_ids
 
-    /// One column past the right edge is off the die. The tiles are one flat
-    /// row-major `Vec`, so without the `x < w` check `(w, 0)` would land on
-    /// the first tile of row 1 instead of returning `None`.
+    /// One column past the right edge is off the die, and so is one row
+    /// past the bottom. The tiles are one flat row-major `Vec`, so without
+    /// the `x < w` check `(w, 0)` would land on the first tile of row 1
+    /// instead of returning `None`; the row needs no check of its own, and a
+    /// row so large that `y * w` overflows is off the die too.
     #[test]
     fn one_past_the_right_edge_is_off_the_die() {
         let mut g = Grid::new(2, 2);
         assert_eq!((g.at(2, 0), g.at(0, 2)), (None, None));
         assert!(g.at_mut(2, 0).is_none() && g.at_mut(0, 2).is_none());
         assert_eq!(g.at(1, 1), Some(Tile::default()));
+        assert_eq!(g.at(0, usize::MAX), None);
     }
 
     /// The hero's vias, derived by hand from the fixed track order.
