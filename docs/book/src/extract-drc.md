@@ -2,7 +2,7 @@
 
 The router has drawn metal and stored nothing else: no net names, no record of what it meant to connect. This chapter builds the two stages that read that metal back. **Extraction** works out which pieces of metal touch, from the side bits alone. **DRC**, design-rule checking, then judges what extraction found against six wiring rules. And because a checker that has only seen clean layouts has proved nothing, this chapter also builds the saboteur: one function that damages a layout on purpose, so the tests can show each rule firing.
 
-The code is in `src/extract.rs`, `src/drc.rs`, `src/drc/negative.rs` and `src/corrupt.rs`, as of commit `60f0793`.
+The code is in `src/extract.rs`, `src/drc.rs`, `src/drc/negative.rs` and `src/corrupt.rs`, as of commit `0030f4f793`.
 
 ## What extraction is for
 
@@ -73,7 +73,7 @@ As the crash course said, a production flow usually finds shorts and opens in th
 
 Every pin's net comes from the placement, the labels the router was given, never from the netlist. So DRC answers "did the router draw what it was asked to draw?", and LVS, in the next chapter, answers "was that what the formula needs?". That split is what makes `--break swap` work: relabel two pins before routing, the router wires the new labels faithfully, DRC passes, and only LVS can object.
 
-DRC also runs before LVS on purpose. LVS on a shorted layout would report the short as "the output differs", which is true and useless; DRC can say which nets touch, and where.
+DRC also runs before LVS on purpose. LVS on a shorted layout would report a pin on the wrong net, `input b: expected net b, found net a`, which is true and useless; DRC can say which nets touch, and where.
 
 ### SHORT, and metal with no pin
 
@@ -103,7 +103,7 @@ OPEN is judged per net:
 {{#include ../../../src/drc.rs:rule_open}}
 ```
 
-Every pin of a net must sit on the same component as the net's **source**, the pin that drives it. The spec says to report the earliest pin that isn't on its source pin's component, but it doesn't define the source for every case, so the doc comment pins it down: a cell's output `Y` if one carries the label, else a die input, else, for a label only cell inputs carry, its earliest pin. If the source itself has no metal, the OPEN is reported at the source. Otherwise DRC takes the earliest pin, in pin order, that isn't on the source's component, and looks for the gap between that pin's piece and the source's:
+Every pin of a net must sit on the same component as the net's **source**, the pin that drives it. Which pin that is isn't obvious for every net, so the doc comment pins it down: a cell's output `Y` if one carries the label, else a die input, else, for a label only cell inputs carry, its earliest pin. If the source itself has no metal, the OPEN is reported at the source. Otherwise DRC takes the earliest pin, in pin order, that isn't on the source's component, and looks for the gap between that pin's piece and the source's:
 
 ```rust,noplayground
 {{#include ../../../src/drc.rs:gap}}
@@ -159,7 +159,7 @@ The short bridges the two earliest die inputs with a strip of M2 down the die's 
 {{#include ../../../src/corrupt.rs:open_edit}}
 ```
 
-The open cuts the earliest wire that has room to be cut: the earliest link, in scan order, between two tiles that are neither pins nor vias. Cutting beside a via would leave the via with metal on one layer only, and DRC would rightly report VIA before OPEN; cutting beside a pin could strip it bare. Away from both, the only thing wrong is the break.
+The open cuts the earliest wire that has room to be cut: the first M1 link, in scan order, between two tiles that are neither pins nor vias, or the first such M2 link if no M1 link qualifies. Cutting beside a via would leave the via with metal on one layer only, and DRC would rightly report VIA before OPEN; cutting beside a pin could strip it bare. Away from both, the only thing wrong is the break.
 
 ## Two drawings of one spec
 
@@ -173,19 +173,19 @@ Each negative test plants one fault through `apply` and checks DRC's exact answe
 
 | Test | The fault | DRC must report |
 |---|---|---|
-| `cut_wire_is_open` | the `--break open` cut: the M1 link at (3, 0), on net a's top row | exactly `OPEN` at (7, 5), `net a is broken into separate pieces`: the cell pin a no longer reaches |
-| `bridge_is_short` | the `--break short` bridge between inputs a and b | exactly `SHORT` at (2, 0), `one piece of metal touches nets a and b` |
-| `remove_via_is_open` | the via where a climbs onto its top row is removed | exactly `OPEN` at (7, 5) |
+| `cut_wire_is_open` | the `--break open` cut: the M1 link at (3, 0), on net a's top row | exactly `OPEN` at (3, 0), `net a is broken into separate pieces`: the gap the cut left |
+| `bridge_is_short` | the `--break short` bridge between inputs a and b | exactly `SHORT` at (0, 6), `one piece of metal touches nets a and b`: the middle of the bridge, where the two nets meet |
+| `remove_via_is_open` | the via at (2, 0), where a climbs onto its top row, is removed | exactly `OPEN` at (2, 0), the tile where the via was |
 | `stray_metal_is_dangling` | a link on empty tiles far from any wire | exactly `DANGLING` at the link's tile |
 | `wire_through_cell` | an M1 link across the left-hand NAND's body, at (8, 6) | `OBSTRUCTION` at (8, 6) and (9, 6), and `DANGLING` at (8, 6), since the piece reaches no pin |
 | `off_die_bit_is_bounds` | a `W` bit off the die on input a's pin tile | exactly `BOUNDS` at (0, 5), and the pin stays connected |
 | `via_without_m2_is_via` | a via on the earliest tile with M1 and no M2 | exactly `VIA` at (3, 0) |
 
-The word "exactly" matters: these tests compare DRC's whole list, so a fault that set off a second, wrong rule would fail them too. I also ran the two `--break` faults on the router's layout of the synthesised hero, through the library, and got the same `OPEN` at (7, 5) and `SHORT` at (2, 0), with the open's cut on the M1 link at (3, 0).
+The word "exactly" matters: these tests compare DRC's whole list, so a fault that set off a second, wrong rule would fail them too. I also ran the two `--break` faults on the router's layout of the synthesised hero, through the library, and got the same answers: `OPEN` at (3, 0), on the cut itself, and `SHORT` at (0, 6), in the middle of the bridge. Those are the tiles `--break` marks with its `X`.
 
 The clean side matters as much. `clean_layouts_pass` runs DRC over the hand-drawn layouts, every fixture netlist, and the router's 500 random netlists, and expects no violations at all. `tracks_are_private` checks, on the same layouts, that every M2 track and every top-margin row is a single piece of metal, so no two nets share a track.
 
-At commit `60f0793` the extraction module has 7 tests, the DRC module (with its negative tests) has 17, and the injector's module has 10. All of them pass.
+At commit `0030f4f` the extraction module has 7 tests, the DRC module (with its negative tests) has 18, and the injector's module has 12. All of them pass.
 
 ## What's next
 

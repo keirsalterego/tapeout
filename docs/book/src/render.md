@@ -4,11 +4,11 @@ Every stage so far has produced data: a tree, a netlist, a grid of side bits, a 
 
 It decides nothing. By the time anything is drawn, DRC, LVS and the factory test have already run, and the lines under the drawing only report what they found. But it's the first thing anyone sees, and it carries one promise that shaped the whole module: the picture *is* the checked geometry, not an illustration of it.
 
-The code is in `src/render.rs`, with the picture tests in `src/render/picture.rs`, as of commit `57f7a65`.
+The code is in `src/render.rs`, with the picture tests in `src/render/picture.rs`, as of commit `0030f4f`.
 
 ## What a chip designer looks at
 
-A chip's layout is a stack of drawings, one per layer, that the factory turns into masks: where the metal of each wiring layer goes, where the vias between layers go, where each cell sits. Designers look at it in a layout viewer. KLayout and Magic are the free ones, and both paint each layer in its own colour, so that a wire on the lower layer can be told from one on the upper layer where the two cross.
+A chip's layout is a stack of drawings, one per layer, that the factory turns into masks: where the metal of each wiring layer goes, where the vias between layers go, where each cell sits. Designers look at it in a layout viewer. KLayout and Magic are two widely used free ones, and both paint each layer in its own colour, so that a wire on the lower layer can be told from one on the upper layer where the two cross.
 
 The renderer is tapeout's layout viewer. Here is everything it prints for the running example, from a build of commit `57f7a65`:
 
@@ -94,7 +94,7 @@ The whole die is drawn by one function:
 
 The input names stand to the left, right-aligned so each ends one space from its pin, and the output names follow their pins on the right. Each label is the display name of the net its pin is labelled with in the placement, so it names what the router was asked to connect there. Every row ends at the outline or at an output name, so no line carries trailing spaces into a README or a snapshot file.
 
-The outline came late. In the first version the wires floated in the terminal with nothing to say where the die ended, and the developer-experience review agent read the drawing as a wiring diagram rather than a chip. Commit `34c769d` added the double-line outline. It uses `╔═╗║╚╝` because single lines already mean metal, it's dimmed in colour so it frames the wires without competing with them, and it isn't part of the grid: no tile lies under it. With it, the input and output pins sit on the die's edge the way pads do on a real die.
+The outline came late. In the first version the wires floated in the terminal with nothing to say where the die ended, and a review agent read the drawing as a wiring diagram rather than a chip. Commit `34c769d` added the double-line outline. It uses `╔═╗║╚╝` because single lines already mean metal, it's dimmed in colour so it frames the wires without competing with them, and it isn't part of the grid: no tile lies under it. With it, the input and output pins sit on the die's edge the way pads do on a real die.
 
 The cost is O(w · h · cells), since each tile looks through the cells once. A die is at most 78 tiles wide and a few dozen tall, with at most 8 cells, so that's a few thousand checks and well under a millisecond. I didn't build an index of which tile belongs to which cell, because there's nothing to save.
 
@@ -108,7 +108,7 @@ So every span is opened and closed within one line:
 {{#include ../../../src/render.rs:span}}
 ```
 
-and `die` gives a whole run of same-coloured tiles one span between them, using `chunk_by` on the colour. A 40-tile wire costs one escape pair instead of forty. The test `color_spans_reset` renders the examples and the showcase designs with colour on, then the die of every fixture and 300 random netlists with an `X` marker, and walks every line, tracking whether the last escape sequence left a colour open. No line may end inside a span. It also checks that each of the five colours really appears, so a renderer that drew everything plain couldn't pass by default.
+and `die` gives a whole run of same-coloured tiles one span between them, using `chunk_by` on the colour. A 40-tile wire costs one escape pair instead of forty. The test `color_spans_reset` renders the examples and the showcase designs with colour on, then the die of every fixture and 300 random netlists with an `X` marker, and walks every line, tracking whether the last escape sequence left a colour open. No line may end inside a span. It also checks that each of six styles really appears (cyan, yellow, bold, dim, the red `X` and a green `pass`), so a renderer that drew everything plain couldn't pass by default.
 
 The renderer never decides *whether* to colour. `render` takes a `bool`, and the CLI works it out from the terminal, `NO_COLOR`, `TERM` and `--no-color`; the command-line chapter shows that function. Anything piped into a file is plain text.
 
@@ -125,7 +125,7 @@ Top to bottom: the die, the key line, the notes, the tests line, the redundant l
 Each line's wording lives in one small function with a test that compares it character for character. A few decisions in them are worth spelling out.
 
 - **The verdict is a word, never a `✓`.** A word survives every font, a pipe into a file and a screen reader, and `grep pass` finds it. `verdict` pads the check name to 6 columns, so the three messages start in the same column.
-- **The test patterns read left to right in input order.** The tests line prints `101` for row 5, a = 1, b = 0, c = 1. That's the reverse of how 5 is written in binary, on purpose: each pattern lines up under `tests (a b c):`, so a reader can read each column as one input. `tests_line_orders_rows_and_bits` pins it, and sorts its input rows first, so the line is the same however the set was found.
+- **The test patterns read left to right in input order.** The tests line prints `011` for row 6, a = 0, b = 1, c = 1. That's the reverse of how 6 is written in binary, `110`, on purpose: each pattern lines up under `tests (a b c):`, so a reader can read each column as one input. `tests_line_orders_rows_and_bits` pins it, and sorts its input rows first, so the line is the same however the set was found. each pattern lines up under `tests (a b c):`, so a reader can read each column as one input. `tests_line_orders_rows_and_bits` pins it, and sorts its input rows first, so the line is the same however the set was found.
 - **Long lines wrap at 80 columns.** The tests line and the redundant line can grow: all 16 patterns of a 4-input design take 96 columns. `wrap` breaks before any word that would end past column 80 and indents the rest by two spaces. Greedy filling is enough, because the words are short and all the same kind. `long_lines_wrap_at_80_columns` checks both lines, including the redundant line you saw in the factory-test chapter for `a | ~a`.
 - **The verdict lines never wrap.** The longest possible ATPG line, 16 tests and 56 stuck wires, is exactly 80 columns with its `ATPG  pass  ` prefix (`atpg_verdict_word_for_word`), and the full adder's is 78. The property `verdict_lines_fit_80_cols` checks every accepted random design too.
 
@@ -145,7 +145,7 @@ It's the same `die` with a `mark`. In colour the `X` sits on a red background, a
 
 The README says the picture is drawn from the same grid the checkers read, tile for tile. That's a strong claim about a picture, and one test holds it, `render_matches_grid`:
 
-- It renders the die for the fixtures and 300 random netlists of every shape synthesis can make.
+- It renders the die for the fixtures and 300 random netlists shaped like synthesis's output: 1 to 4 inputs, 1 to 8 gates of every kind, and one or two outputs.
 - It reads every character over the die back into (M1, M2, via) with a decoding table of its own, written in the test, not with the renderer's `glyph`. A via decodes as both layers too, since the router only drills a via where its net has metal on both.
 - It compares the result with the grid, tile by tile. A cell-body tile with no metal must hold art, which decodes to nothing; every other tile must decode to exactly its own occupancy.
 - It checks the outline sits outside every tile, and that each label column holds exactly its pin's net name.
@@ -156,7 +156,7 @@ If the renderer ever drew a wire where there's no metal, or skipped one where th
 
 ## Will it fit the screen?
 
-A drawing that wraps is useless, so the sizes are tested too. `hero_fits_one_screen` checks that the running example's whole output fits a classic 80 × 24 terminal: 11 rows of die, the 2 outline rows, and 5 lines under it, 18 lines in all. `showcase_fits_80x40` checks the five designs the README, the GIF and the video show, the full adder included, against 80 × 40.
+A drawing that wraps is useless, so the sizes are tested too. `hero_fits_one_screen` checks that the running example's whole output fits a classic 80 × 24 terminal: 11 rows of die, the 2 outline rows, and 5 lines under it, 18 lines in all. `showcase_fits_80x40` checks every design the README builds, eleven of them, the full adder included, against 80 × 40.
 
 Not every design fits 80 columns. The private-track router pays for its guarantee in area, and a deep random design can be 78 tiles wide, which is past 80 columns once the labels and the outline are added. I don't shrink or fold the drawing to hide that: it's one of the README's known limits, and the property test that routes every generated design prints the widest die it saw.
 
@@ -164,11 +164,11 @@ Not every design fits 80 columns. The private-track router pays for its guarante
 
 `tests/render_regression.rs` keeps the exact bytes the binary prints, with `--no-color`, for the five showcase designs in `tests/snapshots/`, and `snapshots_match` compares a fresh run with them byte for byte.
 
-A snapshot is not evidence that anything is correct. A wrong drawing would be snapshotted as happily as a right one; the correctness claims rest on `render_matches_grid` and the oracles. Snapshots catch two other things. A change to placement, routing or rendering that moves even one character shows up, so it can't slip into the README's pasted output unnoticed. And CI runs the file on Linux, macOS and Windows, so passing it there means a formula prints byte-identical output on all three: no hash-ordered iteration, no platform line endings, no locale. Accepting a deliberate change takes `UPDATE_SNAPSHOTS=1` and a look at the diff before committing. The `hero_picture` test in `picture.rs` does the same for the hero's die alone, the drawing this chapter and the README show.
+A snapshot is not evidence that anything is correct. A wrong drawing would be snapshotted as happily as a right one; the correctness claims rest on `render_matches_grid` and the oracles. Snapshots catch two other things. A change to placement, routing or rendering that moves even one character shows up, so it can't slip into the README's pasted output unnoticed. And CI runs the file on Linux, macOS and Windows, so passing it there means a formula prints byte-identical output on all three: no hash-ordered iteration, no platform line endings, no locale. Accepting a deliberate change takes `UPDATE_SNAPSHOTS=1` and a look at the diff before committing. The `hero_picture` test in `picture.rs` does the same for the hero's die alone, the drawing this chapter shows; the README shows the full adder, which `snapshots_match` covers.
 
 ## How it's tested
 
-At commit `57f7a65` the render module has 14 tests, 6 beside the line formatters in `render.rs` and 8 picture tests in `render/picture.rs`, plus the snapshot test, and CI passed on that commit. Besides the ones above, `verdict_lines_word_for_word`, `break_lines_word_for_word` and `planted_and_caught_lines_word_for_word` pin every fixed line word for word, including the LVS line's row count over the *drawn* inputs: `a & 0 | b & c` reports `4/4`, not `8/8`, because synthesis folded `a` away.
+At commit `0030f4f` the render module has 16 tests, 8 beside the line formatters in `render.rs` and 8 picture tests in `render/picture.rs`, plus the snapshot test, and CI passed on that commit. Besides the ones above, `verdict_lines_word_for_word` and `break_lines_word_for_word` pin every fixed line word for word (the `planted:` and `caught:` lines are pinned next to their formatters, in `src/plant.rs`), including the LVS line's row count over the *drawn* inputs: `a & 0 | b & c` reports `4/4`, not `8/8`, because synthesis folded `a` away.
 
 ## What's next
 

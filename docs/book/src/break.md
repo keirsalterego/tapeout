@@ -6,9 +6,9 @@
 tapeout '(a&b)|~c' --break short
 ```
 
-There are four kinds of damage, each one a chip on silicon can suffer, and each caught by a different check. That last part is the point. A demonstration where DRC catches everything would show that DRC works; this one shows why each check exists.
+There are four kinds of damage, and between them they reach all three checks: DRC catches two, LVS one and the factory test one. That last part is the point. A demonstration where DRC catches everything would show that DRC works; this one shows why each check exists.
 
-The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of commit `57f7a65`. Every output block below is from a build of that commit.
+The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of commit `0030f4f`. Every output block below is from a build of that commit.
 
 ## The four kinds
 
@@ -19,14 +19,14 @@ The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs`, as of c
 | `swap` | the two inputs of one gate exchanged *before* routing | LVS: structural |
 | `stuck` | one wire inside the chip held at 0 or 1 | the factory test |
 
-`short` and `open` are manufacturing defects in the metal, the classic ones: a speck of conductive dust bridging two wires, a speck of dust breaking one. `swap` is a design mistake, a gate wired the wrong way round, and it's the one fault that needs both checkers to exist. `stuck` is a defect in one chip off the line, the kind the factory test was built for, and the drawing for it is undamaged: the design is right, one die is wrong.
+`short` and `open` are wiring mistakes in the drawing: a strip of metal that ties two nets together, a wire that stops short of its pin. On silicon a speck of dust can make the same shapes, but DRC never sees silicon. It reads the layout before anything is made, so here they stand for the mistakes a router or a hand edit can make, which is how `--help` describes them. `swap` is a design mistake too, a gate wired the wrong way round, and it's the one fault that needs both checkers to exist. `stuck` is the only one that happens to a single chip off the line, the kind of defect the factory test was built for, and the drawing for it is undamaged: the design is right, one die is wrong.
 
 ## Where the fault goes
 
 Each kind has one site, and it's fixed: the same formula always shows the same fault in the same place. A random site would make every run different, and a judge comparing the output with the README, or two judges comparing notes, would see different chips for the same command. The sites are chosen in `src/corrupt.rs`, so the negative tests in the checker chapters and `--break` plant exactly the same thing. The extraction chapter showed two of them:
 
 - **short**: M2 down column 0, the die's west edge, from the first die input's row to the second's, with a via on both pin tiles. Two inputs tied together is the plainest short there is.
-- **open**: the first link, in scan order, between two tiles that are neither pins nor vias. A cut beside a via would leave the via with metal on one layer only, and DRC would rightly report VIA before OPEN; a cut beside a pin could strip the pin bare. Away from both, the only thing wrong is the break.
+- **open**: the first M1 link, in scan order, between two tiles that are neither pins nor vias, or the first such M2 link if no M1 link qualifies. A cut beside a via would leave the via with metal on one layer only, and DRC would rightly report VIA before OPEN; a cut beside a pin could strip the pin bare. Away from both, the only thing wrong is the break.
 
 The third is different in kind:
 
@@ -44,7 +44,7 @@ Here's the whole of `--break` for the first three kinds:
 {{#include ../../../src/plant.rs:plant}}
 ```
 
-The order of the first few lines matters, and two of them came from a review. The silent-failure review agent found that `short`, `open` and `swap` damaged the layout without checking it first. A layout I had already got wrong would then fail its checks with the fault planted too, and the report would credit the planted fault with a catch it didn't cause. Commit `4103066` made the clean chip go through `signoff` before anything is damaged, as `stuck` already did. The same commit split "no site" in two. A site search that finds nothing is a fact about the formula, so it's exit 1 with a hint. But a lookup that fails *after* a site was found means my site search and my layout disagree about where things are, and that used to report "no site" too, blaming the formula for my bug. Now it's `BreakSiteLost`, exit 2.
+The order of the first few lines matters, and two of them came from a review, recorded in commit `4103066`. It found that `short`, `open` and `swap` damaged the layout without checking it first. A layout I had already got wrong would then fail its checks with the fault planted too, and the report would credit the planted fault with a catch it didn't cause. Commit `4103066` made the clean chip go through `signoff` before anything is damaged, as `stuck` already did. The same commit split "no site" in two. A site search that finds nothing is a fact about the formula, so it's exit 1 with a hint. But a lookup that fails *after* a site was found means my site search and my layout disagree about where things are, and that used to report "no site" too, blaming the formula for my bug. Now it's `BreakSiteLost`, exit 2.
 
 Then the damaged layout goes through `signoff`, exactly as a real run's does, and `checked` writes the lines: the `planted:` line, DRC, LVS and ATPG in order with every check after the failing one marked `not run`, and a last line saying who caught it. If `signoff` ever returned an error other than DRC's or LVS's, `checked` passes it up to the CLI. There's no such error today, but the catch-all arm used to print "DRC pass, LVS pass" over whatever it was, and the same commit closed that too.
 
@@ -102,7 +102,7 @@ caught: the planted open was found by DRC
 
 The first link in scan order between two plain wire tiles is on row 0, `a`'s own top row, between x = 3 and x = 4. The cut splits `a`'s top-row wire, so its source track no longer reaches its sink track. The `planted:` line names the net, and it finds it the way the checkers would, from the clean layout's metal and the pins it touches (`net_at`), not from the router's intentions.
 
-LVS and ATPG are `not run` in both. That's `signoff`'s order, DRC first, and the LVS chapter explained why: LVS would report a short as "expected net a, found net b" somewhere downstream, true but useless, while DRC says which nets touch and on which tile.
+LVS and ATPG are `not run` in both. That's `signoff`'s order, DRC first, and the LVS chapter explained why: LVS would report the short as `structural: input b: expected net b, found net a`, which says the nets touch but not where, while DRC says which nets touch and on which tile.
 
 ## swap: the one that needs LVS
 
@@ -191,11 +191,11 @@ A fault that passes every check would be a hole in a checker, which is a bug in 
 
 The examples in this chapter are one formula. `every_kind_is_caught_on_the_examples` in `src/plant.rs` runs all four kinds on the six examples and the full adder. And `prop_every_planted_fault_caught` in `tests/properties.rs` runs all four kinds on every accepted design in the property corpus, two-output ones included: the regression file's formulas plus 500 generated ones by default, 10,000 in CI's tier 2. Each run must be caught or cleanly refused for having no site, and nothing else. It also checks that at least twice as many faults were planted as there were designs, so a change that made most kinds find no site couldn't pass while planting nothing. Commit `180ee5a` turned that into a property; before it, the review agent acting as a code judge had run 6,000 `--break` runs to check the same thing.
 
-`hero_break_blocks_word_for_word` pins the running example's lines for all four kinds, character for character, coordinates included. From the outside, `break_marks_the_spot` checks the `X` lands on the named tile and appears exactly once, and `break_stuck_caught_on_examples` checks that every example's stuck wire fails at least one test row with the `X` on a cell's output pin.
+`hero_break_blocks_word_for_word` pins the running example's lines for all four kinds, character for character, coordinates included. From the outside, `break_marks_the_spot` checks the `X` lands on the named tile and appears exactly once, and `break_stuck_caught_on_examples` checks that every example's stuck wire fails at least one test row and draws exactly one `X`. Where that `X` lands is checked by `stuck_tile_is_on_the_stuck_net` in `src/plant.rs`: on 300 random designs, the net the extractor finds under the `X` is the net the `planted:` line names.
 
 ## How it's tested
 
-At commit `57f7a65` there are 3 tests in `src/plant.rs`, 6 `--break` tests in `tests/cli.rs` (`break_verdict_lines`, `break_marks_the_spot`, `break_no_site_exit_1`, `break_unknown_kind_usage`, `break_kinds_in_help` and `break_stuck_caught_on_examples`), and the property above. CI passed on that commit, tier 2 included.
+At commit `0030f4f` there are 7 tests in `src/plant.rs`, 6 `--break` tests in `tests/cli.rs` (`break_verdict_lines`, `break_marks_the_spot`, `break_no_site_exit_1`, `break_unknown_kind_usage`, `break_kinds_in_help` and `break_stuck_caught_on_examples`), and the property above. CI passed on that commit, tier 2 included.
 
 ## What's next
 

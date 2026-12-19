@@ -2,7 +2,7 @@
 
 DRC has confirmed that the router drew what it was asked to draw. That isn't the same as drawing the right thing. A NAND whose two inputs were wired to the wrong signals, with every wire clean and every via covered, passes DRC without a murmur. This chapter builds the second check a chip team runs before anything goes to the factory: **LVS**, layout versus schematic. It rebuilds a netlist from the drawn metal alone, then compares it with the netlist synthesis built and with the formula the user typed.
 
-The code is in `src/lvs.rs`, with its negative tests in `src/lvs/negative.rs`, as of commit `8d2d2b2`.
+The code is in `src/lvs.rs`, with its negative tests in `src/lvs/negative.rs`, as of commit `0030f4f`.
 
 ## The schematic and the layout
 
@@ -44,7 +44,7 @@ The structural check walks the pins and checks that the drawing connects them th
 
 It keeps a list of which netlist net claimed which component. A pin whose net hasn't claimed anything yet claims its component; a pin whose net already has a component must sit on that one; and no component may be claimed by two nets.
 
-The order of the walk is a decision worth explaining. The walk starts with the die pins, inputs and then outputs, and only then reaches the cell pins, in cell order. That pins the nets the user named to their own metal before any cell is looked at, so a mistake is always reported at the cell pin that's wrong, in the user's names. Had the walk started with the cells, cell 0's pin A would have claimed `b`'s metal for `a`, and the report would have landed somewhere downstream, naming the wrong pin.
+The order of the walk is a decision worth explaining. The walk starts with the die pins, inputs and then outputs, and only then reaches the cell pins, in cell order. That pins the nets the user named to their own metal before any cell is looked at, so a mistake on a cell is always reported at the cell pin that's wrong, in the user's names. (Two die pins on one piece of metal are caught at the second die pin, as `shorted_outputs_name_the_output_pin` shows below.) Had the walk started with the cells, cell 0's pin A would have claimed `b`'s metal for `a`, and the report would have landed somewhere downstream, naming the wrong pin.
 
 ### Functional
 
@@ -69,11 +69,11 @@ When the structural check fails but the functional one passes, the message says 
 {{#include ../../../src/lvs.rs:symmetric}}
 ```
 
-"The whole difference" is tested literally: swap the inputs of the earliest gate that differs back and compare the netlists entire. `swap_names_the_symmetric_gate` checks the suffix for NAND, NOR and XOR, and `two_swaps_still_compute_the_formula` checks that two swaps get only the plain "functional check passes".
+"The whole difference" is tested literally: swap the inputs of the earliest gate that differs back and compare the netlists entire. `swapped_pins_caught` checks the suffix for NAND and `swap_names_the_symmetric_gate` for NOR and XOR, and `two_swaps_still_compute_the_formula` checks that two swaps get only the plain "functional check passes".
 
 ## Seeing it catch something
 
-`--break swap`, from Part III, exchanges the labels on the A and B pins of the running example's left-hand NAND before routing. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a release build of commit `8d2d2b2` (the drawing above these lines is left out):
+`--break swap`, from Part III, exchanges the labels on the A and B pins of the running example's left-hand NAND before routing. The router faithfully draws perfectly legal wires to the wrong pins. Here's the real output, from a build of commit `f31efbd` (the drawing above these lines is left out):
 
 ```text
 $ tapeout --no-color '(a&b)|~c' --break swap
@@ -102,7 +102,7 @@ The order has a stronger consequence. Once DRC passes, pins with the same label 
 
 The negative tests each plant one fault and check the exact line. Besides the ones above: `functional_mismatch_caught` checks the running example's layout against a different formula, `(a|b)|~c`, and expects `functional: output out differs at a=1 b=0 c=1: layout 0, formula 1`; `lvs_alone_catches_an_open` hands LVS a layout with a cut wire directly, skipping DRC; and `shorted_outputs_name_the_output_pin` checks that the walk order reports a short between two outputs at the die pin, in the output's own name. `lvs_two_outputs` checks the half adder with both outputs compared on every row.
 
-At commit `8d2d2b2` the LVS module has 12 tests, and all of them pass.
+At commit `0030f4f` the LVS module has 13 tests, and all of them pass.
 
 ## What's next
 
