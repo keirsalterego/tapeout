@@ -16,11 +16,14 @@
 //! - **short**: two input wires bridged by a strip of metal, a classic
 //!   manufacturing defect. DRC sees one piece of metal touching two nets.
 //! - **open**: one wire cut in two. DRC sees a net broken into pieces.
-//! - **swap**: the two inputs of one gate wired the wrong way round, *before*
-//!   routing, so the router draws perfectly legal metal to the wrong pins.
-//!   DRC can't object (every wire is well formed); only LVS, which compares
-//!   the drawing with the formula, can. It's the one fault that needs both
-//!   checks to exist.
+//! - **swap**: two wires crossed *before* routing, so the router draws
+//!   perfectly legal metal to the wrong pins: on `(a&b)|~c`, inputs `a` and
+//!   `c` trade places between the two NANDs, and the chip computes a
+//!   different function. DRC can't object (every wire is well formed); only
+//!   LVS, which compares the drawing with the netlist and the formula, can,
+//!   and it names both the wrong pin and an input row the chip gets wrong.
+//!   It's the one fault that needs both checks to exist. An `X` marks each
+//!   of the two pins.
 //! - **stuck**: no layout damage at all. One wire is held at 0 or 1, the
 //!   factory defect the test set is built to catch, and every row of the
 //!   minimal test set runs against the faulty chip; the first row that gives
@@ -28,19 +31,22 @@
 //!
 //! The sites are fixed, not random, so the same formula always shows the
 //! same fault in the same place: the injector picks the first eligible site
-//! in a fixed order (see [`crate::corrupt`] for short, open and swap). When a
+//! in a fixed order (see [`crate::corrupt`] for short and open, and
+//! [`crate::sweep::swap_site`] for swap). When a
 //! formula has no eligible site (one input can't be shorted to another), the
 //! user gets a clean error with a formula that does work.
 
 use crate::atpg::{Fault, FaultSite, atpg, simulate_with_fault};
-use crate::corrupt::{apply, open_edit, short_edits, swap_edit};
+use crate::corrupt::{apply, open_edit, short_edits};
 use crate::error::Error;
 use crate::extract::{extract, node, pins};
 use crate::parse::parse;
+use crate::place::{Pin, Placement};
 use crate::render::{DRC_PASS, bits, lvs_pass, status_line, tests_line, violation};
 use crate::route::{Layer, Layout};
-use crate::synth::{GateKind, NetId, Netlist, simulate, synth};
-use crate::{layout, layout_with, signoff};
+use crate::sweep::swap_site;
+use crate::synth::{NetId, Netlist, simulate, synth};
+use crate::{layout, signoff};
 
 /// The kinds of fault `--break` can plant, in the order the help lists
 /// them. Every `--break` error message is built from this list; the help
@@ -64,8 +70,9 @@ pub struct Planted {
     pub netlist: Netlist,
     /// The layout as damaged (for `stuck`, the clean layout).
     pub layout: Layout,
-    /// The tile the `X` replaces: where the fault was planted.
-    pub mark: (usize, usize),
+    /// The tiles an `X` replaces: where the fault was planted. One tile for
+    /// every kind but `swap`, which marks both of the pins it crossed.
+    pub marks: Vec<(usize, usize)>,
     /// The lines under the drawing's key: the `planted:` line (for `stuck`,
     /// then the `tests` line and the test rows), the check lines (DRC, LVS
     /// and ATPG; only DRC and LVS if nothing caught the fault) and the
@@ -107,39 +114,35 @@ pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
     // would credit the planted fault with a catch it didn't cause.
     let clean = layout(&netlist);
     let extracted = signoff(&design, &netlist, &clean)?;
-    let (l, mark, planted) = match kind {
+    let (l, marks, planted) = match kind {
         "short" => {
             let mut l = clean;
             let (edits, mark, [a, b]) = short_edits(&l).ok_or_else(none)?;
             let text = planted_short(&netlist.net_name(a), &netlist.net_name(b), mark);
             edits.iter().for_each(|e| apply(&mut l, e));
-            (l, mark, text)
+            (l, vec![mark], text)
         }
         "open" => {
             let mut l = clean;
             let (edit, mark) = open_edit(&l).ok_or_else(none)?;
             let net = net_at(&l, mark).ok_or_else(lost)?;
             apply(&mut l, &edit);
-            (l, mark, planted_open(&netlist.net_name(net), mark))
+            (l, vec![mark], planted_open(&netlist.net_name(net), mark))
         }
         "swap" => {
-            let (cell, edit) = swap_edit(&netlist).ok_or_else(none)?;
-            let gate = netlist.gates.get(cell).ok_or_else(lost)?;
-            let [a, b] = gate.inputs[..] else {
-                return Err(lost());
-            };
-            let (a, b) = (netlist.net_name(a), netlist.net_name(b));
-            let l = layout_with(&netlist, edit);
-            // LVS reports the cell's pin A first: after the swap it is the
-            // first pin in cell order whose metal leads to the wrong net.
-            let pin = l.placement.cells.get(cell).and_then(|c| c.pins.first());
-            let mark = pin.map(|p| (p.x, p.y)).ok_or_else(lost)?;
-            (l, mark, planted_swap(&a, &b, cell, gate.kind, mark))
+            let (l, [a, b]) = swap_site(&design, &netlist).ok_or_else(none)?;
+            let pin = |i| sink_pin(&netlist, &l.placement, i).ok_or_else(lost);
+            let ((at_a, pin_a), (at_b, pin_b)) = (pin(a)?, pin(b)?);
+            // The labels were exchanged, so each pin now carries the net the
+            // other one should have: pin a's own net is the one at pin b.
+            let (net_a, net_b) = (netlist.net_name(pin_b.net), netlist.net_name(pin_a.net));
+            let text = planted_swap(&net_a, &net_b, &at_a, &at_b);
+            (l, vec![(pin_a.x, pin_a.y), (pin_b.x, pin_b.y)], text)
         }
         "stuck" => return plant_stuck(netlist, clean, &extracted),
         _ => return Err(none()),
     };
-    checked(&design, netlist, l, mark, planted, kind)
+    checked(&design, netlist, l, marks, planted, kind)
 }
 // ANCHOR_END: plant
 
@@ -157,7 +160,7 @@ fn checked(
     d: &crate::parse::Design,
     n: Netlist,
     l: Layout,
-    mark: (usize, usize),
+    marks: Vec<(usize, usize)>,
     planted: String,
     kind: &str,
 ) -> Result<Planted, Error> {
@@ -171,7 +174,13 @@ fn checked(
             Some("DRC".to_owned())
         }
         Err(Error::Lvs(msg)) => {
-            let how = msg.split(':').next().unwrap_or("structural").to_owned();
+            // A swap that changes the answer fails both halves of LVS, and
+            // the message carries the functional half after the structural.
+            let how = if msg.contains("(functional: ") {
+                "structural and functional"
+            } else {
+                msg.split(':').next().unwrap_or("structural")
+            };
             lines.push(status_line("DRC", "pass", DRC_PASS));
             // The remark after the message goes on a line of its own, under
             // the message, so a swap's block with short names fits 80
@@ -198,7 +207,7 @@ fn checked(
     Ok(Planted {
         netlist: n,
         layout: l,
-        mark,
+        marks,
         lines,
         caught: caught_by.is_some(),
     })
@@ -274,7 +283,7 @@ fn plant_stuck(n: Netlist, l: Layout, extracted: &Netlist) -> Result<Planted, Er
     Ok(Planted {
         netlist: n,
         layout: l,
-        mark,
+        marks: vec![mark],
         lines,
         caught: caught_it,
     })
@@ -326,13 +335,30 @@ fn planted_open(net: &str, (x, y): (usize, usize)) -> String {
 }
 
 /// The `planted:` line for `--break swap`: the two nets whose labels were
-/// exchanged, on which cell, by its index and cell name, and the tile the
-/// `X` marks (pin A's), as the other kinds give theirs.
-fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind, (x, y): (usize, usize)) -> String {
-    format!(
-        "planted: nets {a} and {b} swapped on cell {cell} ({}) pins A and B at x={x} y={y}",
-        kind.label()
-    )
+/// exchanged, and the two pins they were exchanged at, each named as LVS
+/// names a pin. An `X` marks each pin, so no coordinates are needed.
+fn planted_swap(a: &str, b: &str, at_a: &str, at_b: &str) -> String {
+    format!("planted: nets {a} and {b} swapped at {at_a} and {at_b}")
+}
+
+/// A sink pin, by its index in checker order (each cell's pins in cell
+/// order, then the die's), named the way LVS names a pin: `cell 1 (ND2)
+/// pin A`, or `output pin co` for one of the die's outputs. A sink is a
+/// cell input or a die output, so a cell pin here is A or B, never Y.
+fn sink_pin(n: &Netlist, p: &Placement, i: usize) -> Option<(String, Pin)> {
+    let mut k = i;
+    for (c, cell) in p.cells.iter().enumerate() {
+        if let Some(&pin) = cell.pins.get(k) {
+            let letter = if k == 0 { 'A' } else { 'B' };
+            return Some((
+                format!("cell {c} ({}) pin {letter}", cell.kind.label()),
+                pin,
+            ));
+        }
+        k -= cell.pins.len();
+    }
+    let (name, _) = n.outputs.get(k.checked_sub(n.inputs.len())?)?;
+    Some((format!("output pin {name}"), *p.io.get(k)?))
 }
 
 /// The `planted:` line for `--break stuck`: the net, the tile the `X` marks
@@ -370,20 +396,20 @@ mod tests {
             [
                 planted_short("a", "b", (0, 5)),
                 planted_open("a", (3, 1)),
-                planted_swap("a", "b", 0, GateKind::Nand2, (7, 5)),
+                planted_swap("a", "c", "cell 0 (ND2) pin A", "cell 1 (ND2) pin B"),
                 planted_stuck("n3", (11, 6), 0),
                 caught("short", "DRC"),
-                caught("swap", "LVS (structural)"),
+                caught("swap", "LVS (structural and functional)"),
                 caught("stuck wire n3/0", "the factory test"),
                 not_caught("open"),
             ],
             [
                 "planted: a short between nets a and b at x=0 y=5",
                 "planted: a cut in net a at x=3 y=1",
-                "planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5",
+                "planted: nets a and c swapped at cell 0 (ND2) pin A and cell 1 (ND2) pin B",
                 "planted: net n3 (x=11 y=6) stuck at 0",
                 "caught: the planted short was found by DRC",
-                "caught: the planted swap was found by LVS (structural)",
+                "caught: the planted swap was found by LVS (structural and functional)",
                 "caught: the planted stuck wire n3/0 was found by the factory test",
                 "caught: NO, the planted open passed every check",
             ]
@@ -402,7 +428,7 @@ mod tests {
         let n = crate::synth::synth(&d).unwrap();
         let l = crate::layout(&n);
         let planted = "planted: nothing".to_owned();
-        let p = checked(&d, n, l, (0, 0), planted, "short").unwrap();
+        let p = checked(&d, n, l, vec![(0, 0)], planted, "short").unwrap();
         assert!(!p.caught);
         assert_eq!(
             p.lines,
@@ -448,17 +474,21 @@ mod tests {
             ]
         );
 
+        // Two of the formula's inputs crossed between the two NANDs: every
+        // wire is legal, and the chip computes `(c&b)|~a`, wrong on row 100.
+        // An `X` goes on each crossed pin.
         let swap = plant(hero, "swap").unwrap();
         assert_eq!(
             swap.lines,
             [
-                "planted: nets a and b swapped on cell 0 (ND2) pins A and B at x=7 y=5",
+                "planted: nets a and c swapped at cell 0 (ND2) pin A and cell 1 (ND2) pin B",
                 "DRC   pass     wiring rules: 0 violations",
-                "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net b\n               (functional check passes: NAND is symmetric)",
+                "LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net c\n               (functional: output out is 0 at a=1 b=0 c=0, should be 1)",
                 "ATPG  not run  the layout failed LVS",
-                "caught: the planted swap was found by LVS (structural)",
+                "caught: the planted swap was found by LVS (structural and functional)",
             ]
         );
+        assert_eq!(swap.marks, [(7, 5), (16, 7)]);
 
         let stuck = plant(hero, "stuck").unwrap();
         assert_eq!(
@@ -513,7 +543,7 @@ mod tests {
                 Err(e) if e.exit_code() == 1 => continue,
                 Err(e) => panic!("{src}: {e}"),
             };
-            let under_x = net_at(&p.layout, p.mark).map(|n| p.netlist.net_name(n));
+            let under_x = net_at(&p.layout, p.marks[0]).map(|n| p.netlist.net_name(n));
             let named = p.lines[0].split(' ').nth(2).map(str::to_owned);
             assert_eq!(under_x, named, "{src}: {}", p.lines[0]);
             checked += 1;

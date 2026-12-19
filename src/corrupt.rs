@@ -62,16 +62,15 @@
 //!   metal on one layer only, and DRC would rightly report VIA before OPEN;
 //!   cutting beside a pin could strip the pin bare. Away from both, the only
 //!   thing wrong is the break.
-//! - [`swap_edit`] exchanges the nets on the two input pins of the first cell
-//!   that has two different ones. It's the odd one out: it changes the
-//!   placement's labels before routing, not the metal after it, so the
-//!   router draws the wrong circuit perfectly and only LVS (layout versus
-//!   schematic, the check of the wiring against the netlist) can tell.
+//! - `--break swap` is the odd one out, and lives in [`crate::sweep`]
+//!   ([`crate::sweep::swap_site`]): it changes the placement's labels before
+//!   routing, not the metal after it, so the router draws the wrong circuit
+//!   perfectly and only LVS (layout versus schematic, the check of the
+//!   wiring against the netlist) can tell.
 
 use crate::extract::{link, pins};
-use crate::place::Placement;
 use crate::route::{E, Layer, Layout, N, S, Tile, W, opposite};
-use crate::synth::{NetId, Netlist};
+use crate::synth::NetId;
 
 /// One deliberate change to a layout's metal.
 ///
@@ -275,12 +274,19 @@ pub fn open_edit(l: &Layout) -> Option<(Edit, (usize, usize))> {
 }
 // ANCHOR_END: open_edit
 
+// Hand-drawn layouts for the checker tests, drawn through `apply`.
+#[cfg(test)]
+pub(crate) mod fixtures;
+
 // ANCHOR: swap_edit
-/// The `--break swap` fault: the first cell, in cell order, whose two input
-/// pins carry different nets, and the placement edit that exchanges those
-/// two nets.
+/// A test's swap: the first cell, in cell order, whose two input pins carry
+/// different nets, and the placement edit that exchanges those two nets.
+/// `--break swap` once planted exactly this; it now plants
+/// [`crate::sweep::swap_site`]'s choice, which crosses wires between cells
+/// when that changes the answer. The LVS tests still want this one, the
+/// swap the function can't see.
 ///
-/// This is the one fault that isn't a change to the metal. The edit goes to
+/// This is the kind of fault that isn't a change to the metal. The edit goes to
 /// [`crate::layout_with`], which runs it between placement and routing, so
 /// the router reads the swapped labels and wires pin A to B's net and pin B
 /// to A's, legally, with every rule kept. DRC judges the metal against those
@@ -294,9 +300,12 @@ pub fn open_edit(l: &Layout) -> Option<(Edit, (usize, usize))> {
 /// cell has two different inputs, as for `~a` (one inverter) or `a&a` (a NAND
 /// that reads `a` twice, then an inverter): swapping a net with itself
 /// changes nothing.
-pub fn swap_edit(n: &Netlist) -> Option<(usize, impl Fn(&mut Placement))> {
+#[cfg(test)]
+pub(crate) fn swap_edit(
+    n: &crate::synth::Netlist,
+) -> Option<(usize, impl Fn(&mut crate::place::Placement))> {
     let cell = (n.gates.iter()).position(|g| matches!(g.inputs[..], [a, b] if a != b))?;
-    let edit = move |p: &mut Placement| {
+    let edit = move |p: &mut crate::place::Placement| {
         // A two-input cell's pins are A, B, Y; anything else at this index
         // isn't the cell the site was found for, so it's left alone.
         if let Some([a, b, _]) = p.cells.get_mut(cell).map(|c| &mut c.pins[..]) {
@@ -306,10 +315,6 @@ pub fn swap_edit(n: &Netlist) -> Option<(usize, impl Fn(&mut Placement))> {
     Some((cell, edit))
 }
 // ANCHOR_END: swap_edit
-
-// Hand-drawn layouts for the checker tests, drawn through `apply`.
-#[cfg(test)]
-pub(crate) mod fixtures;
 
 #[cfg(test)]
 mod tests {
@@ -584,7 +589,7 @@ mod tests {
         assert_eq!(open_edit(&l), None);
     }
 
-    /// On the hero, `--break swap` picks cell 0, `ND2(a, b)`, and its edit
+    /// On the hero, `swap_edit` picks cell 0, `ND2(a, b)`, and its edit
     /// exchanges exactly the nets on that cell's pins A and B: nothing else
     /// in the placement changes, and a second swap puts everything back.
     #[test]

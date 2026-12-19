@@ -107,7 +107,7 @@ fn assert_fits(text: &str, rows: usize, cols: usize) {
 fn render_matches_grid() {
     for (i, n) in netlists().iter().enumerate() {
         let l = layout(n);
-        let text = die(n, &l, None, false);
+        let text = die(n, &l, &[], false);
         let all: Vec<Vec<char>> = text.lines().map(|s| s.chars().collect()).collect();
         let (w, h) = (l.grid.width(), l.grid.height());
         assert_eq!(all.len(), h + 2, "netlist {i}");
@@ -202,7 +202,7 @@ fn color_spans_reset() {
     }
     for n in netlists() {
         let l = layout(&n);
-        all += &die(&n, &l, Some((0, l.placement.top)), true);
+        all += &die(&n, &l, &[(0, l.placement.top)], true);
     }
     for line in all.lines() {
         let mut open = false;
@@ -256,8 +256,8 @@ fn faults_show_on_the_die() {
     let left_w = 3;
     let c = &l.placement.cells[0];
     let (bx, by) = (c.x + 1, c.y + 1);
-    let plain = die(&n, &l, None, false);
-    let marked = die(&n, &l, Some((bx, by)), false);
+    let plain = die(&n, &l, &[], false);
+    let marked = die(&n, &l, &[(bx, by)], false);
     let row = |text: &str| {
         text.lines()
             .nth(by + 1)
@@ -269,7 +269,7 @@ fn faults_show_on_the_die() {
     assert_eq!(after[left_w + bx], 'X');
     let changed = (0..after.len()).filter(|&i| after[i] != before[i]).count();
     assert_eq!(changed, 1);
-    assert!(die(&n, &l, Some((bx, by)), true).contains("\x1b[41mX\x1b[0m"));
+    assert!(die(&n, &l, &[(bx, by)], true).contains("\x1b[41mX\x1b[0m"));
     apply(
         &mut l,
         &Edit::Link {
@@ -279,7 +279,7 @@ fn faults_show_on_the_die() {
             add: true,
         },
     );
-    let through = row(&die(&n, &l, None, false));
+    let through = row(&die(&n, &l, &[], false));
     assert_eq!(&through[left_w + bx..left_w + bx + 2], ['─', '─']);
 }
 
@@ -306,6 +306,6 @@ fn hero_picture() {
         "  ╚═══════════════════════╝\n",
     );
     let n = fixtures::hero();
-    assert_eq!(die(&n, &layout(&n), None, false), hero);
+    assert_eq!(die(&n, &layout(&n), &[], false), hero);
 }
 // ANCHOR_END: hero_picture

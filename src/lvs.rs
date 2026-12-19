@@ -171,18 +171,20 @@ use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 ///   difference is one cell's two inputs swapped, or ` (functional check
 ///   passes)` for any other structural failure that leaves the function
 ///   intact;
-/// - `functional: output out differs at a=1 b=0 c=1: layout 0, formula 1`
-///   when the drawing is wired as the netlist says but the netlist doesn't
-///   compute the formula.
+/// - `functional: output out is 0 at a=1 b=0 c=1, should be 1` when the
+///   drawing is wired as the netlist says but the netlist doesn't compute
+///   the formula.
 ///
-/// The structural failure is reported first when both checks fail: it names
-/// a pin, which says where to look.
+/// When both checks fail, the structural failure comes first, because it
+/// names a pin, which says where to look, and the functional one follows in
+/// brackets, because it names a row, which says the chip is really wrong:
+/// `structural: ... found net b (functional: output out is 0 at ...)`.
 pub fn lvs(d: &Design, n: &Netlist, l: &Layout, e: &Extraction) -> Result<Netlist, Error> {
     let ext = extracted(n, l, e);
     match (structural(n, &ext, l), functional(d, &ext)) {
         (Ok(()), Ok(())) => Ok(ext),
         (Ok(()), Err(f)) => Err(Error::Lvs(f)),
-        (Err(s), Err(_)) => Err(Error::Lvs(s)),
+        (Err(s), Err(f)) => Err(Error::Lvs(format!("{s} ({f})"))),
         (Err(s), Ok(())) => Err(Error::Lvs(format!(
             "{s} (functional check passes{})",
             symmetric(n, &ext)
@@ -361,7 +363,7 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
                     .map(|(i, name)| format!("{name}={}", u8::from(bit(row, i))))
                     .collect();
                 return Err(format!(
-                    "functional: output {output} differs at {}: layout {layout}, formula {formula}",
+                    "functional: output {output} is {layout} at {}, should be {formula}",
                     at.join(" ")
                 ));
             }
@@ -503,7 +505,7 @@ mod tests {
         assert_eq!(
             lvs(&d, &n, &l, &extract(&l)),
             Err(Error::Lvs(
-                "structural: input b: expected net b, found net a".into()
+                "structural: input b: expected net b, found net a (functional: output out is 1 at a=0 b=1 c=1, should be 0)".into()
             ))
         );
     }

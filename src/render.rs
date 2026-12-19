@@ -172,7 +172,7 @@ pub fn render(report: &Report, color: bool) -> String {
     lines.push(verdict("DRC", DRC_PASS));
     lines.push(verdict("LVS", &lvs_pass(n)));
     lines.push(verdict("ATPG", &atpg_pass(a.tests.len(), detected)));
-    let mut out = die(&report.netlist, &report.layout, None, color);
+    let mut out = die(&report.netlist, &report.layout, &[], color);
     for line in &lines {
         push_line(&mut out, line, color);
     }
@@ -189,7 +189,7 @@ pub fn render(report: &Report, color: bool) -> String {
 /// going on under the message column. Every line ends in `\n`.
 #[must_use]
 pub fn render_break(p: &Planted, color: bool) -> String {
-    let mut out = die(&p.netlist, &p.layout, Some(p.mark), color);
+    let mut out = die(&p.netlist, &p.layout, &p.marks, color);
     // The 75-column key has no room for the mark, and in plain text an `X`
     // beside a cell reads as part of its label (`ND2X`), so the mark gets a
     // key line of its own, its entry under the key's first glyph. The line
@@ -304,8 +304,8 @@ fn glyph(t: Tile) -> (char, &'static str) {
 /// shows, though: a glyph says only whether each layer holds metal, so a
 /// cut link (OPEN), a half link (DANGLING) or a via over one layer (VIA)
 /// draws like clean metal. That is why `--break` marks its tile with `X`.
-fn tile(l: &Layout, x: usize, y: usize, mark: Option<(usize, usize)>) -> (char, &'static str) {
-    if mark == Some((x, y)) {
+fn tile(l: &Layout, x: usize, y: usize, marks: &[(usize, usize)]) -> (char, &'static str) {
+    if marks.contains(&(x, y)) {
         return ('X', MARK);
     }
     let t = l.grid.at(x, y).unwrap_or_default();
@@ -362,7 +362,8 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 /// dimmed in colour mode so it frames the wires without competing with
 /// them. It is not part of the grid: no tile lies under it.
 ///
-/// `mark` puts `--break`'s `X` on one tile. `color` wraps each run of
+/// `marks` puts `--break`'s `X` on each of its tiles: one, or two for a
+/// swap. `color` wraps each run of
 /// same-coloured tiles in an ANSI span that is closed on the same line.
 ///
 /// The labels sit outside the die, never on it: the left column is as wide
@@ -380,7 +381,7 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 /// the widest die the property tests build is 78 tiles and the tallest 37,
 /// with at most 8 cells, so a drawing takes well under a millisecond.
 #[must_use]
-pub fn die(n: &Netlist, l: &Layout, mark: Option<(usize, usize)>, color: bool) -> String {
+pub fn die(n: &Netlist, l: &Layout, marks: &[(usize, usize)], color: bool) -> String {
     let (w, h) = (l.grid.width(), l.grid.height());
     let mut left = vec![String::new(); h];
     let mut right = vec![String::new(); h];
@@ -399,7 +400,7 @@ pub fn die(n: &Netlist, l: &Layout, mark: Option<(usize, usize)>, color: bool) -
     for (y, (name_in, name_out)) in left.iter().zip(&right).enumerate() {
         let mut line = format!("{name_in:>left_w$} ");
         edge(&mut line, "║");
-        let tiles: Vec<_> = (0..w).map(|x| tile(l, x, y, mark)).collect();
+        let tiles: Vec<_> = (0..w).map(|x| tile(l, x, y, marks)).collect();
         // One span per run of equal colour, not per tile: a 40-tile wire is
         // one escape pair instead of forty.
         for run in tiles.chunk_by(|a, b| a.1 == b.1) {

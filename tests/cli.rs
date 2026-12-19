@@ -590,13 +590,13 @@ fn break_verdict_lines() {
             assert!(block.iter().all(|l| l.chars().count() <= 80), "{block:?}");
             // Which check fails, by kind: a short or a cut is a wiring
             // fault DRC sees; a swap leaves the wiring legal, so DRC passes
-            // and LVS catches it, with its remark on a line of its own.
+            // and LVS catches it twice, the wrong row on a line of its own.
             let by = if kind == "swap" {
                 assert_eq!(n, 5, "{block:?}");
                 assert!(block[0].starts_with("DRC   pass "), "{block:?}");
                 assert!(block[1].starts_with("LVS   FAIL     structural: "));
-                assert!(block[2].starts_with("               (functional check passes"));
-                "LVS (structural)"
+                assert!(block[2].starts_with("               (functional: output "));
+                "LVS (structural and functional)"
             } else {
                 assert_eq!(n, 4, "{block:?}");
                 assert!(block[0].starts_with("DRC   FAIL "), "{block:?}");
@@ -621,7 +621,7 @@ fn break_verdict_lines() {
             r.stdout
         );
         if kind == "swap" {
-            let fold = "found net\n               input_bb\n               (functional";
+            let fold = "found net\n               carry_in\n               (functional";
             assert!(r.stdout.contains(fold), "{}", r.stdout);
         }
     }
@@ -629,17 +629,35 @@ fn break_verdict_lines() {
 
 /// The drawing marks the fault with an `X` on the tile `planted:` names, so
 /// the picture shows the damage itself: the middle of the bridge on the west
-/// edge for a short, the cut wire for an open, the swapped pin for a swap.
-/// Rows count from the top of the die, columns from its west edge, after the
-/// input-name column.
+/// edge for a short, the cut wire for an open. Rows count from the top of
+/// the die, columns from its west edge, after the input-name column. A swap
+/// crosses two pins, so it gets two `X`s, one on each, and its `planted:`
+/// line names the two pins instead of a tile.
 #[test]
 fn break_marks_the_spot() {
-    for (kind, x, y) in [("short", 0, 6), ("open", 3, 0), ("swap", 7, 5)] {
-        let r = tapeout(["--no-color", HERO, "--break", kind]);
+    let at = |out: &str, x: usize, y: usize| {
         // The outline adds a row on top; the hero's one-letter labels plus a
         // space and the outline's `║` put tile 0 at column 3.
-        let row: Vec<char> = r.stdout.lines().nth(y + 1).unwrap().chars().collect();
-        assert_eq!(row[3 + x], 'X', "{kind}: {}", r.stdout);
+        out.lines().nth(y + 1).and_then(|l| l.chars().nth(3 + x))
+    };
+    let swap = tapeout(["--no-color", HERO, "--break", "swap"]);
+    assert_eq!(
+        drawing(&swap.stdout).matches('X').count(),
+        2,
+        "{}",
+        swap.stdout
+    );
+    assert_eq!(
+        (at(&swap.stdout, 7, 5), at(&swap.stdout, 16, 7)),
+        (Some('X'), Some('X'))
+    );
+    assert!(
+        swap.stdout
+            .contains("at cell 0 (ND2) pin A and cell 1 (ND2) pin B\n")
+    );
+    for (kind, x, y) in [("short", 0, 6), ("open", 3, 0)] {
+        let r = tapeout(["--no-color", HERO, "--break", kind]);
+        assert_eq!(at(&r.stdout, x, y), Some('X'), "{kind}: {}", r.stdout);
         assert_eq!(drawing(&r.stdout).matches('X').count(), 1, "{kind}");
         let named = format!(" at x={x} y={y}");
         assert!(

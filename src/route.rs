@@ -831,7 +831,7 @@ mod tests {
     }
 
     /// The router wires pins by their placement labels, never by the
-    /// netlist. `--break swap` relies on it: with the A and B labels of the
+    /// netlist. The label swaps rely on it: with the A and B labels of the
     /// hero's first NAND exchanged, the wiring changes, and every labelled
     /// pin is still connected to exactly its own net.
     #[test]

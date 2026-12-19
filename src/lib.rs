@@ -289,9 +289,9 @@ pub fn signoff(d: &Design, n: &Netlist, l: &Layout) -> Result<Netlist, Error> {
 ///
 /// Layout is the two physical stages in a row: [`place::place`] decides
 /// where every cell sits, then [`route::route`] draws the wires between the
-/// pins. The hook between them exists for one caller, `--break swap`, which
-/// exchanges the net labels of two input pins of a cell to show that LVS
-/// ([`crate::lvs`]) catches a chip wired to the wrong pins. Relabelling before
+/// pins. The hook between them exists for the label swaps: `--break swap`
+/// and the relabel sweep exchange the net labels of two pins to show that
+/// LVS ([`crate::lvs`]) catches a chip wired to the wrong pins. Relabelling before
 /// routing, rather than editing a finished layout, keeps that fault honest:
 /// the router wires every pin exactly as labelled, so the geometry stays legal
 /// and DRC (the design rules: no shorts, no breaks, no stray metal) passes.
@@ -309,7 +309,8 @@ pub fn layout_with(n: &Netlist, edit: impl Fn(&mut Placement)) -> Layout {
 }
 
 /// Lays out a netlist: places its cells and routes its wires, with no edit in
-/// between. Every caller except `--break swap` uses this.
+/// between. Every caller except the label swaps (`--break swap` and the
+/// relabel sweep) uses this.
 ///
 /// # Examples
 ///

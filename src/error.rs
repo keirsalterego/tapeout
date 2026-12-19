@@ -827,12 +827,8 @@ mod tests {
             ),
             (Error::Drc(vec![]), format!("{lead} DRC found 0 violations")),
             (
-                Error::Lvs(
-                    "functional: output out differs at a=1 b=0 c=1: layout 0, formula 1".into(),
-                ),
-                format!(
-                    "{lead} LVS functional: output out differs at a=1 b=0 c=1: layout 0, formula 1"
-                ),
+                Error::Lvs("functional: output out is 0 at a=1 b=0 c=1, should be 1".into()),
+                format!("{lead} LVS functional: output out is 0 at a=1 b=0 c=1, should be 1"),
             ),
         ];
         for (e, line) in cases {

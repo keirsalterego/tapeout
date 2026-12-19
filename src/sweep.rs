@@ -270,6 +270,9 @@ fn edge_layer(w: usize, h: usize, x: usize, y: usize) -> Option<Layer> {
 /// drivers (cell outputs and die inputs) keep their labels; crossed inputs are
 /// the mistake that happens in practice, and the one `--break swap` models.
 ///
+/// `--break swap` plants one of these same swaps ([`swap_site`]), so the
+/// fault a user sees is one this sweep shows is always caught.
+///
 /// Every swap must be caught. DRC catching one is fine, since a label moved
 /// somewhere the router has no track for can leave metal DRC objects to; a
 /// swap that passes every check is a miss. Most land on LVS's structural
@@ -283,26 +286,73 @@ fn edge_layer(w: usize, h: usize, x: usize, y: usize) -> Option<Layer> {
 /// 276 pairs.
 #[must_use]
 pub fn relabel_sweep(d: &Design, n: &Netlist) -> SweepTally {
-    let p = place(n);
-    let labels: Vec<NetId> = pins(&p).map(|pin| pin.net).collect();
-    let sinks = sink_pins(&p, n.inputs.len());
     let mut t = SweepTally::default();
-    // Each sink pairs with the sinks before it, so every pair comes up once,
-    // and `sink_pins` lists them in order, so `a < b` as `swap_labels` wants.
-    for (i, &b) in sinks.iter().enumerate() {
-        for &a in &sinks[..i] {
-            // Two sinks of one net: swapping them changes nothing, so it
-            // isn't an edit and doesn't pad the count.
-            if labels.get(a) == labels.get(b) {
-                continue;
-            }
-            let l = layout_with(n, |p| swap_labels(p, a, b));
-            t.count(&signoff(d, n, &l), || false);
-        }
+    for (a, b) in swaps(&place(n), n.inputs.len()) {
+        let l = layout_with(n, |p| swap_labels(p, a, b));
+        t.count(&signoff(d, n, &l), || false);
     }
     t
 }
 // ANCHOR_END: relabel_sweep
+
+/// Every pair of sink pins that carry different nets, as checker-order
+/// indices `(a, b)` with `a < b`, in the order both [`relabel_sweep`] and
+/// [`swap_site`] try them. Each sink pairs with the sinks before it, so
+/// every pair comes up once; two sinks of one net are left out, because
+/// swapping them changes nothing and would only pad the count.
+fn swaps(p: &Placement, inputs: usize) -> Vec<(usize, usize)> {
+    let labels: Vec<NetId> = pins(p).map(|pin| pin.net).collect();
+    let sinks = sink_pins(p, inputs);
+    let mut out = Vec::new();
+    for (i, &b) in sinks.iter().enumerate() {
+        let earlier = sinks[..i]
+            .iter()
+            .filter(|&&a| labels.get(a) != labels.get(b));
+        out.extend(earlier.map(|&a| (a, b)));
+    }
+    out
+}
+
+// ANCHOR: swap_site
+/// The swap `--break swap` plants, as its routed layout and the two pins'
+/// checker-order indices: of the swaps [`relabel_sweep`] tries, the most
+/// telling one that passes DRC, the first in the sweep's order on a tie.
+///
+/// Every wire of a swap is legal, so DRC passes, and LVS has to catch it.
+/// The most telling swap crosses two of the formula's own inputs and
+/// changes what the chip computes, like `a` and `c` in `(a&b)|~c`, so LVS
+/// fails twice: the structural check names a pin, the functional check an
+/// input row. Next best is a swap the function shrugs off, such as a NAND's
+/// own two inputs, which only the structural check sees and its message
+/// explains (`NAND is symmetric`). Last is a swap with an internal net: it
+/// can feed a gate its own output, and then LVS can only say the pin lost
+/// its connection. `None` when no swap passes DRC.
+#[must_use]
+pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
+    let p = place(n);
+    let labels: Vec<NetId> = pins(&p).map(|pin| pin.net).collect();
+    let input = |i: usize| labels.get(i).is_some_and(|net| net.0 < n.inputs.len());
+    let mut best: Option<(u8, Layout, [usize; 2])> = None;
+    for (a, b) in swaps(&p, n.inputs.len()) {
+        let l = layout_with(n, |p| swap_labels(p, a, b));
+        // LVS adds the functional failure after the structural one only when
+        // a row really differs; otherwise it says `functional check passes`.
+        let Err(Error::Lvs(m)) = signoff(d, n, &l) else {
+            continue;
+        };
+        let wrong = m.contains("(functional: ");
+        let rank = match (wrong, input(a) && input(b)) {
+            (true, true) => 3,
+            (false, _) => 2,
+            (true, false) => 1,
+        };
+        if best.as_ref().is_none_or(|(r, ..)| rank > *r) {
+            best = Some((rank, l, [a, b]));
+        }
+    }
+    best.map(|(_, l, pins)| (l, pins))
+}
+// ANCHOR_END: swap_site
 
 /// The sinks among the placement's pins, as indices in checker order (each
 /// cell's pins in cell order, then the die's io pins). A cell's output Y is

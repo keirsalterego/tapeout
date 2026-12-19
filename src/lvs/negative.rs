@@ -28,8 +28,9 @@ fn relabelled(src: &str, edit: impl Fn(&mut Placement)) -> Result<Netlist, Error
     signoff(&d, &n, &l)
 }
 
-/// `--break swap` on the hero exchanges the nets of cell 0's pins A
-/// and B before routing. The geometry is legal, so DRC passes, and LVS
+/// The symmetric swap on the hero (`swap_edit`, what `--break swap` planted
+/// before it crossed wires between cells) exchanges the nets of cell 0's
+/// pins A and B before routing. The geometry is legal, so DRC passes, and LVS
 /// names the first pin that is wrong, in the user's names, with the exact
 /// line. A NAND doesn't care which input is which, so the chip still
 /// computes the formula, and the message says so.
@@ -62,7 +63,7 @@ fn functional_mismatch_caught() {
     assert_eq!(
         signoff(&other, &n, &layout(&n)),
         Err(Error::Lvs(
-            "functional: output out differs at a=1 b=0 c=1: layout 0, formula 1".into()
+            "functional: output out is 0 at a=1 b=0 c=1, should be 1".into()
         ))
     );
 }
@@ -81,7 +82,7 @@ fn missing_live_input_caught() {
     assert_eq!(
         signoff(&d, &n, &layout(&n)),
         Err(Error::Lvs(
-            "functional: output out differs at a=1 b=1 c=0: layout 1, formula 0".into()
+            "functional: output out is 1 at a=1 b=1 c=0, should be 0".into()
         ))
     );
 }
@@ -140,7 +141,7 @@ fn lvs_alone_catches_an_open() {
     assert_eq!(
         lvs(&d, &n, &l, &extract(&l)),
         Err(Error::Lvs(
-            "structural: cell 0 (ND2) pin A: expected net a, found no connection to it".into()
+            "structural: cell 0 (ND2) pin A: expected net a, found no connection to it (functional: output out is 0 at a=1 b=1 c=1, should be 1)".into()
         ))
     );
 }
@@ -162,7 +163,7 @@ fn shorted_outputs_name_the_output_pin() {
     assert_eq!(
         lvs(&d, &n, &l, &extract(&l)),
         Err(Error::Lvs(
-            "structural: output co: expected net co, found net s".into()
+            "structural: output co: expected net co, found net s (functional: output s is 0 at a=1 b=0, should be 1)".into()
         ))
     );
 }

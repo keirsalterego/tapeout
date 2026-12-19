@@ -547,8 +547,8 @@ fn prop_every_planted_fault_caught() {
             match plant(&case.formula, kind) {
                 Ok(p) if p.caught => {
                     // A wire fault is reported where it was planted: the DRC
-                    // line names the tile the `X` is drawn on.
-                    let (x, y) = p.mark;
+                    // line names the tile the `X` is drawn on, its only one.
+                    let (x, y) = p.marks.first().copied().unwrap_or_default();
                     let at = format!(" at x={x} y={y}: ");
                     let drc = p.lines.iter().find(|l| l.starts_with("DRC   FAIL"));
                     if matches!(kind, "short" | "open") && !drc.is_some_and(|l| l.contains(&at)) {
@@ -590,7 +590,7 @@ fn prop_every_planted_fault_caught() {
     // On the default corpus the tally is pinned, as the sweep pins its own:
     // an open or stuck search that stopped finding sites would change it.
     if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
-        assert_eq!((caught, refused), (1670, [37, 3, 26, 0]), "{KINDS:?}");
+        assert_eq!((caught, refused), (1677, [37, 3, 19, 0]), "{KINDS:?}");
     }
 }
 
@@ -602,6 +602,9 @@ fn prop_every_planted_fault_caught() {
 /// caller pins how many are refused instead.
 fn has_site(kind: &str, n: &tapeout::synth::Netlist) -> bool {
     match kind {
+        // Sufficient, not necessary: a cell's own two inputs always give a
+        // swap DRC passes, but `swap_site` may find one elsewhere too, and a
+        // plant there is checked like any other.
         "swap" => n
             .gates
             .iter()
