@@ -122,7 +122,7 @@ The cost and the step that set it travel together in one value, so the choice em
 
 ## Ties
 
-When two choices cost the same, my spec fixes the winner, so a formula always gives the same gates, and the same drawing, on every machine. Every tie rule comes down to argument order in one small function:
+When two choices cost the same, a fixed rule picks the winner, so a formula always gives the same gates, and the same drawing, on every machine. Every tie rule comes down to argument order in one small function:
 
 ```rust,noplayground
 {{#include ../../../src/synth.rs:cheaper}}

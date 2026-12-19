@@ -152,7 +152,7 @@ hint: '&' needs a signal on each side, e.g. 'a & b'
 
 ## Messages that say how to fix it
 
-Every syntax error goes through one small function, `syntax`, which builds an `Error::Parse` from a column, a message and a hint, so no syntax error can leave without a hint. The texts are fixed in my spec, and the tests pin them word for word. Here are the main families, each with the test that pins it.
+Every syntax error goes through one small function, `syntax`, which builds an `Error::Parse` from a column, a message and a hint, so no syntax error can leave without a hint. The texts are fixed, and the tests pin them word for word. Here are the main families, each with the test that pins it.
 
 **A missing operand.** The hint depends on the token *before* the gap, because that's the token missing its partner:
 
@@ -181,7 +181,7 @@ An empty formula is the same error at column 1, and a formula of three spaces pu
 
 The tests `rejects_unbalanced` and `unclosed_paren_names_the_innermost_open_one` pin the bracket messages: `(a & b` gives `expected ')' at column 7 to close '(' at column 1` with the hint `add the missing ')', e.g. '(a & b)'`, and in `a & (b` the message names the `(` at column 5, the innermost one still open. Two operands in a row, as in `a b`, give `expected an operator at column 3`.
 
-**A character the language doesn't use.** The message quotes the character, and the hint guesses what you meant. Uppercase letters get `names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)`. `+`, `*` and `'`, which mean OR, AND and NOT in other notations, each get a hint naming the operator to use instead (`notation_hints`). Curly quotes and the non-breaking space, the two things copy-paste from a document brings in, get messages that say exactly that (`nbsp_and_smart_quotes_clear_error`). Anything else gets the list of characters a formula can use.
+**A character the language doesn't use.** The message quotes the character, and the hint guesses what you meant. Uppercase letters get `names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)`. `+`, `*` and `'`, which mean OR, AND and NOT in other notations, each get a hint naming the operator to use instead, and so do the textbook symbols `¬ ∧ ∨ ⊕`; an arrow (`->`, `=>`, `<->`, `⇒`) gets the formula that computes it, since there's no implication operator (`notation_hints`). A character outside ASCII is quoted with its code point after it, `'é' (U+00E9)`, because a Cyrillic `а` looks exactly like a Latin `a`, and `unexpected 'а'` next to a hint that allows a-z would read as nonsense; a letter like that gets `names use the plain letters a-z: retype this one`. Curly quotes and the non-breaking space, the two things copy-paste from a document brings in, get messages that say exactly that (`nbsp_and_smart_quotes_clear_error`). Anything else gets the list of characters a formula can use.
 
 A hostile input can hold characters a terminal would act on: an escape that clears the screen, a right-to-left override that reverses the rest of the line. Those never go into a message as themselves. They're written as their code point instead, so `a & \x1b[2J` gives `unexpected U+001B at column 5`, and `a`, U+202E, `b` gives `unexpected U+202E at column 2` (`characters_quoted_safely_in_messages`).
 
@@ -196,7 +196,7 @@ A hostile input can hold characters a terminal would act on: an escape that clea
 | name clash | `output name 'a' at column 1 is also an input` | `rename the output: inputs and outputs need different names, and outputs can't feed each other` |
 | `out` clash | `input 'out' clashes with the default output name` | `name the output, e.g. 'y = out & a'` |
 
-The numbers in the messages come from the same constants the checks use, so a message can't drift from its limit. The hints are fixed text from my spec.
+The numbers in the messages come from the same constants the checks use, so a message can't drift from its limit. The hints are fixed text, pinned word for word by that test.
 
 ## The programmer's operators
 
@@ -209,9 +209,22 @@ People who write code all day type `a && b` without thinking. The brief asks jud
 | `a == b` | `unexpected '=' at column 4` | `'==' is not an operator here: for equal write ~(a ^ b)` |
 | `a != b` | `unexpected '!' at column 3` | `'!=' is not an operator here: for not-equal write a ^ b` |
 
-These are the one place the parser looks at raw characters instead of tokens, because the giveaway is two characters standing next to each other. In `operand_error`, the `doubled` closure checks whether the character just before an unexpected `&`, `|` or `=` is the same character. In `end_operand`, `then_eq` checks whether an `=` or `!` is followed straight away by `=`.
+These are the one place the parser looks at raw characters instead of tokens, because the giveaway is two characters standing next to each other. In `operand_error`, the `doubled` closure checks whether the character just before an unexpected `&`, `|` or `=` is the same character. In `end_operand`, `then(b'=')` checks whether an `=` or `!` is followed straight away by `=`.
 
 For `&&`, `||` and `==` the caret goes on the second character, because the one before it parsed fine: `a &` is a reasonable start, and `a =` reads as naming an output called `a`. For `!=` it goes on the `!`, because a `!` right after an operand is already wrong. Spacing matters, as it should: `a ! = b` isn't `!=`, so it gets `expected an operator at column 3` (`comparisons_anywhere_get_the_programmer_hint`).
+
+## Words, constants and a missing `;`
+
+Two operands in a row usually mean a missing operator, and the hint says `join signals with & | or ^, e.g. 'a & b'`. A hostile tester found the shapes where that hint points the wrong way, and `missing_operator` now picks a better one (all in `notation_hints`):
+
+| Input | Hint |
+|---|---|
+| `not a`, `a and b`, `a xor b`, `nand(a & b)` | the word is a name here; for NOT write `~`, for AND `&`, and so on. The word can be under the caret (`and`) or just before it (`not`) |
+| `y=a&b z=a\|b` | `separate outputs with ;, e.g. 's = a^b; co = a&b'`: a name and `=` at the top level start the next output |
+| `a & 10`, `a ^ 0x1` | `the constants are the single digits 0 and 1`: `10` lexes as two constants, and there's no hex |
+| `a & false` | refused: `'false' at column 5 is reserved: the constants are 0 and 1`, hint `write 0 for false` |
+
+`true` and `false` are legal names by the grammar, so the last one isn't a syntax error. It's refused anyway, in the same place as the reserved `n0`, `n1`, ...: whoever types `a & false` means the constant, and an AND gate with a pin called `false` would answer a question they didn't ask.
 
 ## Several outputs
 
