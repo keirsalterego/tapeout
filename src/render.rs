@@ -83,8 +83,8 @@
 //! holds the drawing to this. It reads every character back into M1, M2 and
 //! via with a table of its own and compares the result with the grid, tile
 //! by tile, on every fixture and on 300 random netlists. That is what lets
-//! the README call the picture the checked geometry and not an illustration
-//! of it.
+//! the README say the picture is drawn from the same grid the checkers
+//! read, tile for tile, and not an illustration of it.
 //!
 //! # Colour, and why every span closes on its line
 //!
@@ -103,8 +103,9 @@
 //!
 //! Top to bottom: the die; the key line; the notes; the tests
 //! line; the redundant line, only if there is one; the verdict lines, always
-//! last. Each line's wording is fixed in the README, and each lives in one
-//! function here with a test that compares it character for character.
+//! last. The notes come from [`crate::notes`]; every other line lives in one
+//! function here with a test that compares it character for character, and
+//! the README prints the key, tests and verdict lines as they come out.
 //! [`render`] puts them together.
 //!
 //! The hero fits a classic 80 × 24 terminal, and every design the README
@@ -151,8 +152,9 @@ use crate::synth::Netlist;
 /// The factory-test lines read the *extracted* netlist: the test set is for
 /// the chip as drawn.
 ///
-/// `color` switches ANSI colour on; the CLI decides it from the terminal and
-/// `NO_COLOR`, so this function never looks at the environment.
+/// `color` switches ANSI colour on; the CLI decides it (`color_enabled` in
+/// `main.rs`: a terminal, and no `--no-color`, `NO_COLOR` or `TERM=dumb`),
+/// so this function never looks at the environment.
 #[must_use]
 pub fn render(report: &Report, color: bool) -> String {
     let (n, a) = (&report.extracted, &report.atpg);
@@ -178,9 +180,9 @@ pub fn render(report: &Report, color: bool) -> String {
 
 // ANCHOR: render_break
 /// Draws the result of `--break`: the damaged chip with an `X` on the tile
-/// where the fault was planted, the key with one more entry for the `X`,
-/// then the `planted:` line, the three check lines and the `caught:` line
-/// (for `stuck`, the `tests` line and the test rows come right after
+/// where the fault was planted, the key, a key line of its own for the `X`,
+/// then the `planted:` line, the check lines and the `caught:` line (for
+/// `stuck`, the `tests` line and the test rows come right after
 /// `planted:`). Every line ends in `\n`.
 #[must_use]
 pub fn render_break(p: &Planted, color: bool) -> String {
@@ -291,7 +293,10 @@ fn glyph(t: Tile) -> (char, &'static str) {
 /// Cell art goes only where a cell's body holds no metal. A pin tile is
 /// never art, so its `─` shows the wire entering the cell; and if a broken
 /// layout puts metal inside a body (DRC's OBSTRUCTION), the metal glyph
-/// replaces the art, so the picture never hides what a checker reports.
+/// replaces the art, so an obstruction is never hidden. Not every fault
+/// shows, though: a glyph says only whether each layer holds metal, so a
+/// cut link (OPEN), a half link (DANGLING) or a via over one layer (VIA)
+/// draws like clean metal. That is why `--break` marks its tile with `X`.
 fn tile(l: &Layout, x: usize, y: usize, mark: Option<(usize, usize)>) -> (char, &'static str) {
     if mark == Some((x, y)) {
         return ('X', MARK);
@@ -343,9 +348,9 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 /// double-line outline, with the input names on the left and the output
 /// names on the right. Every line ends in `\n`.
 ///
-/// The outline is the die's edge. Without it the drawing read to a
-/// reviewer as a wiring diagram rather than a chip; with it the input and
-/// output pins sit on the edge the way pads do on a real die. It's drawn in
+/// The outline is the die's edge. Without it the drawing reads as a wiring
+/// diagram rather than a chip; with it the input and output pins sit on
+/// the edge the way pads do on a real die. It's drawn in
 /// double lines (`╔═╗║╚╝`) because single lines already mean metal here, and
 /// it's dimmed in colour mode so it frames the wires without competing with
 /// them. It is not part of the grid: no tile lies under it.
@@ -468,8 +473,8 @@ pub const DRC_PASS: &str = "wiring rules: 0 violations";
 /// line instead): `4 tests catch all 10 catchable stuck wires; no 3 can`.
 ///
 /// The wording is the second I tried. The first, `4 inputs catch all 10
-/// catchable stuck wires, 3 can't`, read to a reviewer as "3 wires can't be
-/// caught", since the nearest noun to "3" was "wires", and "inputs" also
+/// catchable stuck wires, 3 can't`, can be read as "3 wires can't be
+/// caught", since the nearest noun to "3" is "wires", and "inputs" also
 /// collided with the formula's inputs. "Tests" matches the line above, and
 /// "no 3 can" can only mean "no 3 tests can". The words follow the counts
 /// ("1 test catches", "1 catchable stuck wire"), and with one test there is

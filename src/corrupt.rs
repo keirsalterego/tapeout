@@ -55,7 +55,8 @@
 //!   the die's west edge and a via onto each input pin. Two inputs tied
 //!   together is the plainest short there is, and DRC must call it SHORT.
 //! - [`open_edit`] cuts the first wire that has room to be cut: the first
-//!   link, in scan order, between two tiles that are neither pins nor vias.
+//!   M1 link in scan order (else the first M2 link) between two tiles that
+//!   are neither pins nor vias.
 //!   Cutting beside a via would leave the via with metal on one layer only,
 //!   and DRC would rightly report VIA before OPEN; cutting beside a pin could
 //!   strip the pin bare. Away from both, the only thing wrong is the break.
@@ -605,9 +606,10 @@ mod tests {
 
     /// Clearing one half of a link, on one tile only, always leaves a bit
     /// that no neighbour answers: DRC must report DANGLING (or BOUNDS at the
-    /// edge). This is why the sweep never needs single-bit edits: the
-    /// half-edge rule catches them by construction. I check the first 20
-    /// metal tiles of the routed hero, each on its own.
+    /// edge). This is why the sweep never needs `SideBit` toggles (its one
+    /// single-bit edit is the off-die one): the half-edge rule catches them
+    /// by construction. I check the first 20 metal tiles of the routed hero,
+    /// each on its own.
     #[test]
     fn half_edge_rule_catches_bit_toggles() {
         use crate::drc::{Rule, drc};

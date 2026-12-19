@@ -6,7 +6,8 @@
 //! two are the same layout, tile for tile; running on both keeps the
 //! checker's tests independent of the router (the hand-drawn one) while
 //! also covering exactly what `layout()` produces (the routed one). The
-//! exact locations below are the hero's; the README quotes the SHORT line.
+//! exact locations below are the hero's, the ones `--break short` and
+//! `--break open` print for `(a&b)|~c`.
 
 use super::tests::{check, details, far_from_metal};
 use super::*;

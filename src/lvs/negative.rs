@@ -17,6 +17,7 @@ use crate::drc::drc;
 use crate::extract::extract;
 use crate::parse::parse;
 use crate::place::Placement;
+use crate::route::Layer;
 use crate::{layout, layout_with, signoff};
 
 /// LVS's line for `src` laid out after `edit` changed the placement, through
@@ -178,10 +179,28 @@ fn shorted_outputs_name_the_output_pin() {
 fn bare_pins_are_separate_nets() {
     let (_, n) = built("(a&b)|~c");
     let mut l = layout(&n);
-    let bare = [l.placement.cells[0].pins[0], l.placement.io[2]];
-    for p in bare {
-        let t = l.grid.at_mut(p.x, p.y).unwrap();
-        (t.m1, t.m2, t.via) = (0, 0, false);
+    // Each pin is entered on M1 from one side: cell 0's `A` from the west,
+    // the die input `c` from the east. Cutting that one link, through
+    // `apply` like every other test edit, leaves the pin tile bare.
+    let (pin, die) = (l.placement.cells[0].pins[0], l.placement.io[2]);
+    for (x, y) in [(pin.x - 1, pin.y), (die.x, die.y)] {
+        let cut = Edit::Link {
+            x,
+            y,
+            layer: Layer::M1,
+            add: false,
+        };
+        apply(&mut l, &cut);
+    }
+    for p in [pin, die] {
+        let t = l.grid.at(p.x, p.y).unwrap();
+        assert_eq!(
+            (t.m1, t.m2, t.via),
+            (0, 0, false),
+            "pin at x={} y={}",
+            p.x,
+            p.y
+        );
     }
     let ext = extracted(&n, &l, &extract(&l));
     // The extracted netlist renumbers its nets, so I check connectivity, not

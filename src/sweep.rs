@@ -11,7 +11,7 @@
 //!
 //! For one layout it makes every edit of a few simple kinds near the metal
 //! (add or remove each link, add or remove each via, and push a wire off the
-//! edge of the die), plus a handful of random edits far away. Every edit
+//! edge of the die), plus 64 random edits anywhere on the die. Every edit
 //! starts from the clean layout, so each one is a single fault. Then each
 //! edited layout goes through the same signoff a real run uses, and lands in
 //! exactly one bucket:
@@ -31,11 +31,11 @@
 //! - **missed**: it passes every check, but the pins are connected
 //!   differently. That would be a hole in the checkers, so it must be 0.
 //!
-//! The edits are links and vias, never single side bits: flipping one half
-//! of a link always leaves a bit that no neighbour answers, which DRC's
-//! DANGLING rule catches by construction (the test
-//! `half_edge_rule_catches_bit_toggles` shows it), so sweeping them would
-//! only inflate the count.
+//! The edits are links, vias and wire ends pushed off the die, never a
+//! half link: clearing one half of a link always leaves a bit that no
+//! neighbour answers, which DRC's DANGLING rule catches by construction
+//! (the test `half_edge_rule_catches_bit_toggles` shows it), so sweeping
+//! those would only inflate the count.
 
 use crate::corrupt::{Edit, apply};
 use crate::drc::Rule;

@@ -548,7 +548,7 @@ mod tests {
 
     /// Every layout the router draws meets every rule: the
     /// hand-drawn ones (M2 crossing a pin's access tile included), every
-    /// fixture, and 500 random netlists of every shape synthesis produces.
+    /// fixture, and 500 random netlists with one or two outputs.
     #[test]
     fn clean_layouts_pass() {
         for (i, (l, n)) in every_layout().iter().enumerate() {

@@ -143,7 +143,7 @@ It's the same `die` with a `mark`. In colour the `X` sits on a red background, a
 
 ## How I know the picture is the grid
 
-The README calls the drawing "the checked geometry". That's a strong claim about a picture, and one test holds it, `render_matches_grid`:
+The README says the picture is drawn from the same grid the checkers read, tile for tile. That's a strong claim about a picture, and one test holds it, `render_matches_grid`:
 
 - It renders the die for the fixtures and 300 random netlists of every shape synthesis can make.
 - It reads every character over the die back into (M1, M2, via) with a decoding table of its own, written in the test, not with the renderer's `glyph`. A via decodes as both layers too, since the router only drills a via where its net has metal on both.

@@ -19,9 +19,9 @@
 //!   the drawing with the formula, can. It's the one fault that needs both
 //!   checks to exist.
 //! - **stuck**: no layout damage at all. One wire is held at 0 or 1, the
-//!   factory defect the test set is built to catch, and the minimal test set
-//!   runs against the faulty chip row by row until a row gives the wrong
-//!   answer.
+//!   factory defect the test set is built to catch, and every row of the
+//!   minimal test set runs against the faulty chip; the first row that gives
+//!   the wrong answer is the one the ATPG line reports.
 //!
 //! The sites are fixed, not random, so the same formula always shows the
 //! same fault in the same place: the injector picks the first eligible site
@@ -40,8 +40,9 @@ use crate::synth::{GateKind, NetId, Netlist, simulate, synth};
 use crate::{layout, layout_with, signoff};
 
 /// The kinds of fault `--break` can plant, in the order the help lists
-/// them. The help text and every `--break` error message are built from
-/// this list, so adding a kind can't leave one of them stale.
+/// them. Every `--break` error message is built from this list; the help
+/// text is a literal in `main.rs`, and the test `break_kinds_in_help`
+/// fails if it stops listing these kinds in this order.
 pub const KINDS: [&str; 4] = ["short", "open", "swap", "stuck"];
 
 /// The kinds as a sentence, `short, open, swap or stuck`, for error
@@ -63,8 +64,9 @@ pub struct Planted {
     /// The tile the `X` replaces: where the fault was planted.
     pub mark: (usize, usize),
     /// The lines under the drawing's key: the `planted:` line (for `stuck`,
-    /// then the `tests` line and the test rows), the three check lines and
-    /// the `caught:` line.
+    /// then the `tests` line and the test rows), the check lines (DRC, LVS
+    /// and ATPG; only DRC and LVS if nothing caught the fault) and the
+    /// `caught:` line.
     pub lines: Vec<String>,
     /// Whether a check caught the fault. If not, it's a bug in tapeout.
     pub caught: bool,
@@ -141,7 +143,8 @@ pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
 
 /// Runs signoff on a damaged layout and writes the `--break` lines:
 /// `planted:`, then DRC, LVS and ATPG in order, with every check after the
-/// failing one `not run`, then `caught:`.
+/// failing one `not run`, then `caught:`. If signoff passes, there is no
+/// ATPG line: only the DRC and LVS pass lines, then `caught: NO`.
 ///
 /// # Errors
 ///
@@ -490,10 +493,11 @@ mod tests {
         }
     }
 
-    /// The stuck line's tile is the stuck net's own, on random designs as
-    /// well as the hero: the net the extractor finds under the `X` is the
-    /// net the `planted:` line names. Without this, a tile computed from the
-    /// wrong cell would still draw an `X` and print a plausible line.
+    /// The stuck line's tile is the stuck net's own, on 300 random designs:
+    /// the net the extractor finds under the `X` is the net the `planted:`
+    /// line names. (The hero's tile is pinned as text by
+    /// `hero_break_blocks_word_for_word`.) Without this, a tile computed from
+    /// the wrong cell would still draw an `X` and print a plausible line.
     #[test]
     fn stuck_tile_is_on_the_stuck_net() {
         use crate::generate::{DEFAULT_SEED, case_seed, gen_design};

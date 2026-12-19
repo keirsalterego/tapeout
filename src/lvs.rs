@@ -488,7 +488,7 @@ mod tests {
 
     /// The same equality over every fixture (the examples' hand-derived
     /// netlists, the half adder and both full adders) and 300 random
-    /// netlists of every shape synthesis makes: one or two outputs, every
+    /// netlists: one or two outputs (synthesis allows up to 8), every
     /// gate kind, inputs that fan out. On each, the extracted netlist is the
     /// one that was laid out, so canonical renumbering lands every net on
     /// its synthesis number.

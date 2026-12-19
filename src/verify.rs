@@ -8,17 +8,21 @@
 //! the factory test really is minimal. A claim like that should be checkable
 //! by anyone holding the binary, in a few seconds, without trusting a test
 //! log. So the strongest checks from the test suite are built into the
-//! program itself: `tapeout verify` draws random chips and checks each one
-//! six independent ways.
+//! program itself: `tapeout verify` draws random chips, checks each one
+//! five independent ways, and puts 20 of them through a sixth, the
+//! corruption sweep.
 //!
 //! # What one design goes through
 //!
 //! Designs come from the same generator the property tests use, seeded
 //! [`case_seed`]`(seed, i)` for draw `i`, so a seed names exactly one run, and
 //! neighbouring seeds name unrelated runs. Sizes grow from 1 operator to 8
-//! across the run, small first. A draw that tapeout rightly rejects as bad
-//! input (a constant, a bare wire, too many gates) is skipped and counted.
-//! Each accepted design must pass, in order:
+//! across the run, small first; one draw in four is a two-output design
+//! with 1 to 4 operators per output wherever it falls. A draw that tapeout
+//! rightly rejects as bad input (a constant, a bare wire, too many gates)
+//! is skipped and counted.
+//! Each accepted design must pass, in order (the code and the docs below
+//! number these checks 0 to 5, their indexes in [`CHECKS`]):
 //!
 //! 1. **Synthesis matches the formula**: the gates compute the formula on
 //!    every row of the formula's own inputs.
@@ -207,7 +211,8 @@ pub fn verify_with(
 /// Whether accepted design number `accepted` gets the corruption sweep:
 /// designs `⌊i · count / 20⌋` for `i` in `0..20`, so the swept layouts are
 /// spread across every size instead of being the first 20, which would all
-/// be one-operator designs. With 20 or fewer designs, all are swept.
+/// be drawn at size 1 (mostly one-operator designs). With 20 or fewer
+/// designs, all are swept.
 fn swept_here(accepted: u64, count: u64) -> bool {
     count <= SWEPT_LAYOUTS || (0..SWEPT_LAYOUTS).any(|i| i * count / SWEPT_LAYOUTS == accepted)
 }
@@ -588,7 +593,7 @@ mod tests {
     }
 
     /// The sweep goes to 20 layouts spread over the whole run, never the
-    /// first 20 (which would all be one-operator designs).
+    /// first 20 (which would all be drawn at size 1).
     #[test]
     fn swept_layouts_are_spread_across_sizes() {
         let picked: Vec<u64> = (0..300).filter(|&a| swept_here(a, 300)).collect();

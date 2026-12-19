@@ -22,10 +22,11 @@ const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼●■░▒▓█╔╗�
 /// The key line, exactly as printed (75 columns).
 const KEY: &str = "key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT";
 
-/// The designs the README, the GIF and the launch video show, including
-/// the 2-bit comparator from "Why not test every input?" and the formulas
-/// under Known limits.
-const SHOWCASE: [&str; 9] = [
+/// Every design the README builds: the full adder (also the GIF's), the
+/// 2-bit comparator from "Why not test every input?", the built formulas
+/// under Known limits and in Try to break it, and the smaller showcase
+/// formulas `~(a&b)`, `a^b^c`, the mux and majority.
+const SHOWCASE: [&str; 11] = [
     "~(a&b)",
     "y = s&a | ~s&b",
     "a^b^c",
@@ -35,6 +36,8 @@ const SHOWCASE: [&str; 9] = [
     "~a&b | ~a&c",
     "a & ~a",
     "a & a",
+    "a | ~a",
+    "a | a&b",
 ];
 
 /// The full exit-0 text for a formula, exactly as the CLI prints it.
@@ -42,8 +45,8 @@ fn rendered(src: &str, color: bool) -> String {
     render(&crate::run(src).unwrap(), color)
 }
 
-/// The fixtures plus 300 random netlists of every shape synthesis makes:
-/// the same population the router's own tests run on.
+/// The fixtures plus the first 300 of the 500 random netlists the router's
+/// own tests run on: 1 to 4 inputs, 1 to 8 gates, one or two outputs.
 ///
 /// Every third random netlist gets long names, up to the 8-character limit
 /// and of mixed lengths, so the label column, the outline's offset and the
@@ -232,8 +235,8 @@ fn hero_fits_one_screen() {
     assert_fits(&text, 24, 80);
 }
 
-/// Every design the README, the GIF and the video show fits 80 × 40 with
-/// everything printed, notes included.
+/// Every design in [`SHOWCASE`] fits 80 × 40 with everything printed,
+/// notes included.
 #[test]
 fn showcase_fits_80x40() {
     for src in SHOWCASE {
@@ -243,8 +246,7 @@ fn showcase_fits_80x40() {
 
 /// The `X` of `--break` replaces exactly one tile, and in colour it sits
 /// on a red background. Metal that crosses a cell body (an OBSTRUCTION)
-/// shows through the cell art, so the picture never hides a fault the
-/// checker reports.
+/// shows through the cell art, so the art never hides an obstruction.
 #[test]
 fn faults_show_on_the_die() {
     let n = fixtures::hero();
@@ -282,10 +284,10 @@ fn faults_show_on_the_die() {
 }
 
 // ANCHOR: hero_picture
-/// The hero's die, exactly: the picture the module docs, the README and
-/// the book show. This is a regression guard, not evidence (the
-/// evidence is `render_matches_grid`); if a change to placement or
-/// routing moves it, update this and the module docs together.
+/// The hero's die, exactly: the picture the module docs and the book show
+/// (the README shows the full adder instead). This is a regression guard,
+/// not evidence (the evidence is `render_matches_grid`); if a change to
+/// placement or routing moves it, update this and the module docs together.
 #[test]
 fn hero_picture() {
     let hero = concat!(
