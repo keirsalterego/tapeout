@@ -134,7 +134,7 @@
 use crate::Report;
 use crate::atpg::coverage;
 use crate::drc::Violation;
-use crate::parse::row_count;
+use crate::parse::{bit, row_count};
 use crate::place::Cell;
 use crate::plant::Planted;
 use crate::route::{Layout, Tile};
@@ -589,13 +589,7 @@ pub fn violation(v: &Violation) -> String {
 #[must_use]
 pub fn bits(row: u32, n: usize) -> String {
     (0..n)
-        .map(|i| {
-            let on = u32::try_from(i)
-                .ok()
-                .and_then(|i| row.checked_shr(i))
-                .is_some_and(|b| b & 1 == 1);
-            if on { '1' } else { '0' }
-        })
+        .map(|i| if bit(row, i) { '1' } else { '0' })
         .collect()
 }
 

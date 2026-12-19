@@ -143,7 +143,7 @@
 
 use crate::error::Error;
 use crate::extract::Extraction;
-use crate::parse::{Design, eval};
+use crate::parse::{Design, bit, eval};
 use crate::route::Layout;
 use crate::synth::{Gate, GateKind, NetId, Netlist, simulate};
 
@@ -358,14 +358,15 @@ fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
     for row in rows {
         // `take(32)`: `simulate` reads at most 32 input bits from a `u32`,
         // and it keeps `<< i` below the width of the row.
-        let chip_row = (from.iter().take(32).enumerate())
-            .fold(0u32, |r, (i, src)| r | src.map_or(0, |s| bit(row, s)) << i);
+        let chip_row = (from.iter().take(32).enumerate()).fold(0u32, |r, (i, src)| {
+            r | u32::from(src.is_some_and(|s| bit(row, s))) << i
+        });
         let drawn = simulate(ext, chip_row);
         for (j, (output, e)) in d.outputs.iter().enumerate().take(8) {
             let (layout, formula) = (drawn >> j & 1, u8::from(eval(e, &names, row)));
             if layout != formula {
                 let at: Vec<String> = (names.iter().enumerate())
-                    .map(|(i, name)| format!("{name}={}", bit(row, i)))
+                    .map(|(i, name)| format!("{name}={}", u8::from(bit(row, i))))
                     .collect();
                 return Err(format!(
                     "functional: output {output} differs at {}: layout {layout}, formula {formula}",
@@ -377,15 +378,6 @@ fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
     Ok(())
 }
 // ANCHOR_END: functional
-
-/// Bit `i` of `row`, the value input `i` takes on that row: the numbering
-/// [`simulate`] and [`eval`] share. 0 for `i` past bit 31, as in both.
-fn bit(row: u32, i: usize) -> u32 {
-    u32::try_from(i)
-        .ok()
-        .and_then(|i| row.checked_shr(i))
-        .map_or(0, |bits| bits & 1)
-}
 
 // ANCHOR: symmetric
 /// The tail of the "functional check passes" suffix: `: NAND is symmetric`

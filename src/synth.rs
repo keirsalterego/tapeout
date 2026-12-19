@@ -217,7 +217,7 @@
 //! adder has two.
 
 use crate::error::Error;
-use crate::parse::{DEFAULT_OUTPUT, Design, Expr, vars};
+use crate::parse::{DEFAULT_OUTPUT, Design, Expr, bit, vars};
 use std::collections::BTreeSet;
 
 /// The most gates a design may synthesise to, over all its outputs together.
@@ -753,13 +753,9 @@ fn emit(e: &Expr, neg: bool, inputs: &[String], gates: &mut Vec<Gate>) -> NetId 
 pub fn simulate(n: &Netlist, row: u32) -> u8 {
     let mut value = vec![false; n.net_count];
     for (i, (_, net)) in n.inputs.iter().enumerate() {
-        // A checked shift, as in `eval`: an input past bit 31 reads as 0.
-        let bit = u32::try_from(i)
-            .ok()
-            .and_then(|i| row.checked_shr(i))
-            .is_some_and(|bits| bits & 1 == 1);
+        // Numbered as in `eval`: an input past bit 31 reads as 0.
         if let Some(v) = value.get_mut(net.0) {
-            *v = bit;
+            *v = bit(row, i);
         }
     }
     for g in &n.gates {

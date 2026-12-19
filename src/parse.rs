@@ -445,6 +445,15 @@ fn collect_vars<'e>(e: &'e Expr, names: &mut BTreeSet<&'e str>) {
     }
 }
 
+/// Bit `i` of `row`: the value input `i` takes on that truth-table row,
+/// the numbering [`eval`], `synth::simulate`, LVS and the `tests` patterns
+/// all share. Past bit 31 a row has no bits, so an input there reads 0
+/// instead of overflowing the shift.
+#[must_use]
+pub fn bit(row: u32, i: usize) -> bool {
+    i < 32 && (row >> i) & 1 == 1
+}
+
 /// Computes the formula on one row of its truth table.
 ///
 /// A truth table lists every combination of input values, one per row. I
@@ -483,9 +492,7 @@ pub fn eval(e: &Expr, vars: &[String], row: u32) -> bool {
         Expr::Var(name) => vars
             .iter()
             .position(|v| v == name)
-            .and_then(|i| u32::try_from(i).ok())
-            .and_then(|i| row.checked_shr(i))
-            .is_some_and(|bits| bits & 1 == 1),
+            .is_some_and(|i| bit(row, i)),
         Expr::Const(bit) => *bit,
         Expr::Not(x) => !eval(x, vars, row),
         Expr::And(l, r) => eval(l, vars, row) && eval(r, vars, row),
@@ -1590,6 +1597,8 @@ mod tests {
         let names: Vec<String> = (0..40).map(|i| format!("v{i}")).collect();
         assert!(eval(&v("v31"), &names, 1 << 31));
         assert!(!eval(&v("v35"), &names, u32::MAX));
+        // Bit 32 is the first past the row: it reads 0, with no overflow.
+        assert!(!eval(&v("v32"), &names, u32::MAX));
     }
 
     /// A name over 8 characters is `IdentTooLong` wherever it stands, also
