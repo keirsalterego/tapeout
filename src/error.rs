@@ -200,13 +200,13 @@ pub enum Error {
     /// An output folds to a constant 0 or 1, so the chip would have no gate
     /// to build for it.
     ///
-    /// A constant output is a wire tied to the supply or to ground. Real
-    /// chips do that with "tie cells", which my four-cell library doesn't
-    /// have, and a chip with nothing on it gives placement, routing and the
-    /// factory test nothing to do. So I refuse it here, with the value, rather
-    /// than draw an empty die. Synthesis only notices constants that folding
-    /// finds (`a & 0`, `1`); a tautology such as `a | ~a` is not detected and
-    /// becomes 2 real gates.
+    /// A constant output is a wire tied to the supply or to ground.
+    /// Production chips do that with "tie cells", which my four-cell library
+    /// doesn't have, and a chip with nothing on it gives placement, routing
+    /// and the factory test nothing to do. So I refuse it here, with the
+    /// value, rather than draw an empty die. Synthesis only notices constants
+    /// that folding finds (`a & 0`, `1`); a tautology such as `a | ~a` is not
+    /// detected and becomes 2 real gates.
     Constant {
         /// The output's name when the design has two or more outputs or its
         /// one output has a name other than the default `out`, so the
@@ -715,10 +715,10 @@ mod tests {
 
     /// Synthesis's three errors: too large, a constant in its one-output and
     /// named-output forms, and three of the four bare-wire hints. The
-    /// shell-quoting hint is for a bare name, the named-output hint for a
-    /// name that was quoted, and the "simplifies to" hint for a formula that
-    /// only folded down to a wire; the fourth, for the word `verify`, is
-    /// pinned in `tests/cli.rs`.
+    /// shell-quoting hint is for a bare name, the needs-a-gate hint for a
+    /// name that reached me quoted (`(a)`, `y = a`), named or not, and the
+    /// "simplifies to" hint for a formula that only folded down to a wire;
+    /// the fourth, for the word `verify`, is pinned in `tests/cli.rs`.
     #[test]
     fn synthesis_error_texts_word_for_word() {
         let wire = |output: Option<&str>, simplified, quoted| Error::JustWire {

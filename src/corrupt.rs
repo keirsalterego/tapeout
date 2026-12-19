@@ -4,12 +4,14 @@
 //! # Why a checker needs a saboteur
 //!
 //! A checker that has only ever seen clean layouts has proved nothing. DRC
+//! (design rule checking, the check of the metal against the wiring rules)
 //! returning "0 violations" on everything the router draws looks the same
 //! whether DRC is right or whether it never looks at anything. The only way
 //! to know it works is to damage a layout in a known way and watch it
-//! complain. Chip teams do the same thing with their own rule decks: they keep
-//! a library of deliberately broken test layouts, one per rule, and every
-//! version of the checker has to flag each one.
+//! complain. Chip teams do the same thing with their own rule decks (the
+//! rule files their checkers run): they keep a library of deliberately
+//! broken test layouts, one per rule, and every version of the checker has
+//! to flag each one.
 //!
 //! This module is that saboteur. It knows how to make four kinds of damage,
 //! the [`Edit`] variants, and [`apply`] is the only way anything outside the
@@ -63,7 +65,8 @@
 //! - [`swap_edit`] exchanges the nets on the two input pins of the first cell
 //!   that has two different ones. It's the odd one out: it changes the
 //!   placement's labels before routing, not the metal after it, so the
-//!   router draws the wrong circuit perfectly and only LVS can tell.
+//!   router draws the wrong circuit perfectly and only LVS (layout versus
+//!   schematic, the check of the wiring against the netlist) can tell.
 
 use crate::extract::{link, pins};
 use crate::place::Placement;

@@ -4,13 +4,16 @@
 //!
 //! Most of the people who will judge tapeout won't have Rust installed, so
 //! `cargo test` is out of reach for them. But the claim tapeout makes is
-//! about its checkers: that DRC and LVS really catch broken layouts, and that
-//! the factory test really is minimal. A claim like that should be checkable
-//! by anyone holding the binary, in a few seconds, without trusting a test
-//! log. So the strongest checks from the test suite are built into the
-//! program itself: `tapeout verify` draws random chips, checks each one
-//! five independent ways, and puts 20 of them through a sixth, the
-//! corruption sweep.
+//! about its checkers: that DRC (the wiring-rule check) and LVS (the check
+//! of the drawn wires against the formula) really catch broken layouts, and
+//! that the factory test really is minimal. A claim like that should be
+//! checkable by anyone holding the binary, in a few seconds, without
+//! trusting a test log. So the strongest checks from the test suite are
+//! built into the program itself: `tapeout verify` draws random chips, puts
+//! each one through five checks, and puts 20 of them through a sixth, the
+//! corruption sweep. The five are not all independent of one another: the
+//! first is the same truth-table walk as LVS's functional half, run on the
+//! netlist before it is drawn instead of after.
 //!
 //! # What one design goes through
 //!
@@ -232,8 +235,8 @@ fn check_design(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Resul
     // Check k failing means checks 0 to k − 1 passed, and a design that
     // passed them all passed each counted one. I count here, once, instead
     // of bumping each counter as its check passes: that version needed a
-    // second bump on the LVS-failure path (DRC had passed) which no real
-    // chip ever takes, so no test could tell a wrong count there.
+    // second bump on the LVS-failure path (DRC had passed) which no design
+    // ever takes, so no test could tell a wrong count there.
     let passed = outcome.err().unwrap_or(v.passed.len());
     v.passed.iter_mut().take(passed).for_each(|p| *p += 1);
     Some(outcome)
@@ -628,9 +631,9 @@ mod tests {
     /// or a fault listed twice in place of another, fail check 4; a sweep
     /// with one missed edit fails check 5. Checks 3 to 5 report their own
     /// numbers, which `run_checks` passes on. Checks 1 and 2 are DRC and LVS
-    /// themselves, whose failures their own modules'
-    /// negative tests and the sweeps produce; making them fail here would
-    /// need a seam in `run_checks` that only a test would use.
+    /// themselves, whose failures their own modules' negative tests and the
+    /// sweeps produce; making them fail here would need a seam in
+    /// `run_checks` that only a test would use.
     #[test]
     fn each_check_can_fail() {
         let d = parse("~a & (b ^ c)").unwrap();

@@ -85,7 +85,8 @@ pub struct Report {
     pub atpg: atpg::Atpg,
     /// Facts about the formula worth telling the user, from its truth table:
     /// an input that never changes an output, an output that is always the
-    /// same. They never change the exit code.
+    /// same, an output that only copies an input. They never change the
+    /// exit code.
     pub notes: Vec<String>,
 }
 
@@ -134,10 +135,11 @@ pub fn run(src: &str) -> Result<Report, Error> {
 /// value of it ever changes the answer.
 ///
 /// The test for "input i doesn't matter to output k" is the textbook one:
-/// flip bit i of every row and see whether the output ever changes, that is
-/// `f(row) == f(row ^ bit)` on every row. An output is constant when every
-/// row gives the same value as row 0. With at most 4 inputs that is at most
-/// 16 rows per check, so I evaluate the tree directly each time instead of
+/// pair each row that has input i off with the same row with it on, and see
+/// whether the output ever differs, that is `f(row) == f(row + bit)` on
+/// every row whose bit i is clear. An output is constant when every row
+/// gives the same value as row 0. With at most 4 inputs that is at most 16
+/// rows per check, so I evaluate the tree directly each time instead of
 /// building and caching a truth table first.
 ///
 /// With two or more outputs, an input gets a note only when it changes *none*
@@ -182,9 +184,12 @@ pub fn notes(d: &Design) -> Vec<String> {
         // so this shift can't overflow.
         let mask = 1u32 << i;
         // Each row with this input off, against the same row with it on.
-        // `r + mask` sets the bit because it's clear; `r ^ mask` over every
-        // row said the same, but `|` there compared a row with itself and
-        // still got every answer right, a mutant no test could catch.
+        // `r + mask` sets the bit because it's clear. I used to compare every
+        // row with `r ^ mask`, which visits each pair twice. Mutation testing
+        // (change one operator, expect a test to fail) showed `r | mask`
+        // there gives the same answer on every formula: half its comparisons
+        // are the right pairs and the other half a row against itself. With
+        // each pair walked once there is no spare half to hide in.
         let off = (0..rows).filter(|r| r & mask == 0);
         let ignored = |e: &Expr| {
             off.clone()
@@ -216,8 +221,8 @@ pub fn notes(d: &Design) -> Vec<String> {
             continue;
         }
         // The input this output copies, if any: bit `i` of the row is input
-        // `i`'s value. A constant output was handled above, so at most one
-        // input can match.
+        // `i`'s value. Two different inputs differ on some row, so at most
+        // one can match.
         let copies = (0..vars.len()).find(|&i| (0..rows).all(|r| eval(e, &vars, r) == bit(r, i)));
         if let Some(input) = copies.and_then(|i| vars.get(i)) {
             out.push(if named {

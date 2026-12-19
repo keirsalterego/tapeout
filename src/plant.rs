@@ -2,13 +2,16 @@
 //!
 //! # A demonstration you can run
 //!
-//! "DRC and LVS found nothing" sounds the same whether the checkers work or
-//! never look. The test suite shows they work by breaking thousands of
-//! layouts; `--break` puts one of those experiments in the user's hands.
+//! tapeout checks every layout twice: DRC (design rule checking) reads the
+//! metal for shorts, breaks and stray wire, and LVS (layout versus schematic)
+//! checks that the drawn wires compute the formula. "DRC and LVS found
+//! nothing" sounds the same whether the checkers work or never look. The
+//! test suite shows they work by breaking thousands of layouts; `--break`
+//! puts one of those experiments in the user's hands.
 //! `tapeout '(a&b)|~c' --break short` builds the chip, damages it in a known
 //! way, draws the damage with an `X` on the tile where it was planted, and
-//! shows which check found it. Each kind of damage is one a chip on silicon
-//! can suffer, and each is caught by a different check:
+//! shows which check found it. There are four kinds of damage: DRC catches
+//! two of them, LVS one and the factory test one:
 //!
 //! - **short**: two input wires bridged by a strip of metal, a classic
 //!   manufacturing defect. DRC sees one piece of metal touching two nets.
@@ -21,7 +24,7 @@
 //! - **stuck**: no layout damage at all. One wire is held at 0 or 1, the
 //!   factory defect the test set is built to catch, and every row of the
 //!   minimal test set runs against the faulty chip; the first row that gives
-//!   the wrong answer is the one the ATPG line reports.
+//!   the wrong answer is the one the ATPG (factory test) line reports.
 //!
 //! The sites are fixed, not random, so the same formula always shows the
 //! same fault in the same place: the injector picks the first eligible site
@@ -395,9 +398,10 @@ mod tests {
 
     /// The block for a planted fault that every check passes. No real plant
     /// gets here (`prop_every_planted_fault_caught` shows each kind is caught
-    /// on every random design), so I hand [`checked`] the clean layout, as if
-    /// the plant had changed nothing. DRC and LVS pass, `caught` is false,
-    /// and the last line says so; the CLI turns that into a bug report.
+    /// on every random design that has a site for it), so I hand [`checked`]
+    /// the clean layout, as if the plant had changed nothing. DRC and LVS
+    /// pass, `caught` is false, and the last line says so; the CLI turns
+    /// that into a bug report.
     #[test]
     fn a_plant_that_passes_every_check_says_so() {
         let d = parse("(a&b)|~c").unwrap();
@@ -496,9 +500,10 @@ mod tests {
         }
     }
 
-    /// The stuck line's tile is the stuck net's own, on 300 random designs:
-    /// the net the extractor finds under the `X` is the net the `planted:`
-    /// line names. (The hero's tile is pinned as text by
+    /// The stuck line's tile is the stuck net's own, on each of 300 random
+    /// draws that builds and has a stuck site (at least 150 do): the net the
+    /// extractor finds under the `X` is the net the `planted:` line names.
+    /// (The hero's tile is pinned as text by
     /// `hero_break_blocks_word_for_word`.) Without this, a tile computed from
     /// the wrong cell would still draw an `X` and print a plausible line.
     #[test]

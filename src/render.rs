@@ -11,11 +11,13 @@
 //! is tapeout's layout viewer: it paints the routed die in the terminal, one
 //! character per grid tile, and writes the report lines under it.
 //!
-//! It is the last stage of the pipeline, after ATPG. It takes the netlist (for
-//! names), the layout (the geometry) and the notes, and hands back one
-//! `String` that the CLI writes to stdout unchanged. Nothing here decides
-//! whether the chip passes: by the time anything is drawn, the checks have
-//! already run, and the verdict lines only report what they found.
+//! It is the last stage of the pipeline, after ATPG (the factory test: the
+//! fewest input rows that catch every stuck wire). It takes the netlist (for
+//! names), the layout (the geometry), the factory test and the notes, and
+//! hands back one `String` that the CLI writes to stdout unchanged. Nothing
+//! here decides whether the chip passes: by the time anything is drawn, the
+//! checks (DRC on the wiring rules, LVS against the formula) have already
+//! run, and the verdict lines only report what they found.
 //!
 //! # How a tile becomes a glyph
 //!
@@ -183,7 +185,8 @@ pub fn render(report: &Report, color: bool) -> String {
 /// where the fault was planted, the key, a key line of its own for the `X`,
 /// then the `planted:` line, the check lines and the `caught:` line (for
 /// `stuck`, the `tests` line and the test rows come right after
-/// `planted:`). Every line ends in `\n`.
+/// `planted:`). A line that long names push past 80 columns folds, the rest
+/// going on under the message column. Every line ends in `\n`.
 #[must_use]
 pub fn render_break(p: &Planted, color: bool) -> String {
     let mut out = die(&p.netlist, &p.layout, Some(p.mark), color);
@@ -354,9 +357,9 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 ///
 /// The outline is the die's edge. Without it the drawing reads as a wiring
 /// diagram rather than a chip; with it the input and output pins sit on
-/// the edge the way pads do on a real die. It's drawn in
-/// double lines (`╔═╗║╚╝`) because single lines already mean metal here, and
-/// it's dimmed in colour mode so it frames the wires without competing with
+/// the edge the way pads do on a die cut from silicon. It's drawn in double
+/// lines (`╔═╗║╚╝`) because single lines already mean metal here, and it's
+/// dimmed in colour mode so it frames the wires without competing with
 /// them. It is not part of the grid: no tile lies under it.
 ///
 /// `mark` puts `--break`'s `X` on one tile. `color` wraps each run of
@@ -374,8 +377,8 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 /// trailing spaces into a README or a snapshot file.
 ///
 /// Each tile looks through the cells once, so the time is O(w · h · cells):
-/// a die is at most 78 tiles wide and a few dozen tall, with at most 8
-/// cells, so a drawing takes well under a millisecond.
+/// the widest die the property tests build is 78 tiles and the tallest 37,
+/// with at most 8 cells, so a drawing takes well under a millisecond.
 #[must_use]
 pub fn die(n: &Netlist, l: &Layout, mark: Option<(usize, usize)>, color: bool) -> String {
     let (w, h) = (l.grid.width(), l.grid.height());
@@ -647,9 +650,9 @@ pub fn redundant_line(faults: &[String], total: usize) -> Option<String> {
 /// 10, an 8-letter net name and `/0`) and all the same kind, so there is no
 /// better break to look ahead for. A `--break` line is prose, and only
 /// folds when long names push it past 80; its break can then split a phrase
-/// (`at x=16` / `y=4`), which still reads.
-/// I count characters, not bytes, though every word today is ASCII, so the
-/// count stays right if a name ever isn't.
+/// (`at x=16` / `y=4`), which still reads. I count characters, not bytes,
+/// though every word today is ASCII, so the count stays right if a name
+/// ever isn't.
 fn wrap<S: AsRef<str>>(head: &str, words: impl IntoIterator<Item = S>, indent: usize) -> String {
     let mut out = head.to_string();
     let mut col = head.chars().count();

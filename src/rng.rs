@@ -29,10 +29,11 @@
 //! the C form Sebastiano Vigna publishes as `splitmix64.c`
 //! (<https://prng.di.unimi.it/>). It takes any 64-bit value and scrambles it
 //! thoroughly: flipping one input bit flips about half the output bits. I use it
-//! in two places. First, to turn "case number i under base seed s" into an
+//! for two jobs. First, to turn "case number i under base seed s" into an
 //! independent-looking seed, `splitmix64(splitmix64(s) ^ i)`, so neighbouring
-//! cases don't get neighbouring sequences. Second, to initialise the main
-//! generator's state, which fixes xorshift's one weak spot (below).
+//! cases don't get neighbouring sequences (the sweep scrambles its layout
+//! index into a seed too). Second, to initialise the main generator's state,
+//! which fixes xorshift's one weak spot (below).
 //!
 //! [`Rng`] is xorshift64* (Marsaglia's xorshift with Vigna's multiplicative
 //! scrambler on the output). Its state is one `u64`; each step is three

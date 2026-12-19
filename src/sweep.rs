@@ -3,18 +3,22 @@
 //!
 //! # Checking the checkers
 //!
-//! DRC and LVS saying "pass" on every layout the router draws proves very
-//! little on its own: a checker that looked at nothing would say the same.
-//! The negative tests show that a few hand-picked faults are caught. The
-//! sweep goes further and asks the question a chip team asks of its own rule
-//! decks: **is there any small edit to this layout that the checks miss?**
+//! Two checks judge every layout: DRC (design rule checking: no shorts, no
+//! breaks, no stray metal) and LVS (layout versus schematic: the drawn wires
+//! compute the formula). Both saying "pass" on every layout the router draws
+//! proves very little on its own: a checker that looked at nothing would say
+//! the same. The negative tests show that a few hand-picked faults are
+//! caught. The sweep goes further and asks the question a chip team asks of
+//! its own rule decks (the rule files its checkers run): **is there any
+//! small edit to this layout that the checks miss?**
 //!
 //! For one layout it makes every edit of a few simple kinds near the metal
-//! (add or remove each link, add or remove each via, and push a wire off the
-//! edge of the die), plus 64 random edits anywhere on the die. Every edit
-//! starts from the clean layout, so each one is a single fault. Then each
-//! edited layout goes through the same signoff a real run uses, and lands in
-//! exactly one bucket:
+//! (add or remove each link, the piece of wire joining two neighbouring
+//! tiles; add or remove each via, the contact between the two metal layers;
+//! and push a wire off the edge of the die), plus 64 random edits anywhere
+//! on the die. Every edit starts from the clean layout, so each one is a
+//! single fault. Then each edited layout goes through the same signoff a
+//! real run uses (DRC first, then LVS), and lands in exactly one bucket:
 //!
 //! - **caught by DRC**, counted under the rule of the first violation;
 //! - **caught by LVS only**: the wiring is legal, but the chip no longer

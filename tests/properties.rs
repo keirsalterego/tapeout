@@ -400,11 +400,12 @@ fn prop_always_routes_and_passes() {
 }
 
 /// Every kind of `--break` on every accepted case is either caught by a
-/// check or cleanly refused because the chip has no site for it (checked
-/// by [`has_site`], not taken from `plant`'s word), and a
-/// planted short or open is reported on the very tile its `X` marks. A
-/// fault that slips through, a report that points elsewhere, or any other
-/// error fails with the repro line.
+/// check or cleanly refused because the chip has no site for it. For a swap
+/// or a short, [`has_site`] checks the refusal instead of taking `plant`'s
+/// word; for an open or a stuck wire it can't, so the default corpus pins
+/// how many are refused. A planted short or open is reported on the very
+/// tile its `X` marks. A fault that slips through, a report that points
+/// elsewhere, or any other error fails with the repro line.
 ///
 /// The examples get the same test in `src/plant.rs`; this is the claim
 /// "every planted fault is caught" checked on random designs, two-output

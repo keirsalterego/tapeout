@@ -42,7 +42,8 @@
 //! `tapeout verify` runs the self-checks built into the binary (see
 //! `tapeout::verify`); it's a command only as the very first word, so no
 //! formula is ever shadowed. `--break KIND` plants a fault and shows which
-//! check catches it (see `tapeout::plant`).
+//! check catches it (see `tapeout::plant`). A lone `help` or `version` is
+//! read as `--help` or `--version`.
 
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
@@ -55,7 +56,7 @@ use tapeout::plant::{KINDS, kinds_list, plant};
 use tapeout::render::{render, render_break};
 use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify_with};
 
-/// The help text, printed to stdout by `-h` or `--help`.
+/// The help text, printed to stdout by `-h`, `--help` or a lone `help`.
 ///
 /// I keep it as one literal rather than building it line by line: every
 /// character is fixed, including the column the example descriptions start
@@ -145,9 +146,9 @@ static FORMULA: OnceLock<String> = OnceLock::new();
 /// What the command line asked for, once the arguments are read.
 #[derive(Debug, PartialEq, Eq)]
 enum Cmd {
-    /// `-h` or `--help`: print [`HELP`].
+    /// `-h`, `--help` or `help` as the only word: print [`HELP`].
     Help,
-    /// `-V` or `--version`: print [`version_line`].
+    /// `-V`, `--version` or `version` as the only word: print [`version_line`].
     Version,
     /// `tapeout verify`: check `count` random designs drawn from `seed`.
     Verify {
@@ -283,13 +284,13 @@ fn cli() -> i32 {
 /// exit code.
 ///
 /// At the maximum count a run can take 20 s on a slower laptop, and a
-/// terminal that shows nothing for that long looks hung. So when stderr is a terminal, I keep
-/// one line there that says how far it has got, rewritten in place with
-/// `\r` every [`PROGRESS_EVERY`] designs, and blank it out before
-/// the report prints. Only then: in a pipe or a file the `\r`s would pile up
-/// as junk, and stdout carries the report, which has to stay exactly what
-/// the tests and the README pin. A run shorter than one interval never
-/// draws the line.
+/// terminal that shows nothing for that long looks hung. So when stderr is
+/// a terminal, I keep one line there that says how far it has got,
+/// rewritten in place with `\r` every [`PROGRESS_EVERY`] designs, and blank
+/// it out before the report prints. Only then: in a pipe or a file the
+/// `\r`s would pile up as junk, and stdout carries the report, which has to
+/// stay exactly what the tests and the README pin. A run shorter than one
+/// interval never draws the line.
 ///
 /// This is the one write in `cli` that skips [`emit`] and [`report`] (the
 /// panic hook in `main` is the other, outside it). It's cosmetic: a
@@ -396,11 +397,15 @@ fn non_empty(v: Option<OsString>) -> bool {
 ///    one that isn't, and a panic is the one outcome this file never allows.
 ///    The error names the argument's position, not its content, since the
 ///    content is exactly what can't be printed.
-/// 3. Until `--`, an argument starting with `-` is a flag. `--no-color` may
+/// 3. A first word `verify` hands the rest to [`parse_verify`], and `help`
+///    or `version` as the only word means the flag. Anywhere else these
+///    words are formula text, so no formula is ever shadowed.
+/// 4. Until `--`, an argument starting with `-` is a flag. `--no-color` may
 ///    repeat (an alias plus a typed flag is common), `--no-color=…` gets its
-///    own message, and anything else is an unknown option. `--` itself ends
-///    the flags, so `tapeout -- -a` passes `-a` to the parser.
-/// 4. Everything else is formula text. The words are joined with single
+///    own message, `--break KIND` (or `--break=KIND`) may come once, and
+///    anything else is an unknown option. `--` itself ends the flags, so
+///    `tapeout -- -a` passes `-a` to the parser.
+/// 5. Everything else is formula text. The words are joined with single
 ///    spaces, so `tapeout y = a ^ b` works without quotes. An empty argument
 ///    (`tapeout ''`) counts as a word: the user did give a formula, an empty
 ///    one, and the parser explains what's wrong with it.
@@ -888,8 +893,9 @@ fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
 // ANCHOR_END: internal_error_lines
 
 /// The last lines of every bug block (a crash, a refused layout, a failed
-/// `verify`): the repro command, when there is a safe one, and where to
-/// report the bug. The build identity in brackets pins the exact binary.
+/// `verify`, a `--break` fault that got through or lost its site): the
+/// repro command, when there is a safe one, and where to report the bug.
+/// The build identity in brackets pins the exact binary.
 // ANCHOR: bug_tail
 fn bug_tail(repro: Option<String>) -> String {
     let mut text = String::new();
@@ -1451,7 +1457,7 @@ mod tests {
                 if color_enabled(tty, no_color, flag, term, wt, windows) {
                     on.push((term, wt, windows));
                 }
-                // The three conditions with no exception: any one of them
+                // The four conditions with no exception: any one of them
                 // alone turns colour off.
                 if !tty || no_color || flag || term == Some("dumb") {
                     assert!(!color_enabled(tty, no_color, flag, term, wt, windows));

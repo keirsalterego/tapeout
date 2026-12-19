@@ -3,7 +3,10 @@
 //!
 //! The first one is "zero dependencies". It is easy to say and easy to break
 //! by accident: one `cargo add` for a convenience crate, and the binary a
-//! judge downloads is no longer std-only. So the claim is a test.
+//! judge downloads is no longer std-only. So the claim is a test. The others
+//! work the same way: every `tapeout` command in the README runs and exits
+//! as the README says, every test the README cites exists, every claim
+//! bullet names a test, and the line counts are measured from `src/`.
 
 // The helpers here aren't `#[test]` functions, so clippy's "allow unwrap in
 // tests" setting doesn't reach them; a failed unwrap is a failed test.

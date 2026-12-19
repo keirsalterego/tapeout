@@ -374,8 +374,9 @@ mod tests {
     use super::*;
 
     /// Counts the operators in a generated formula: every `~ ! & | ^`.
-    /// The generator never emits `=` except in the `y = ` prefix, so this is
-    /// an exact count of the size it was asked for.
+    /// The generator writes those five characters only as operators (its
+    /// names are `a` to `d`, `y`, `p` and `q`), so this is an exact count of
+    /// the size it was asked for.
     fn operator_count(f: &str) -> u32 {
         let n = f.chars().filter(|c| "~!&|^".contains(*c)).count();
         u32::try_from(n).unwrap()
@@ -405,13 +406,12 @@ mod tests {
         );
     }
 
-    /// Over a few thousand draws the generator uses both NOT spellings, all
-    /// three binary operators, both constants, all four variables, named
-    /// outputs, spaced operators and a binary operator outside every
-    /// parenthesis. Unspaced operators are only loosely pinned, since `&`
-    /// also matches ` & `. A generator that
-    /// silently stopped producing a pinned feature would leave a hole in
-    /// every property test.
+    /// Over 2,000 draws the generator uses both NOT spellings, all three
+    /// binary operators, both constants, all four variables, named outputs,
+    /// spaced operators and a binary operator outside every parenthesis.
+    /// Unspaced operators are only loosely pinned, since `&` also matches
+    /// ` & `. A generator that silently stopped producing a pinned feature
+    /// would leave a hole in every property test.
     #[test]
     fn gen_expr_reaches_every_feature() {
         let mut rng = Rng::new(DEFAULT_SEED);
@@ -520,18 +520,20 @@ mod tests {
         );
     }
 
-    /// Neighbouring cases get unrelated seeds.
+    /// Cases 17 and 18 get different seeds: `case_seed` doesn't ignore the
+    /// index.
     #[test]
     fn case_seeds_differ() {
         assert_ne!(case_seed(DEFAULT_SEED, 17), case_seed(DEFAULT_SEED, 18));
     }
 
     /// The first eight designs from the default seed, asked for sizes 1 to 8
-    /// (the two-output ones pick their own sizes). A seed names a run forever: the README's numbers, every failure's
-    /// rerun command and the book's outputs all assume the same seed draws
-    /// the same formulas on every machine and every later version. So any
-    /// change to the generator, the seed mixing or the RNG under them has to
-    /// show up here, and be a decision, not an accident.
+    /// (the two-output ones pick their own sizes). A seed names a run
+    /// forever: the README's numbers, every failure's rerun command and the
+    /// book's outputs all assume the same seed draws the same formulas on
+    /// every machine and every later version. So any change to the
+    /// generator, the seed mixing or the RNG under them has to show up here,
+    /// and be a decision, not an accident.
     #[test]
     fn default_seed_draws_these_designs() {
         let drawn: Vec<String> = (0..8u64)

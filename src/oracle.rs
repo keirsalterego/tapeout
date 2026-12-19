@@ -20,12 +20,13 @@ use crate::route::{E, Layout, N, S, W};
 /// # Why a second extractor
 ///
 /// The corruption sweep makes thousands of small edits to good layouts. Most
-/// are caught by DRC (a metal edit that DRC passes never fails LVS; the
-/// sweep's module docs say why). The rest pass every check, and for each of
-/// those I have to prove the edit really was harmless, not that the
-/// checkers missed it. "Harmless" means the edit didn't change which pins
-/// are electrically connected. But if I asked the extractor itself, a bug
-/// in the extractor would vouch for itself. So this function re-derives connectivity from
+/// are caught by DRC, the wiring-rule check (a metal edit that DRC passes
+/// never fails LVS, the check against the formula; the sweep's module docs
+/// say why). The rest pass every check, and for each of those I have to
+/// prove the edit really was harmless, not that the checkers missed it.
+/// "Harmless" means the edit didn't change which pins are electrically
+/// connected. But if I asked the extractor itself, a bug in the extractor
+/// would vouch for itself. So this function re-derives connectivity from
 /// scratch, a different way: instead of flood-filling components, it unions
 /// nodes pairwise, one tile at a time.
 ///
