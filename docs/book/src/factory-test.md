@@ -37,7 +37,7 @@ The limits bound the list. At most 4 inputs and 8 gates make at most 12 nets, so
 
 ## All 16 rows at once
 
-To find the rows that catch a fault, the program simulates the circuit with the fault in it and compares the outputs with the good circuit's. One row at a time would work, but there are at most 16 rows, and a `u16` has 16 bits. So one word can hold a net's value on every row at once: bit `r` is the value on row `r`. Input `i` is 1 on the rows whose bit `i` is set, so `a` is `0xAAAA`, `b` is `0xCCCC`, `c` is `0xF0F0` and `d` is `0xFF00`. A NAND of two such words is `!(x & y)`: one machine instruction computes the gate on all 16 rows.
+To find the rows that catch a fault, the program simulates the circuit with the fault in it and compares the outputs with the good circuit's. One row at a time would work, but there are at most 16 rows, and a `u16` has 16 bits. So one word can hold a net's value on every row at once: bit `r` is the value on row `r`. Input `i` is 1 on the rows whose bit `i` is set, so `a` is `0xAAAA`, `b` is `0xCCCC`, `c` is `0xF0F0` and `d` is `0xFF00`. A NAND of two such words is `!(x & y)`: an AND and a NOT compute the gate on all 16 rows at once.
 
 ```rust,noplayground
 {{#include ../../../src/atpg.rs:simulate_rows}}

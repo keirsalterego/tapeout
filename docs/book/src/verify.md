@@ -6,7 +6,7 @@ The claim tapeout makes is about its own checkers: that DRC and LVS really catch
 tapeout verify
 ```
 
-It draws 10,000 random designs, puts every one through six independent checks, sweeps 20 of the layouts with the corruption sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
+It draws 10,000 random designs, puts every one through five independent checks, puts 20 of the layouts through a sixth, the corruption sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
 The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `57f7a65`. Every output block below was pasted from a build of that commit.
 
@@ -22,10 +22,10 @@ verify  10000 random designs from seed 0x5EED
   fault injection agrees with ATPG   10000/10000
   layout edits caught or harmless    20220/20220 on 20 layouts
   skipped as bad input               1686 (851 constant, 553 just a wire, 282 too large)
-verify: PASS  10000 designs · 20220 edits checked · seed 0x5EED · 1.7 s
+verify: PASS  10000 designs · 20220 edits checked · seed 0x5EED · 0.8 s
 ```
 
-That time is from `cargo build --release`. The static musl binary on the release page takes about 2.7 s on the same laptop. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
+That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 1.2 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
 
 The verdict is the last line, as it is for a chip: a reader who sees only the end of the output still sees PASS or FAIL. A count can be given, and a seed:
 
@@ -39,7 +39,7 @@ verify  12 random designs from seed 0x1
   fault injection agrees with ATPG   12/12
   layout edits caught or harmless    12759/12759 on 12 layouts
   skipped as bad input               1 (1 constant, 0 just a wire, 0 too large)
-verify: PASS  12 designs · 12759 edits checked · seed 0x1 · 0.4 s
+verify: PASS  12 designs · 12759 edits checked · seed 0x1 · 0.2 s
 ```
 
 ## The six checks
@@ -81,21 +81,21 @@ The designs come from the same generator the property tests use:
 
 The generator writes text, not syntax trees, so every design goes through the parser exactly as a typed formula would. Three times in four it's one formula of a given size; one time in four it's two named outputs, `p` and `q`, which share input pins, columns and routing gaps, and make LVS and the factory test compare more than one output bit.
 
-Sizes grow across the run, from 1 operator to 8: draw sizes are `1 + accepted · 8 / count`, so the first eighth of the run is one-operator designs and the last eighth is eight. Small first, so if anything is wrong with the simplest cases, the run stops on a design small enough to read.
+Sizes grow across the run, from 1 operator to 8: draw sizes are `1 + accepted · 8 / count`, so in the first eighth of the run every single-output design has one operator and in the last eighth eight, while the two-output designs, a quarter of the draws, get 1 to 4 operators per output wherever they fall. Small first, so if anything is wrong with the simplest cases, the run stops on a design small enough to read.
 
 Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; eight operators with XORs can need more than 8 gates. Those are skipped and counted by reason, 1,686 of the 11,686 draws in the default run: 851 constants, 553 bare wires and 282 too large. But only those, and only when the refusal is true. `refusal_holds` checks each one on the formula's own truth table: a constant must hold on every row, a wire must equal its input on every row. A synthesis bug that folded real logic away would fail check 1, not hide in the count. (Too large can't be checked without building the design, so the draw budget below is what catches a flood of those.) `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
 
-That rule came out of a review. The silent-failure review agent found that `verify` used to skip *every* error as bad input. A parser that started refusing valid formulas would then have shown up only as a slightly larger skipped count, under a PASS. Commit `4103066` narrowed it, and `only_fair_rejections_are_skipped` checks that a parse error, a name clash and a fifth input each fail check 1 rather than being skipped.
+That rule came out of a review. A review agent I ran to look for silent failures, alongside the three the AI-tools chapter lists, found that `verify` used to skip *every* error as bad input. A parser that started refusing valid formulas would then have shown up only as a slightly larger skipped count, under a PASS. Commit `4103066` narrowed it, and `only_fair_rejections_are_skipped` checks that a parse error, a name clash and a fifth input each fail check 1 rather than being skipped.
 
 Draws are bounded too. If the generator ever produced nothing but refusals, the run stops after 64 draws per requested design and reports the shortfall as a failure of the first check, rather than looping forever.
 
 ## Which layouts get swept
 
-The corruption sweep is where almost all of the run's time goes: about a thousand edits per layout. Sweeping all 10,000 layouts would take minutes, so 20 are swept. Which 20 matters. The first 20 accepted designs would all be one-operator chips, since sizes grow across the run, and a sweep of 20 tiny dies says little about the big ones. So `swept_here` picks accepted designs number `⌊i · count / 20⌋` for `i` from 0 to 19, spread evenly across the run and so across every size. With 20 or fewer designs, every one is swept. `swept_layouts_are_spread_across_sizes` pins the spacing: on a run of 300, designs 0, 15, 30 and so on up to 285.
+The corruption sweep is the expensive check: about a thousand edits per layout. Sweeping all 10,000 layouts would take minutes, so 20 are swept. Which 20 matters. The first 20 accepted designs would all be drawn at size 1, mostly one-operator chips, since sizes grow across the run, and a sweep of 20 tiny dies says little about the big ones. So `swept_here` picks accepted designs number `⌊i · count / 20⌋` for `i` from 0 to 19, spread evenly across the run and so across every size. With 20 or fewer designs, every one is swept. `swept_layouts_are_spread_across_sizes` pins the spacing: on a run of 300, designs 0, 15, 30 and so on up to 285.
 
 ## One seed, one run
 
-Design number `i` is drawn from a generator seeded with `case_seed(seed, i)`, which is `splitmix64(splitmix64(seed) ^ i)`. splitmix64 is a fixed scrambling function: flipping one bit of its input flips about half the bits of its output, so neighbouring draws get unrelated designs, and the same seed and index give the same design on every machine, forever. The inner scramble is there for neighbouring *seeds*. The hostile review found that with a bare `seed ^ i`, seed 1 drew exactly seed 0's designs in pairwise-swapped order (`0 ^ 1` is `1 ^ 0`), so a judge running `--seed 1` after `--seed 0` would have rechecked the same 10,000 designs; `neighbouring_bases_share_no_cases` checks that the first thousand of each don't overlap at all. The default seed is `0x5EED`, the same as the property tests'.
+Design number `i` is drawn from a generator seeded with `case_seed(seed, i)`, which is `splitmix64(splitmix64(seed) ^ i)`. splitmix64 is a fixed scrambling function: flipping one bit of its input flips about half the bits of its output, so neighbouring draws get unrelated designs, and the same seed and index give the same design on every machine, forever. The inner scramble is there for neighbouring *seeds*. The hostile tester found that with a bare `seed ^ i`, seed 1 drew exactly seed 0's designs in pairwise-swapped order (`0 ^ 1` is `1 ^ 0`), so a judge running `--seed 1` after `--seed 0` would have rechecked the same 10,000 designs; `neighbouring_bases_share_no_cases` checks that the first thousand of each don't overlap at all. The default seed is `0x5EED`, the same as the property tests'.
 
 So two numbers, the count and the seed, name exactly one run. The count matters as well as the seed, because it sets the size schedule and which layouts get swept. `verify_same_seed_same_output` in `tests/cli.rs` runs the binary twice with the same arguments and checks the output is byte for byte identical once the time at the end is removed, then once with another seed and checks the edit count differs, so a CLI that ignored `--seed` would fail it too.
 
@@ -127,7 +127,7 @@ The cap is 100,000 so that a typo like `verify 3000000000` is refused instead of
 
 ## Why 10,000
 
-I measured release builds on my laptop: the 20-layout sweep costs about 0.3 s whatever the count, and each design adds about 0.1 ms. So 10,000 designs take 1.7 s from a source build, and 2.7 s with the static release binary. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000`, about 13 s from a source build and 20 s with the static binary. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks`).
+I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s whatever the count, and each design adds well under a tenth of a millisecond. So 10,000 designs take 0.8 s from a source build, and 1.2 s with the static release binary; the older laptop I started on takes about twice as long. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000` takes about 6 s from a source build on my laptop, and up to 20 s on a slower one. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks`).
 
 ## How it's tested
 

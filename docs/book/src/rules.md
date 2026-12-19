@@ -12,7 +12,7 @@ These are the limits a user meets. tapeout checks the length before anything els
 |---|---|---|
 | 1 | Formula length | at most 256 bytes |
 | 2 | Nesting depth | at most 32; every `(` and every `~` or `!` counts one level |
-| 3 | Names | a lowercase letter, then lowercase letters, digits or `_`; at most 8 characters (`a1` and `b0` are fine) |
+| 3 | Names | a lowercase letter, then lowercase letters, digits or `_`; at most 8 characters (`a1` and `b0` are fine); `n` followed only by digits is later reserved for the chip's internal wires |
 | 4 | Outputs | one for now; a two-output design such as a full adder is planned, with every output named |
 | 5 | Distinct inputs | at most 4 |
 | 6 | Gates after synthesis | at most 8 |
@@ -51,9 +51,9 @@ These are in `Cargo.toml`, `clippy.toml` and `src/lib.rs` from the very start of
 | `clippy::unwrap_used`, `clippy::expect_used` | deny | `unwrap()` and `expect()` panic on `None` or `Err`. Outside tests, every failure has to become an error value with a message. |
 | `clippy::print_stdout`, `clippy::print_stderr` | deny | `println!` and `eprintln!` panic when the write fails, for example when stdout is a pipe whose reader has gone away, or a full disk. All output goes through `writeln!` instead, which hands the failure back as an error I can handle. |
 | `clippy::too_many_lines` | warn, above 60 lines | every function fits on one screen and reads top to bottom. Clippy's default threshold is 100; `clippy.toml` lowers it to 60. |
-| `missing_docs` | warn, in `src/lib.rs` | every public item in the library has a doc comment. |
+| `missing_docs`, `clippy::missing_docs_in_private_items` | deny, in `Cargo.toml` (since `3910804`; on day zero it was `#![warn(missing_docs)]` in `src/lib.rs`) | every item, public or private, has a doc comment. |
 
-None of the five clippy lints is on by default; `Cargo.toml` turns each one on. CI runs clippy with `-D warnings`, which turns every warning into an error there, so the two lints set to "warn" still fail the build.
+None of these clippy lints is on by default; `Cargo.toml` turns each one on. CI runs clippy with `-D warnings`, which turns every warning into an error there, so `too_many_lines`, the one set to "warn", still fails the build.
 
 Tests are the exception for `unwrap` and `expect`: `clippy.toml` allows them in tests, because a panic inside a test is a failing test, which is exactly what should happen.
 
@@ -88,7 +88,7 @@ The model is the same as for this book: Philipp Oppermann's posts, which teach t
 
 ### Size
 
-At most 3,500 lines of code in `src/`, at most 500 in any one module, and at most 60 in any one function. Lines of code means what `tokei` counts as code, so comments and blank lines are free. The function limit is the clippy lint above and is checked on every push; the others I check with `tokei` during the build. I want a program a judge can read end to end.
+Before kickoff I set myself at most 3,500 lines of code in `src/`, at most 500 in any one module, and at most 60 in any one function, counting only code outside the tests, so comments, blank lines and tests are free. The function limit is the clippy lint above, and every push checks it. The module limit held: the largest, `src/main.rs`, has 458 lines of code outside its tests. The total didn't. `src/` ended with 3,992 lines of code outside tests, and commit `b22f4b4` brought it back under 4,000; the README's code tour gives the command, and `readme_line_counts_match_the_code` keeps that number measured. I want a program a judge can read end to end.
 
 ### No clocks in tests
 

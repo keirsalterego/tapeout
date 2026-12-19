@@ -13,11 +13,11 @@ The top is the part most judges will read, so it carries the most weight:
 - **One line of pitch**: "Formula in, chip out, proof attached."
 - **One paragraph on why this is the Precision lane**: a chip can't be patched after it's made, so chip design checks every layout twice, against its wiring rules and against its schematic, and tapeout does both and then checks the checkers.
 - **What a proof means here**: every proof is by exhaustion, at most 16 input rows and every smaller test set tried, and that's why the limits are 4 inputs and 8 gates. I put the limits next to the claim because the limits are what make it true.
-- **The judge's 2-minute path**: one `curl` line that downloads the binary for the judge's machine, then the running example, `--break swap`, `verify`, `cargo test`, and six commands that try to break it, each with a comment saying what it should do.
+- **The judge's 2-minute path**: a `git clone`, one `curl` line that downloads the binary for the judge's machine into the clone, then the running example, `--break swap`, `verify`, `cargo test`, and six commands that try to break it, each with a comment saying what it should do.
 
-The six attack commands are there because the Precision lane's judges will try to break the program anyway, and I'd rather they start from the inputs I already know are handled: an empty formula, five inputs, a typographic quote pasted from a document, `-a`, an unclosed bracket, and a constant. Each one shows an error with a column and a hint, and each exits 1.
+The six attack commands are there because the Precision lane's judges will try to break the program anyway, and I'd rather they start from the inputs I already know are handled: an empty formula, five inputs, a typographic quote pasted from a document, `-a`, an unclosed bracket, and a constant. Each one exits 1 with an error and a hint, and the three that point at a place in the formula, the empty one, the quote and the bracket, give its column with a caret under it.
 
-The full "Try to break it" table further down lists 29 attacks in six groups (empty, malformed, huge, ambiguous, the environment, and the one that needs both checks), each with what happens and the test that proves it. It's the table I'd want to see as a judge: not "we handle errors well", but every hostile input I could think of and the test name that pins its behaviour.
+The full "Try to break it" table further down lists 37 attacks in six groups (empty, malformed, huge, ambiguous, the environment, and the one that needs both checks), each with what happens and the test that proves it. It's the table I'd want to see as a judge: not "we handle errors well", but every hostile input I could think of and the test name that pins its behaviour.
 
 ## Every claim ends in a test name
 
@@ -25,7 +25,7 @@ The README makes a lot of specific claims: zero dependencies, that the picture i
 
 A test name in prose is only worth something if the test exists. Tests get renamed while a project moves fast, and a README that still cites a test's old name is making a claim nobody checks. So the README's own bold line says what keeps it honest, and two tests in `tests/repo.rs` do it.
 
-**`readme_claims_name_real_tests`** collects every name the README cites: each backticked name after `test:` or `tests:`, and each backticked name in the last column of a table row. A name counts if it looks like a Rust function name, lowercase with an underscore. Then it reads every `.rs` file under `src/` and `tests/` and fails if any cited name has no `fn name(` anywhere. It also fails if it finds fewer than 30 names, so a change to the README's format that made the collector find nothing can't pass by checking nothing.
+**`readme_claims_name_real_tests`** collects every name the README cites: each backticked name after `test:` or `tests:`, and each backticked name in the last column of a table row. A name counts if it looks like a Rust function name, lowercase with an underscore. Then it reads the `.rs` files in `src/`, its test submodules (`src/render`, `src/drc`, `src/lvs`, `src/corrupt`) and `tests/`, and fails if any cited name has no `fn name(` in them. It also fails if it finds fewer than 30 names, so a change to the README's format that made the collector find nothing can't pass by checking nothing.
 
 **`readme_examples_run`** runs the README's commands. It walks the README's shell code blocks (`sh`, `bash`, `console`, `powershell`, `bat`), takes every line that starts with `tapeout `, `./tapeout ` or `.\tapeout.exe `, splits it into words the way `sh` would for the quoting the README uses, and runs the real binary with those words. A trailing comment like `# exit 1: expected operand at column 1` sets the expected exit code; no such comment means 0. Lines in `text` blocks are output, not commands, so they're skipped. `verify` lines are skipped too, because one run takes a second or two and `verify` has its own tests. It fails if it found fewer than 8 commands.
 
@@ -35,9 +35,9 @@ The bold line itself was corrected by a review. The fresh-clone review agent, re
 
 ## Evidence, with the commit it was measured at
 
-The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.4% of lines; CI fails below 97%), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the die-size histogram, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
+The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score with every survivor explained, the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 113 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
 
-The numbers carry the commit they were measured at, `81400c8` for most of them and `46b640b` for the soak, because the code kept moving after I measured. By `57f7a65` there were more tests than the Evidence section counts: `tests/cli.rs` had gained `fuzz_cli_args`, and `tests/properties.rs` `prop_every_planted_fault_caught`. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
+The numbers carry the commit they were measured at, `f31efbd` for all of them except the mutation score, one 40-minute run at `304a088`, because the code kept moving after I measured. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
 
 ## Platform notes
 
