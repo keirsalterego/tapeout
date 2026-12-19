@@ -250,7 +250,7 @@ fn plant_stuck(n: Netlist, l: Layout, extracted: &Netlist) -> Result<Planted, Er
     let (rows, first_fail) = stuck_rows(extracted, fault, &a.tests);
     let label = fault.name(extracted);
     let mut lines = vec![
-        planted_stuck(&extracted.net_name(net), fault.stuck_at),
+        planted_stuck(&extracted.net_name(net), mark, u8::from(fault.stuck_at)),
         tests_line(extracted, &a.tests),
     ];
     lines.extend(rows);
@@ -330,11 +330,13 @@ fn planted_swap(a: &str, b: &str, cell: usize, kind: GateKind) -> String {
     )
 }
 
-/// The `planted:` line for `--break stuck`: the net and the value it is
-/// stuck at.
+/// The `planted:` line for `--break stuck`: the net, the tile the `X` marks
+/// (the output pin of the gate that drives it), and the value it is stuck
+/// at, 0 or 1. An internal net like `n3` is drawn nowhere by name, so the
+/// tile is the only way to find it on the die.
 #[must_use]
-fn planted_stuck(net: &str, value: bool) -> String {
-    format!("planted: net {net} stuck at {}", u8::from(value))
+fn planted_stuck(net: &str, (x, y): (usize, usize), value: u8) -> String {
+    format!("planted: net {net} (x={x} y={y}) stuck at {value}")
 }
 
 /// The last line of a `--break` run whose fault was found: `what` is the
@@ -367,7 +369,7 @@ mod tests {
                 planted_short("a", "b", (0, 5)),
                 planted_open("a", (3, 1)),
                 planted_swap("a", "b", 0, GateKind::Nand2),
-                planted_stuck("n3", false),
+                planted_stuck("n3", (11, 6), 0),
                 caught("short", "DRC"),
                 caught("swap", "LVS (structural)"),
                 caught("stuck wire n3/0", "the factory test"),
@@ -377,7 +379,7 @@ mod tests {
                 "planted: a short between nets a and b at x=0 y=5",
                 "planted: a cut in net a at x=3 y=1",
                 "planted: nets a and b swapped on cell 0 (ND2) pins A and B",
-                "planted: net n3 stuck at 0",
+                "planted: net n3 (x=11 y=6) stuck at 0",
                 "caught: the planted short was found by DRC",
                 "caught: the planted swap was found by LVS (structural)",
                 "caught: the planted stuck wire n3/0 was found by the factory test",
@@ -454,7 +456,7 @@ mod tests {
         assert_eq!(
             stuck.lines,
             [
-                "planted: net n3 stuck at 0",
+                "planted: net n3 (x=11 y=6) stuck at 0",
                 "tests (a b c): 000 101 011 111",
                 "test 1 of 4 (000): out should be 1, chip gives 1  ok",
                 "test 2 of 4 (101): out should be 0, chip gives 1  FAIL",

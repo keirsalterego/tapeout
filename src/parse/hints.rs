@@ -218,7 +218,7 @@ pub(super) fn syntax(col: usize, msg: String, hint: impl Into<String>) -> Error 
 /// The `n<digits>` names are the names every report gives the chip's internal wires (see
 /// `Netlist::net_name`): the output of gate 3 is `n3`. If an input could
 /// be called `n3` too, two different wires would print with one label, and
-/// a line like `planted: net n3 stuck at 0` could mean either. The checks
+/// a line like `planted: net n3 (x=11 y=6) stuck at 0` could mean either. The checks
 /// themselves compare net numbers, not names, so they'd still be right;
 /// it's the report that would lie, and the report is what a reader trusts.
 /// Renaming the internal wires instead would change every drawing and test

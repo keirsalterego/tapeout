@@ -161,7 +161,7 @@ c ║────●                  ║
   ╚═══════════════════════╝
 key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
      X the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)
-planted: net n3 stuck at 0
+planted: net n3 (x=11 y=6) stuck at 0
 tests (a b c): 000 101 011 111
 test 1 of 4 (000): out should be 1, chip gives 1  ok
 test 2 of 4 (101): out should be 0, chip gives 1  FAIL

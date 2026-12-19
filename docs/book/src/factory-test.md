@@ -98,7 +98,7 @@ A test set is only worth something if it fails a broken chip. `--break stuck`, f
 
 ```text
 $ tapeout --no-color '(a&b)|~c' --break stuck
-planted: net n3 stuck at 0
+planted: net n3 (x=11 y=6) stuck at 0
 tests (a b c): 000 101 011 111
 test 1 of 4 (000): out should be 1, chip gives 1  ok
 test 2 of 4 (101): out should be 0, chip gives 1  FAIL
