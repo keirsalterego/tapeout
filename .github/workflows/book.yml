@@ -30,6 +30,9 @@ jobs:
   deploy:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    # Every job here takes under a minute; 10 lets a hung step fail fast
+    # instead of holding a runner for GitHub's default 6 hours.
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

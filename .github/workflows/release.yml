@@ -32,6 +32,9 @@ jobs:
           - { os: macos-latest, target: x86_64-apple-darwin, asset: tapeout-Darwin-x86_64 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: tapeout-Windows-x86_64.exe }
     runs-on: ${{ matrix.os }}
+    # Every job here takes under a minute; 10 lets a hung step fail fast
+    # instead of holding a runner for GitHub's default 6 hours.
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
@@ -64,6 +67,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -101,6 +105,7 @@ jobs:
           - { os: macos-15-intel, asset: tapeout-Darwin-x86_64 }
           - { os: windows-latest, asset: tapeout-Windows-x86_64.exe }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
