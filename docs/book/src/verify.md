@@ -127,7 +127,7 @@ The cap is 100,000 so that a typo like `verify 3000000000` is refused instead of
 
 ## Why 10,000
 
-I measured release builds on my laptop: the 20-layout sweep costs about 0.3 s whatever the count, and each design adds about 0.1 ms. So 10,000 designs take 1.7 s from a source build, and 2.7 s with the static release binary. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000`.
+I measured release builds on my laptop: the 20-layout sweep costs about 0.3 s whatever the count, and each design adds about 0.1 ms. So 10,000 designs take 1.7 s from a source build, and 2.7 s with the static release binary. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000`, about 13 s from a source build and 20 s with the static binary. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks`).
 
 ## How it's tested
 

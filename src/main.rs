@@ -52,7 +52,7 @@ use tapeout::generate::parse_seed;
 use tapeout::parse::parse;
 use tapeout::plant::{KINDS, kinds_list, plant};
 use tapeout::render::{render, render_break};
-use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify};
+use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify_with};
 
 /// The help text, printed to stdout by `-h` or `--help`.
 ///
@@ -233,11 +233,7 @@ fn cli() -> i32 {
     let run = match parse_args(&args) {
         Ok(Cmd::Help) => return emit(HELP),
         Ok(Cmd::Version) => return emit(&format!("{}\n", version_line())),
-        Ok(Cmd::Verify { count, seed }) => {
-            let v = verify(count, seed);
-            let printed = emit(&verify::report(&v));
-            return verify_exit(&v, printed, &mut io::stderr());
-        }
+        Ok(Cmd::Verify { count, seed }) => return run_verify(count, seed),
         Ok(Cmd::Run {
             formula,
             no_color,
@@ -287,6 +283,63 @@ fn cli() -> i32 {
             &mut io::stderr(),
         ),
     }
+}
+
+/// `tapeout verify`: runs the designs, prints the report, and returns the
+/// exit code.
+///
+/// At the maximum count a run takes 13 to 20 s, and a terminal that shows
+/// nothing for that long looks hung. So when stderr is a terminal, I keep
+/// one line there that says how far it has got, rewritten in place with
+/// `\r` every [`PROGRESS_EVERY`] designs, and blank it out before
+/// the report prints. Only then: in a pipe or a file the `\r`s would pile up
+/// as junk, and stdout carries the report, which has to stay exactly what
+/// the tests and the README pin. A run shorter than one interval never
+/// draws the line.
+///
+/// This is the one write that skips [`emit`] and [`report`]. It's cosmetic:
+/// a progress line that can't be written must not change the exit code, so
+/// its write errors are dropped, and the report after it still goes through
+/// [`emit`] as usual.
+fn run_verify(count: u64, seed: u64) -> i32 {
+    let mut err = io::stderr();
+    let every = if err.is_terminal() { PROGRESS_EVERY } else { 0 };
+    let v = verify_drawing(count, seed, every, &mut err);
+    let printed = emit(&verify::report(&v));
+    verify_exit(&v, printed, &mut err)
+}
+
+/// How often the progress line moves, in designs: about a fifth of a second
+/// of work at release speed, so the line visibly moves and redrawing it
+/// costs nothing. A run shorter than this never draws it.
+const PROGRESS_EVERY: u64 = 1000;
+
+/// Runs the designs, drawing the progress line into `err` every `every`
+/// designs (0: never), and blanks it out at the end if it drew one.
+///
+/// It's apart from [`run_verify`] so a test can hand it a buffer and a short
+/// interval: the real interval only fires on a run too slow for a unit test,
+/// and the real stderr is only a terminal when nobody is testing.
+fn verify_drawing(count: u64, seed: u64, every: u64, err: &mut impl Write) -> verify::Verification {
+    let mut drew = false;
+    let v = verify_with(count, seed, every, |done| {
+        drew = true;
+        err.write_all(progress_line(done, count).as_bytes()).ok();
+    });
+    if drew {
+        // Spaces over the longest line this run can draw, then back to the
+        // start, so the report begins on a clean line. Spaces rather than
+        // the erase-line escape, which a few Windows consoles print as text.
+        let blank = " ".repeat(progress_line(count, count).len() - 1);
+        err.write_all(format!("\r{blank}\r").as_bytes()).ok();
+    }
+    v
+}
+
+/// The progress line [`run_verify`] draws, `\r` first so each one
+/// overwrites the last.
+fn progress_line(done: u64, count: u64) -> String {
+    format!("\rverify  {done} of {count} designs")
 }
 
 /// The exit code after a `verify` report reached stdout (`printed` is
@@ -1436,13 +1489,37 @@ mod tests {
         assert!(HELP.contains(&format!("(default {DEFAULT_N}, ")));
     }
 
+    /// The `verify` progress line: one per interval, each starting with `\r`
+    /// so it overwrites the last, then spaces over the longest one and a
+    /// last `\r`, so the report starts on a clean line. Nothing at all when
+    /// the interval is 0 (stderr isn't a terminal) or longer than the run.
+    #[test]
+    fn verify_progress_draws_then_blanks() {
+        let mut err = Vec::new();
+        let v = verify_drawing(3, 1, 1, &mut err);
+        assert!(v.failure.is_none());
+        assert_eq!(
+            String::from_utf8(err).unwrap(),
+            format!(
+                "\rverify  1 of 3 designs\rverify  2 of 3 designs\
+                 \rverify  3 of 3 designs\r{}\r",
+                " ".repeat("verify  3 of 3 designs".len())
+            )
+        );
+        for every in [0, 4] {
+            let mut err = Vec::new();
+            verify_drawing(3, 1, every, &mut err);
+            assert!(err.is_empty(), "every {every}");
+        }
+    }
+
     /// The two failures sound checkers never produce, a `verify` design
     /// that fails a check and a `--break` fault nothing catches, still get
     /// exit 2 and a bug block whose repro reruns exactly that command, even
     /// when stdout failed as well.
     #[test]
     fn unreachable_failures_still_report() {
-        let mut v = verify(1, 1);
+        let mut v = verify::verify(1, 1);
         v.failure = Some(tapeout::verify::Failure::Check {
             draw: 0,
             formula: "a&b".to_owned(),

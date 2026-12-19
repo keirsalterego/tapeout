@@ -247,7 +247,6 @@ Colour turns off for a pipe or a file, with `NO_COLOR` set, with `TERM=dumb`, an
 - No tautology detection: `a & 0` folds to a constant and is refused, but `a & ~a` is built, with a note that its output is always 0. Likewise `a & a` is built, with a note that it always equals input a, while `a & 1` folds to a wire and is refused.
 - Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (one fault per net, plus one per fan-out branch) on this netlist, not for the formula in general.
 - Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns; the designs on this page all fit 80 × 40 (test: `showcase_fits_80x40`).
-- `tapeout verify` prints its report only when every design has run, with no progress line. At the default 10,000 that's 2 to 3 s; at the maximum, 100,000, it's about 13 s from a source build and 20 s with the static release binary.
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency.
 - A closed stdout (`>&-`) behaves like `> /dev/null`: Rust's runtime reopens a closed standard stream on `/dev/null` before `main` runs, so there's no error to report (test: `closed_stdout_behaves_like_dev_null`).
 

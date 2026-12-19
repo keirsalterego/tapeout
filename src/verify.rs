@@ -141,6 +141,23 @@ pub enum Failure {
 /// `Failure::Starved`, rather than loop forever.
 #[must_use]
 pub fn verify(count: u64, seed: u64) -> Verification {
+    verify_with(count, seed, 0, |_| {})
+}
+
+/// [`verify`], calling `progress(done)` each time the number of accepted
+/// designs reaches a multiple of `every`; with `every` 0, never.
+///
+/// The library prints nothing itself (clippy denies `print_stderr` here), so
+/// whoever wants a progress line passes a closure that draws it: the CLI
+/// does, and only when stderr is a terminal. Skipped draws don't count,
+/// because `done` is meant to sit next to `count` in a line like `4000 of
+/// 10000`.
+pub fn verify_with(
+    count: u64,
+    seed: u64,
+    every: u64,
+    mut progress: impl FnMut(u64),
+) -> Verification {
     let start = Instant::now();
     let mut v = Verification {
         count,
@@ -165,7 +182,12 @@ pub fn verify(count: u64, seed: u64) -> Verification {
         let size = 1 + u32::try_from(accepted * 8 / count).unwrap_or(7);
         let formula = gen_design(&mut Rng::new(case_seed(seed, draw)), size);
         match check_design(&formula, &mut v, swept_here(accepted, count)) {
-            Some(Ok(())) => accepted += 1,
+            Some(Ok(())) => {
+                accepted += 1;
+                if accepted.checked_rem(every) == Some(0) {
+                    progress(accepted);
+                }
+            }
             Some(Err(check)) => {
                 v.failure = Some(Failure::Check {
                     draw,
