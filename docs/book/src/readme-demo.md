@@ -56,22 +56,25 @@ cargo build --release && vhs docs/demo.tape
 
 vhs is a tool run from outside the project. Like the coverage and mutation tools, it never becomes a dependency.
 
-The script has three beats, about 25 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
+The script has three beats, about 30 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
 
 1. **"a full adder: 1+1+1 = 11 in binary. s = sum, co = carry"**, then `tapeout 's = a^b^c; co = a&b | c&(a^b)'`. I chose the full adder over the running example because it's a design a viewer can check in their head: two outputs, the sum and the carry, and 1+1+1 is 3, binary 11.
-2. **"now short two wires on purpose"**, then the same formula with `--break short`. The X appears at the left edge, between the `a` and `b` pins, and the verdict lines end:
+2. **"now swap two wires: legal metal, wrong pins"**, then the same formula with `--break swap`. The X appears on the wire into the first XOR's A pin, and the verdict lines end:
 
    ```text
-   planted: a short between nets a and b at x=0 y=9
-   DRC   FAIL     SHORT at x=0 y=9: one piece of metal touches nets a and b
-   LVS   not run  the layout failed DRC
-   ATPG  not run  the layout failed DRC
-   caught: the planted short was found by DRC
+   planted: nets a and b swapped on cell 0 (XR2) pins A and B at x=7 y=8
+   DRC   pass     wiring rules: 0 violations
+   LVS   FAIL     structural: cell 0 (XR2) pin A: expected net a, found net b
+                  (functional check passes: XOR is symmetric)
+   ATPG  not run  the layout failed LVS
+   caught: the planted swap was found by LVS (structural)
    ```
+
+   I chose the swap over a short because a short is the fault every wiring check catches. A swap is legal metal, so DRC passes it, and an XOR gives the same answer either way round, so even the functional check passes. Only the structural check, pin by pin, sees it. (The GIF before commit `8f1a645` showed `--break short`; the H26 fresh-clone review pointed out that it hid the one fault only LVS can catch.)
 
 3. **"now it checks itself on 20 random chips"**, then `tapeout verify 20`: six check lines and PASS.
 
-That's the README's argument in three beats: it builds a chip, its checks catch a broken one, and the checks themselves are checked. The window is 960 × 880 pixels, with a 16-point font and the Catppuccin Mocha theme.
+That's the README's argument in three beats: it builds a chip, its checks catch a broken one that looks fine, and the checks themselves are checked. The window is 960 × 880 pixels, with a 16-point font and the Catppuccin Mocha theme.
 
 The setup at the start of the script is hidden: it puts the freshly built release binary on the `PATH` and sets a plain `$ ` prompt, so the recording shows `tapeout`, the command a judge would type, and not a path into `target/release`.
 

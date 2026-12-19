@@ -1,7 +1,7 @@
 # The README's GIF. Regenerate it from the repo root with:
 #   cargo build --release && vhs docs/demo.tape
-# Three beats, about 25 seconds: a full adder, a planted short caught by DRC,
-# and the self-checks.
+# Three beats, about 30 seconds: a full adder, a planted swap that passes DRC
+# and only LVS catches, and the self-checks.
 
 Output docs/demo.gif
 
@@ -30,12 +30,12 @@ Hide
 Type "clear"
 Enter
 Show
-Type "# now short two wires on purpose"
+Type "# now swap two wires: legal metal, wrong pins"
 Enter
-Type "tapeout 's = a^b^c; co = a&b | c&(a^b)' --break short"
+Type "tapeout 's = a^b^c; co = a&b | c&(a^b)' --break swap"
 Sleep 400ms
 Enter
-Sleep 5s
+Sleep 7s
 
 Hide
 Type "clear"

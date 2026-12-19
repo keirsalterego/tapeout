@@ -8,7 +8,7 @@ Every proof here is by exhaustion: at most 16 input rows, and every smaller test
 
 One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use.
 
-![tapeout drawing a full adder, catching a planted short, and running its self-checks](docs/demo.gif)
+![tapeout drawing a full adder, catching two swapped wires that only LVS can see, and running its self-checks](docs/demo.gif)
 
 Every claim below about what tapeout does ends in a test name, and a test fails if that name doesn't exist. Every `tapeout` command in a shell block is run by the suite and must exit as its comment says; `verify` runs on 3 designs there, to stay fast (tests: `readme_claims_name_real_tests`, `claim_bullets_name_tests`, `readme_examples_run`, `verify_small_n`).
 
