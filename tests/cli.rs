@@ -897,6 +897,41 @@ fn multiple_args_are_joined() {
     assert!(r.stdout.contains("computes your formula (pins + 4/4 rows)"));
 }
 
+/// A panic anywhere prints the bug block and exits 2: no Rust backtrace,
+/// and not the 101 a panicking `main` would give. Nothing an input does
+/// panics, so a debug build of tapeout (the one `cargo test` runs) panics on
+/// purpose when `TAPEOUT_TEST_PANIC` is set, right after storing the
+/// formula; a release build has no such switch, so this test is debug-only.
+#[cfg(debug_assertions)]
+#[test]
+fn a_panic_prints_the_bug_block_and_exits_2() {
+    // Not through `finish`, which fails any run that crashed: crashing is
+    // the point here.
+    let out = tapeout_cmd()
+        .env("TAPEOUT_TEST_PANIC", "1")
+        .arg("a&b")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(out.stdout.is_empty());
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(
+        lines[0],
+        "internal error: tapeout crashed (a bug in tapeout, not in your formula)"
+    );
+    assert!(
+        lines[1].starts_with("  at src/main.rs:")
+            && lines[1].ends_with(": TAPEOUT_TEST_PANIC is set"),
+        "{stderr}"
+    );
+    assert!(
+        lines[2].starts_with("  repro: tapeout 'a&b'   (tapeout "),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("RUST_BACKTRACE"), "{stderr}");
+}
+
 /// `NO_COLOR=1` (no-color.org) keeps escape codes out of stdout.
 #[test]
 fn no_color_env() {

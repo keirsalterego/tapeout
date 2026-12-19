@@ -146,7 +146,7 @@ One module per stage, each a function from the last stage's output to its own:
 
 ## Try to break it
 
-Every row below is a test. Every user error exits 1 with a hint saying how to fix the input, and a parse error also points at its column with a caret, except the four about the formula as a whole: too long, nested too deep, too many inputs, and an input named `out` while the output has no name; nothing a user types makes tapeout panic, and a panic anywhere would print a bug report and exit 2, never a Rust backtrace.
+Every row below is a test. Every user error exits 1 with a hint saying how to fix the input, and a parse error also points at its column with a caret, except the four about the formula as a whole: too long, nested too deep, too many inputs, and an input named `out` while the output has no name; nothing a user types makes tapeout panic, and a panic anywhere would print a bug report and exit 2, never a Rust backtrace (test: `a_panic_prints_the_bug_block_and_exits_2`, which makes a debug build panic on purpose).
 
 | Attack | What happens | Test |
 |---|---|---|

@@ -248,6 +248,16 @@ fn cli() -> i32 {
     };
     let (formula, no_color, brk, dashes) = run;
     let formula = FORMULA.get_or_init(move || formula);
+    // Nothing a user can type makes tapeout panic, so without this switch
+    // the hook and `catch_unwind` in `main` would only ever be read, never
+    // run. `a_panic_prints_the_bug_block_and_exits_2` sets it to watch a
+    // real panic come out as the bug block and exit 2. It's here, after the
+    // formula is stored, so the block can name the formula. Debug builds
+    // only: a release build, the one anybody runs, has no such switch.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("TAPEOUT_TEST_PANIC").is_some() {
+        panic!("TAPEOUT_TEST_PANIC is set");
+    }
     let color = color_enabled(
         io::stdout().is_terminal(),
         non_empty(std::env::var_os("NO_COLOR")),
