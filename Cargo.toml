@@ -37,7 +37,8 @@ opt-level = 1
 inherits = "release"
 lto = true
 # Judges download this binary, so I drop the symbols. I measured the static
-# Linux build at 485 KB before and 398 KB after, with no behaviour change.
+# Linux build (musl, the release asset) at 2,533,392 bytes before and 692,816
+# after, with no behaviour change (19 Dec, Rust 1.98.1).
 strip = true
 
 # The spell checker (typos) reads the standard-cell names ND2, NR2 and XR2 as

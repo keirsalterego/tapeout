@@ -333,7 +333,7 @@ Go back to the table and look for faults that only one pattern detects.
 
 So three patterns are forced. Between them they detect `a/0`, `b/0`, `n3/1` and `out/0` (all through `111`), `a/1` (through `011`), `b/1` (through `101`), and `c/0`, `n3/0` and `out/1` (through `011` or `101`). That's nine of the ten. The one left is `c/1`, which only `000`, `010` and `100` detect, and none of the forced three is among them. So a fourth pattern is needed, and any one of those three will do.
 
-The minimum is four patterns, for example `000`, `011`, `101` and `111`. No set of three can work: every complete set contains the three forced patterns, so the only three-pattern candidate is those three, and they miss `c/1`. That's the target line from the introduction: 4 input patterns catch all 10 catchable stuck wires, and 3 can't.
+The minimum is four patterns, for example `000`, `011`, `101` and `111`. No set of three can work: every complete set contains the three forced patterns, so the only three-pattern candidate is those three, and they miss `c/1`. That's the introduction's last line: `4 tests catch all 10 catchable stuck wires; no 3 can`.
 
 There are three equally small sets, one for each choice of the fourth pattern. tapeout always picks the same one, by a fixed rule that the test-generation chapter explains. For a circuit with 8 input patterns, testing half of them is a modest saving. For the 64-input block above, the gap between all patterns and a small test set is the gap between centuries and a moment.
 

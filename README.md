@@ -17,11 +17,12 @@ One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named 
 ### The judge's 2-minute path
 
 ```sh
+git clone https://github.com/keirsalterego/tapeout && cd tapeout
 curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-$(uname -s)-$(uname -m) && chmod +x tapeout
 ./tapeout '(a&b)|~c'                  # a chip, its proof and its factory test
 ./tapeout '(a&b)|~c' --break swap     # plant a wiring bug; only LVS can catch it
 ./tapeout verify                      # self-check 10,000 random chips, no Rust needed
-cargo test                            # every default test, in about a second (Rust 1.87+)
+cargo test                            # every default test, in about 2 s (Rust 1.87+)
 # now try to break it:
 ./tapeout ''                          # exit 1: expected operand at column 1
 ./tapeout 'a&b&c&d&e'                 # exit 1: 5 inputs; the limit is 4
@@ -37,7 +38,7 @@ cargo test                            # every default test, in about a second (R
 
 - **macOS or Linux:** the `curl` line above, then `./tapeout 's = a^b^c; co = a&b | c&(a^b)'`. That's a full adder: it adds the bits a+b+c, with `s` the sum and `co` the carry. `a^b` is built twice, because each output is synthesised separately (see Known limits). Check it yourself: the layout, re-read from its metal, adds. Row 111 gives co=1 s=1, binary 11, which is 3. (test: `truth_tables_match_extracted`)
 - **Windows (PowerShell or cmd):** `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`. Run it from a terminal; double-clicking a console app only flashes a window.
-- **Tests:** `./tapeout verify` (about 2 s) or `cargo test`. `cargo test` runs the whole suite in about 1.2 s once built (the count is under Evidence); cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
+- **Tests:** `./tapeout verify` (about 3 s) or `cargo test`. `cargo test` runs the whole suite in about 2 s once built (the count is under Evidence); cargo also reports 3 ignored, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`. `cargo test` needs Rust 1.87 or newer (a one-command install at [rustup.rs](https://rustup.rs)); the binary and `tapeout verify` need nothing.
 
 Limits: 4 inputs, 8 gates, 256 bytes. See [Why the limits](#why-the-limits).
 
@@ -126,25 +127,26 @@ One module per stage, each a function from the last stage's output to its own:
 
 | Stage | File | Code lines | Contract |
 |---|---|---|---|
-| parse | `src/parse.rs` | 457 | formula text → named outputs, or an error with a column and a hint |
+| parse | `src/parse.rs` | 494 | formula text → named outputs, or an error with a column and a hint |
 | synth | `src/synth.rs` | 251 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
-| place | `src/place.rs` | 328 | netlist → cells and pins on a grid |
+| place | `src/place.rs` | 193 | netlist → cells and pins on a grid |
 | route | `src/route.rs` | 216 | placement → two-layer metal, with no net names stored |
 | extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
-| drc | `src/drc.rs` | 186 | metal + pins → wiring-rule violations |
-| lvs | `src/lvs.rs` | 157 | metal + pins → the netlist drawn, checked against the formula |
+| drc | `src/drc.rs` | 244 | metal + pins → wiring-rule violations |
+| lvs | `src/lvs.rs` | 155 | metal + pins → the netlist drawn, checked against the formula |
 | atpg | `src/atpg.rs` | 165 | netlist → fault list, detection sets, minimum test set |
-| render | `src/render.rs` | 281 | report → the drawing and the lines under it |
-| plant | `src/plant.rs` | 186 | `--break`: a planted fault and which check caught it |
-| corrupt, sweep | `src/corrupt.rs`, `src/sweep.rs` | 319 | the edit injector, the union-find oracle, the corruption sweep |
-| verify | `src/verify.rs` | 163 | `tapeout verify`: the self-checks, inside the binary |
-| CLI | `src/main.rs`, `src/error.rs` | 638 | arguments, errors, exit codes, output plumbing |
+| render | `src/render.rs` | 272 | report → the drawing and the lines under it |
+| plant | `src/plant.rs` | 197 | `--break`: a planted fault and which check caught it |
+| corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 351 | the edit injector, the union-find oracle, the corruption sweep |
+| verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 413 | `tapeout verify`: random designs and the self-checks, inside the binary |
+| CLI | `src/main.rs`, `src/error.rs` | 738 | arguments, errors, exit codes, output plumbing |
+| pipeline | `src/lib.rs` | 100 | formula → report: the stages above in order, and the checks between them |
 
-3,652 lines of code in `src/` outside tests (counted with `tokei`); with tests and comments, the code is mostly explanation: every module opens with what its stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
+3,878 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); with tests and comments, the code is mostly explanation: every module opens with what its stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail.
 
 ## Try to break it
 
-Every row below is a test. Errors exit 1 with a column, a caret under it, and a hint saying how to fix the input; nothing a user types makes tapeout panic, and a panic anywhere would print a bug report and exit 2, never a Rust backtrace.
+Every row below is a test. Every user error exits 1 with a hint saying how to fix the input, and a parse error also points at its column with a caret; nothing a user types makes tapeout panic, and a panic anywhere would print a bug report and exit 2, never a Rust backtrace.
 
 | Attack | What happens | Test |
 |---|---|---|
@@ -152,7 +154,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | no arguments | the usage, exit 1 | `no_args_usage_exit_1` |
 | stdin piped in | never read; the usage, at once | `piped_stdin_is_ignored` |
 | `''`, `'   '` | expected operand at column 1 / 4 | `rejects_empty` |
-| a constant, `'1'` or `'a & 0'` | constant output: nothing to fabricate; the hint says what it folded to | `constant_exit_1` |
+| a constant, `'1'` or `'a & 0'` | constant output: nothing to fabricate; the error says what it folded to | `constant_exit_1` |
 | a wire, `'~~a'`, `'a&1'` | it simplifies to just input a | `wire_hint_matches_input` |
 | unquoted shell, `tapeout a&b` | the shell ate `&b`; the hint says to quote | `bare_wire_hints_quoting` |
 | **Malformed** | | |
@@ -167,7 +169,7 @@ Every row below is a test. Errors exit 1 with a column, a caret under it, and a 
 | unknown flag, `-a` | the usage and a hint; for NOT write `~a` | `unknown_flag_usage`, `dash_a_hints_not` |
 | **Huge** | | |
 | 30,000 bytes | formula is 30000 bytes; the limit is 256 | `huge_arg` |
-| 257 bytes; 128 `é` (256 bytes) | refused; accepted, because the limit counts bytes | `len_256_accepted_257_rejected`, `len_counts_bytes_not_chars` |
+| 257 bytes; 128 `é` (256 bytes) | refused as too long; passes the length check, because the limit counts bytes, then refused at column 1, since `é` isn't a name character | `len_256_accepted_257_rejected`, `len_counts_bytes_not_chars` |
 | 33 nested `(`, 255 `~` | nesting deeper than 32, no stack overflow (Windows too) | `rejects_too_deep`, `deep_unary_chain` |
 | 5 inputs; 13 gates | the limit is 4; too large: 13 gates (max 8) | `rejects_five_inputs`, `dp_gate_counts` |
 | **Ambiguous** | | |
@@ -257,4 +259,4 @@ I can walk through every stage; the book is that walk-through.
 
 ## Licence
 
-MIT. 3,652 lines of Rust outside tests (`tokei`, not counting comments and blank lines).
+MIT. 3,878 lines of Rust outside tests, not counting comments and blank lines (the command is under How it works).
