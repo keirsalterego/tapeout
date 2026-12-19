@@ -231,11 +231,8 @@ pub enum Error {
     /// background. The two cases get different hints, which is what
     /// `simplified` is for.
     JustWire {
-        /// The output's name, as in [`Error::Constant`], and also for a
-        /// single `out` whose formula text was more than the bare name
-        /// (`(a)`, `out = a`): that text was quoted, and the name moves the
-        /// error off the shell-quoting hint. `None` only for `out` typed as
-        /// the bare name alone, or one that folded down to the wire.
+        /// The output's name, as in [`Error::Constant`]: `None` for a single
+        /// output left with the default name.
         output: Option<String>,
         /// The input the output reduces to.
         input: String,
@@ -245,6 +242,10 @@ pub enum Error {
         /// advice fits a bare name, and would only confuse someone who typed
         /// `~~a` on purpose.
         simplified: bool,
+        /// Whether the formula text was more than one bare name (`(a)`,
+        /// `a;`, `y = a`): a bracket, `;`, `=` or space reached me, so the
+        /// shell kept the text, and the hint asks for a gate, not quotes.
+        quoted: bool,
     },
     /// The layout I drew breaks my own wiring rules: DRC (design rule
     /// checking: no shorts, no breaks, no stray metal) found at least one
@@ -396,11 +397,10 @@ impl Error {
                     "it simplifies to just input {input}; use a formula with a gate, e.g. 'a & b'"
                 ));
             }
-            // A named output was quoted: a `;`, an `=`, a bracket or a space
-            // reached me, so the shell kept the text.
+            // Quoted text: the shell kept it, so the fix is a gate.
             Error::JustWire {
-                output: Some(_),
                 simplified: false,
+                quoted: true,
                 ..
             } => "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'",
             // `tapeout --no-color verify` and `tapeout -- verify` reach the
@@ -721,10 +721,11 @@ mod tests {
     /// pinned in `tests/cli.rs`.
     #[test]
     fn synthesis_error_texts_word_for_word() {
-        let wire = |output: Option<&str>, simplified| Error::JustWire {
+        let wire = |output: Option<&str>, simplified, quoted| Error::JustWire {
             output: output.map(String::from),
             input: "a".to_owned(),
             simplified,
+            quoted,
         };
         let shell = "if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'";
         let gate = "give it at least one input, e.g. 'a & b'";
@@ -753,17 +754,23 @@ mod tests {
                 gate,
             ),
             (
-                wire(None, false),
+                wire(None, false, false),
                 "output is just input a: nothing to fabricate",
                 shell,
             ),
+            // `(a)`: quoted, but its output has no name to print.
             (
-                wire(Some("co"), false),
+                wire(None, false, true),
+                "output is just input a: nothing to fabricate",
+                "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'",
+            ),
+            (
+                wire(Some("co"), false, true),
                 "output co is just input a: nothing to fabricate",
                 "an output needs at least one gate; use a formula with a gate, e.g. 'a & b'",
             ),
             (
-                wire(None, true),
+                wire(None, true, true),
                 "output is just input a: nothing to fabricate",
                 "it simplifies to just input a; use a formula with a gate, e.g. 'a & b'",
             ),

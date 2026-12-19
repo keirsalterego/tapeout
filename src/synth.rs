@@ -413,9 +413,8 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
     let mut names = BTreeSet::new();
     for (name, e) in &d.outputs {
         // I name the output in the error whenever the user did: with
-        // several outputs, and with one they called `y`. `y = a` was quoted
-        // (the `=` survived the shell), so it must not get the quoting hint
-        // a bare `a` gets. Only the default `out` stays unnamed.
+        // several outputs, and with one they called `y`. Only the default
+        // `out` stays unnamed.
         let output = (named || name != DEFAULT_OUTPUT).then(|| name.clone());
         match fold(e) {
             Expr::Const(value) => {
@@ -429,15 +428,14 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
             Expr::Var(input) => {
                 // Three cases. A formula that folded down to the wire is told
                 // what it became. A bare name typed as more than the name
-                // (`(a)`, `out = a`) was quoted, so it's named and asked for a
-                // gate. The text `a` alone gets the shell-quoting hint, unless
-                // the name is `verify` (see `Error::synth_hint`).
-                let simplified = !matches!(e, Expr::Var(_));
-                let output = output.or_else(|| (!simplified && !d.bare_name).then(|| name.clone()));
+                // (`(a)`, `y = a`) was quoted, so it's asked for a gate. The
+                // text `a` alone gets the shell-quoting hint, unless the name
+                // is `verify` (see `Error::synth_hint`).
                 return Err(Error::JustWire {
                     output,
                     input,
-                    simplified,
+                    simplified: !matches!(e, Expr::Var(_)),
+                    quoted: !d.bare_name,
                 });
             }
             root => {
@@ -957,6 +955,7 @@ mod tests {
                 output: None,
                 input: "b".into(),
                 simplified: true,
+                quoted: true,
             })
         );
         let n = netlist("a & 0 | b & c");
@@ -1007,21 +1006,23 @@ mod tests {
                 output: None,
                 input: input.into(),
                 simplified: true,
+                quoted: true,
             };
             assert_eq!(try_synth(src), Err(wire), "{src}");
         }
     }
 
     /// A bare name is not a simplified wire, and the text around it picks
-    /// the hint: `a` alone is the shell-quoting case (no output name), while
-    /// `(a)`, `a;`, ` a ` and `out = a` were quoted and name their output.
+    /// the hint: `a` alone is the shell-quoting case, while `(a)`, `a;`,
+    /// ` a ` and `out = a` were quoted. None names an output the user didn't.
     #[test]
     fn bare_input_is_an_unsimplified_wire() {
         for src in ["a", "(a)", "a;", " a ", "out = a"] {
             let wire = Error::JustWire {
-                output: (src != "a").then(|| "out".into()),
+                output: None,
                 input: "a".into(),
                 simplified: false,
+                quoted: src != "a",
             };
             assert_eq!(try_synth(src), Err(wire), "{src:?}");
         }
@@ -1044,6 +1045,7 @@ mod tests {
                 output: Some("co".into()),
                 input: "a".into(),
                 simplified: false,
+                quoted: true,
             })
         );
         assert_eq!(

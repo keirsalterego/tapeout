@@ -493,6 +493,7 @@ mod tests {
             output: output.map(str::to_owned),
             input: input.to_owned(),
             simplified: true,
+            quoted: true,
         };
         let holds = |src: &str, e: &Error| refusal_holds(&parse(src).unwrap(), e);
         // The real refusals, straight from synthesis.
