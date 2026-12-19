@@ -163,7 +163,7 @@ error: output is just input a: nothing to fabricate
 hint: if you typed & | ( ) unquoted, your shell consumed them; quote it: tapeout '(a&b)|~c'
 ```
 
-A bare name is almost always that accident, so the hint talks about the shell. But `~~a` and `a&1` reduce to `a` too, and someone who typed those did quote them; the shell advice would only confuse them. So `Error::JustWire` carries a `simplified` flag, and those get `it simplifies to just input a; use a formula with a gate, e.g. 'a & b'` instead (`wire_hint_matches_input`). With two or more outputs, the `;` in the formula proves it was quoted, so a bare-wire output among several gets the gate hint, never the shell one. And `verify` in the wrong place gets its own:
+A bare name is almost always that accident, so the hint talks about the shell. But `~~a` and `a&1` reduce to `a` too, and someone who typed those did quote them; the shell advice would only confuse them. So `Error::JustWire` carries a `simplified` flag, and those get `it simplifies to just input a; use a formula with a gate, e.g. 'a & b'` instead (`wire_hint_matches_input`). With two or more outputs, the `;` in the formula proves it was quoted, so a bare-wire output among several gets the gate hint, never the shell one. The same goes for one output I was given a name for: in `y = a` the `=` reached me, so the shell kept the text, and the error says `output y is just input a` with the gate hint. Only an output left with the default name `out` goes unnamed, which is why the bare `a` above keeps the shell hint. And `verify` in the wrong place gets its own:
 
 ```text
 $ tapeout -- verify
