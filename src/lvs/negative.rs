@@ -87,6 +87,37 @@ fn missing_live_input_caught() {
     );
 }
 
+/// A loop no output depends on is still reported, and that is all the
+/// message claims. In `a|(a^b)`, trading the XOR's pin B (`b`) for the
+/// NOR's pin B (`n2`, the XOR's output) makes the XOR read itself and drive
+/// nothing, while the NOR now reads `b`: the outputs compute `a|b`, which
+/// is the formula on every row. The loop is reported anyway, because a gate
+/// that reads its own output has no value of its own, and the structural
+/// half fails the chip regardless. The second half checks that the outputs
+/// really are right without the loop, so no comment here can drift back to
+/// claiming a loop leaves every row without an answer. Found by the H35
+/// hostile review, which saw every loop a swap makes turn out like this one.
+#[test]
+fn a_dead_loop_is_reported_though_the_outputs_are_right() {
+    let swap = |p: &mut Placement| {
+        let (b, n2) = (p.cells[0].pins[1].net, p.cells[1].pins[1].net);
+        p.cells[0].pins[1].net = n2;
+        p.cells[1].pins[1].net = b;
+    };
+    assert_eq!(
+        relabelled("a|(a^b)", swap),
+        Err(Error::Lvs(
+            "structural: cell 0 (XR2) pin B: expected net b, found net n2 \
+             (functional: the drawn gates form a loop)"
+                .into()
+        ))
+    );
+    let (d, mut n) = built("a|(a^b)");
+    n.gates[1].inputs[1] = n.inputs[1].1;
+    n.gates.remove(0);
+    assert_eq!(functional(&d, &n), Ok(()));
+}
+
 /// A row names the die's inputs and any input that matters to the failing
 /// output there, but not one folding removed: `c` in `a&b | c&0` has no pin
 /// and changes nothing, so printing `c=0` would name a pin the die lacks.
@@ -277,10 +308,9 @@ fn functional_checks_row_zero() {
 
 /// A swap can wire a gate's output back into its own input. On the hero,
 /// cell 0's pin A trades its `a` for cell 1's `n3`, which is cell 0's own
-/// output, so cell 0 now reads itself: a loop, which has no single answer
-/// on any row, and no order of the gates evaluates it. The functional half
-/// says so rather than simulate the loop once and report whatever value
-/// fell out. The structural half names the net the pin landed on, `n3`,
+/// output, so cell 0 now reads itself: a loop, which no order of the gates
+/// evaluates. The functional half says so rather than simulate the loop
+/// once and report whatever value fell out. The structural half names the net the pin landed on, `n3`,
 /// even though cell 0's output pin, the driver of that metal, comes later
 /// in the walk than pin A.
 #[test]

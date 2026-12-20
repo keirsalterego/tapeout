@@ -78,7 +78,7 @@ c ║────●│▒▒▒▒▒  │  ●┼─▒▒▒▒  │         
   ╚═══════════════════════════════════╝
 ```
 
-Two `INV` cells in the first column, both reading `a`. The full adder in the README builds `a^b` twice for the same reason, once for each output. The chip is correct, LVS proves that, but it isn't the smallest chip for the function. Sharing would need synthesis to recognise equal subtrees, and then placement, routing and every test that counts gates would see netlists where one gate's output feeds two different outputs. That's ordinary work for a real synthesis tool, and it's first on my list in the last chapter.
+(The key and the check lines below the die left out.) Two `INV` cells in the first column, both reading `a`. The full adder in the README builds `a^b` twice for the same reason, once for each output. The chip is correct, LVS proves that, but it isn't the smallest chip for the function. Sharing would need synthesis to recognise equal subtrees, and then placement, routing and every test that counts gates would see netlists where one gate's output feeds two different outputs. That's ordinary work for a real synthesis tool, and it's first on my list in the last chapter.
 
 There's no tautology detection either. `a & 0` folds to a constant and is refused, because folding removes literal `0`s and `1`s (and double NOTs). `a & ~a` is also always 0, but there's no literal to fold, so it's built:
 
@@ -88,7 +88,7 @@ note: input a does not affect the output
 note: the output is always 0, so some stuck wires can never change it
 ```
 
-(The drawing and the verdict lines left out.) tapeout notices afterwards, from the truth table, and says so, but it builds a chip with two gates for a function that needs none. The same goes for a formula that is a wire by logic: `a & a` is built as an AND gate, and its note reads `the output always equals input a: the gates simplify to a wire`, while `a & 1`, which folds to `a`, is refused.
+(The drawing, the key, and the `tests`, `redundant` and verdict lines left out.) tapeout notices afterwards, from the truth table, and says so, but it builds a chip with two gates for a function that needs none. The same goes for a formula that is a wire by logic: `a & a` is built as an AND gate, and its note reads `the output always equals input a: the gates simplify to a wire`, while `a & 1`, which folds to `a`, is refused.
 
 ## Big dies
 

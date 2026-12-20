@@ -179,7 +179,9 @@ use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 ///   the formula;
 /// - `functional: the drawn gates form a loop` when the metal wires a gate's
 ///   output back to its own input, through other gates or none, which a
-///   swapped label can do: such a chip has no single answer on any row.
+///   swapped label can do. A gate in a loop has no value of its own (in
+///   silicon it can hold either value, or oscillate), so the loop is
+///   reported rather than simulated, even when no output depends on it.
 ///
 /// When both checks fail, the structural failure comes first, because it
 /// names a pin, which says where to look, and the functional one follows in
@@ -398,8 +400,11 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
 /// already emits that order, and the first-ready pick keeps it unchanged. A
 /// layout whose labels were swapped before routing can wire a cell to a
 /// later cell's output, which a pass in cell order would read before it was
-/// computed, or around to its own output, which no order evaluates: a loop
-/// has no single answer on any row, so it is a functional failure of its own.
+/// computed, or around to its own output, which no order evaluates. A loop
+/// is a functional failure of its own, whether or not an output depends on
+/// it: the drawing is no longer logic that settles to one value per row.
+/// (`a_dead_loop_is_reported_though_the_outputs_are_right` shows one that
+/// drives nothing.)
 fn in_order(ext: &Netlist) -> Result<Netlist, String> {
     let mut sorted = ext.clone();
     let mut left = std::mem::take(&mut sorted.gates);
