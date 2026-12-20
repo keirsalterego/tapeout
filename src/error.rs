@@ -53,6 +53,7 @@
 
 use crate::drc::Violation;
 use crate::parse::{MAX_DEPTH, MAX_INPUTS, MAX_LEN, MAX_NAME};
+use crate::plant::Kind;
 use crate::synth::MAX_GATES;
 use std::fmt;
 
@@ -283,10 +284,8 @@ pub enum Error {
     /// inverter no two-input gate to swap. The user's to fix by picking
     /// another formula, so it exits 1.
     BreakNotApplicable {
-        /// The `--break` kind: one of `plant::KINDS` from the CLI, which
-        /// checks the word first; [`crate::plant::plant`] called directly
-        /// with an unknown kind also lands here.
-        kind: String,
+        /// The `--break` kind that found no site.
+        kind: Kind,
     },
     /// `--break KIND` found a place to plant its fault, then couldn't find
     /// that place again in the chip it built: the site search and the layout
@@ -296,13 +295,13 @@ pub enum Error {
     /// just been found.
     BreakSiteLost {
         /// The `--break` kind whose site went missing.
-        kind: String,
+        kind: Kind,
     },
     /// A fault `--break` planted passed every check. That would mean a
     /// checker missed a real defect, a bug in tapeout, so it exits 2.
     BreakNotCaught {
         /// The `--break` kind that slipped through.
-        kind: String,
+        kind: Kind,
     },
 }
 
@@ -361,7 +360,7 @@ impl Error {
             | Error::VerifyFailed { .. }
             | Error::BreakSiteLost { .. }
             | Error::BreakNotCaught { .. } => return None,
-            Error::BreakNotApplicable { kind } => break_hint(kind),
+            Error::BreakNotApplicable { kind } => break_hint(*kind),
             Error::JustWire { .. } | Error::Constant { .. } | Error::TooLarge { .. } => {
                 return self.synth_hint();
             }
@@ -504,7 +503,7 @@ impl fmt::Display for Error {
             Error::VerifyFailed { .. } => {
                 f.write_str("verify failed; the 'failed:' line above says where")
             }
-            Error::BreakNotApplicable { kind } => f.write_str(&no_site(kind)),
+            Error::BreakNotApplicable { kind } => f.write_str(no_site(*kind)),
             Error::BreakSiteLost { kind } => write!(
                 f,
                 "--break {kind} found a place to plant the fault, then lost track of it in the layout"
@@ -605,28 +604,23 @@ fn input_list(names: &[String]) -> String {
 
 /// The hint for `--break KIND` on a formula with no site for it: a formula
 /// that has one, or the command that shows it.
-fn break_hint(kind: &str) -> &'static str {
+fn break_hint(kind: Kind) -> &'static str {
     match kind {
-        "swap" => "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
-        "short" => "use a formula with two inputs, e.g. 'a & b'",
-        "open" => "tapeout '(a&b)|~c' --break open",
-        "stuck" => "tapeout '(a&b)|~c' --break stuck",
-        _ => "tapeout '(a&b)|~c' --break short",
+        Kind::Swap => "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
+        Kind::Short => "use a formula with two inputs, e.g. 'a & b'",
+        Kind::Open => "tapeout '(a&b)|~c' --break open",
+        Kind::Stuck => "tapeout '(a&b)|~c' --break stuck",
     }
 }
 
 /// The message for `--break KIND` on a formula with nowhere to plant that
-/// kind of fault, and the message for a kind that doesn't exist.
-fn no_site(kind: &str) -> String {
+/// kind of fault.
+fn no_site(kind: Kind) -> &'static str {
     match kind {
-        "swap" => "--break swap: no two-input cell with two different inputs to swap".to_owned(),
-        "short" => "--break short: needs two inputs to short together".to_owned(),
-        "open" => "--break open: no wire long enough to cut".to_owned(),
-        "stuck" => "--break stuck: no stuck wire here can change an output".to_owned(),
-        other => format!(
-            "--break takes {}, got '{other}'",
-            crate::plant::kinds_list()
-        ),
+        Kind::Swap => "--break swap: no two-input cell with two different inputs to swap",
+        Kind::Short => "--break short: needs two inputs to short together",
+        Kind::Open => "--break open: no wire long enough to cut",
+        Kind::Stuck => "--break stuck: no stuck wire here can change an output",
     }
 }
 
@@ -911,23 +905,20 @@ mod tests {
     /// has a site, or the command that shows one.
     #[test]
     fn break_hints_per_kind() {
-        let hint = |kind: &str| {
-            Error::BreakNotApplicable {
-                kind: kind.to_owned(),
-            }
-            .hint()
-        };
+        let hint = |kind| Error::BreakNotApplicable { kind }.hint();
         assert_eq!(
-            hint("swap").unwrap(),
+            hint(Kind::Swap).unwrap(),
             "use a formula with & | or ^ over two inputs, e.g. 'a & b'"
         );
         assert_eq!(
-            hint("short").unwrap(),
+            hint(Kind::Short).unwrap(),
             "use a formula with two inputs, e.g. 'a & b'"
         );
-        assert_eq!(hint("open").unwrap(), "tapeout '(a&b)|~c' --break open");
-        assert_eq!(hint("stuck").unwrap(), "tapeout '(a&b)|~c' --break stuck");
-        assert_eq!(hint("frob").unwrap(), "tapeout '(a&b)|~c' --break short");
+        assert_eq!(hint(Kind::Open).unwrap(), "tapeout '(a&b)|~c' --break open");
+        assert_eq!(
+            hint(Kind::Stuck).unwrap(),
+            "tapeout '(a&b)|~c' --break stuck"
+        );
     }
 
     /// The `--break` and `verify` lines no other test reaches word for word:
@@ -935,20 +926,17 @@ mod tests {
     /// which the book quotes.
     #[test]
     fn break_and_verify_texts_word_for_word() {
-        let kind = |k: &str| k.to_owned();
         let cases = [
             (
-                Error::BreakNotApplicable { kind: kind("open") },
+                Error::BreakNotApplicable { kind: Kind::Open },
                 "--break open: no wire long enough to cut",
             ),
             (
-                Error::BreakNotApplicable {
-                    kind: kind("stuck"),
-                },
+                Error::BreakNotApplicable { kind: Kind::Stuck },
                 "--break stuck: no stuck wire here can change an output",
             ),
             (
-                Error::BreakSiteLost { kind: kind("swap") },
+                Error::BreakSiteLost { kind: Kind::Swap },
                 "--break swap found a place to plant the fault, then lost track of it in the layout",
             ),
             (

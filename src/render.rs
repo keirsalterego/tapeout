@@ -874,7 +874,7 @@ mod tests {
     #[test]
     fn break_block_colours_fail_and_explains_the_frame() {
         let key = " the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)";
-        let p = crate::plant::plant("(a&b)|~c", "short").unwrap();
+        let p = crate::plant::plant("(a&b)|~c", crate::plant::Kind::Short).unwrap();
         let text = render_break(&p, true);
         assert!(
             text.contains("\nDRC   \x1b[31mFAIL\x1b[0m     SHORT at "),

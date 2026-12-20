@@ -59,7 +59,7 @@ use tapeout::generate::{
 };
 use tapeout::oracle::{canonical_groups, partition};
 use tapeout::parse::{Expr, eval, parse};
-use tapeout::plant::{KINDS, plant};
+use tapeout::plant::{KINDS, Kind, plant};
 use tapeout::render::render;
 use tapeout::rng::Rng;
 use tapeout::sweep::{SweepTally, sweep};
@@ -551,7 +551,9 @@ fn prop_every_planted_fault_caught() {
                     let (x, y) = p.marks.first().copied().unwrap_or_default();
                     let at = format!(" at x={x} y={y}: ");
                     let drc = p.lines.iter().find(|l| l.starts_with("DRC   FAIL"));
-                    if matches!(kind, "short" | "open") && !drc.is_some_and(|l| l.contains(&at)) {
+                    if matches!(kind, Kind::Short | Kind::Open)
+                        && !drc.is_some_and(|l| l.contains(&at))
+                    {
                         let what = format!("{kind}: X at x={x} y={y}, but {drc:?}");
                         panic!("{}", repro(case, "prop_every_planted_fault_caught", &what));
                     }
@@ -600,17 +602,17 @@ fn prop_every_planted_fault_caught() {
 /// edge. An open's site depends on the routed metal and a stuck wire's on
 /// which faults are catchable, so for those two this says no, and the
 /// caller pins how many are refused instead.
-fn has_site(kind: &str, n: &tapeout::synth::Netlist) -> bool {
+fn has_site(kind: Kind, n: &tapeout::synth::Netlist) -> bool {
     match kind {
         // Sufficient, not necessary: a cell's own two inputs always give a
         // swap DRC passes, but `swap_site` may find one elsewhere too, and a
         // plant there is checked like any other.
-        "swap" => n
+        Kind::Swap => n
             .gates
             .iter()
             .any(|g| g.inputs.len() == 2 && g.inputs[0] != g.inputs[1]),
-        "short" => n.inputs.len() >= 2,
-        _ => false,
+        Kind::Short => n.inputs.len() >= 2,
+        Kind::Open | Kind::Stuck => false,
     }
 }
 

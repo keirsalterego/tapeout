@@ -768,7 +768,8 @@ fn break_unknown_kind_usage() {
 #[test]
 fn break_kinds_in_help() {
     let help = tapeout(["--help"]).stdout;
-    assert!(help.contains(&tapeout::plant::KINDS.join(" ")), "{help}");
+    let kinds = tapeout::plant::KINDS.map(|k| k.to_string());
+    assert!(help.contains(&kinds.join(" ")), "{help}");
 }
 
 /// On every example and the adder, the stuck wire is caught by at least one

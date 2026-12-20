@@ -48,11 +48,40 @@ use crate::sweep::swap_site;
 use crate::synth::{NetId, Netlist, simulate, synth};
 use crate::{layout, signoff};
 
-/// The kinds of fault `--break` can plant, in the order the help lists
-/// them. Every `--break` error message is built from this list; the help
-/// text is a literal in `main.rs`, and the test `break_kinds_in_help`
-/// fails if it stops listing these kinds in this order.
-pub const KINDS: [&str; 4] = ["short", "open", "swap", "stuck"];
+/// A kind of fault `--break` can plant. The CLI turns the word after
+/// `--break` into one of these, so past the argument parser no code holds a
+/// kind that doesn't exist, and no `match` on a kind needs a fallback arm
+/// for one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Two input wires bridged by a strip of metal; DRC catches it.
+    Short,
+    /// One wire cut in two; DRC catches it.
+    Open,
+    /// Two wires crossed before routing; LVS catches it.
+    Swap,
+    /// One wire held at 0 or 1; the factory test catches it.
+    Stuck,
+}
+
+/// Every kind, in the order the help lists them. Every `--break` error
+/// message is built from this list; the help text is a literal in
+/// `main.rs`, and the test `break_kinds_in_help` fails if it stops listing
+/// these kinds in this order.
+pub const KINDS: [Kind; 4] = [Kind::Short, Kind::Open, Kind::Swap, Kind::Stuck];
+
+/// A kind prints as the word the user types after `--break`, so error
+/// messages and repro lines can put it straight into a command.
+impl std::fmt::Display for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Kind::Short => "short",
+            Kind::Open => "open",
+            Kind::Swap => "swap",
+            Kind::Stuck => "stuck",
+        })
+    }
+}
 
 /// The kinds as a sentence, `short, open, swap or stuck`, for error
 /// messages.
@@ -97,39 +126,35 @@ pub struct Planted {
 /// then lost ([`Error::BreakSiteLost`]). A fault that no check catches is
 /// *not* an error here: it comes back with `caught: false`, and the CLI
 /// reports it.
-pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
+pub fn plant(src: &str, kind: Kind) -> Result<Planted, Error> {
     let design = parse(src)?;
     let netlist = synth(&design)?;
     // Only the site searches may say "no site": that's a fact about the
     // formula. Once a site is found, every lookup after it must succeed, and
     // one that doesn't is my bug, so it gets the exit-2 error instead.
-    let none = || Error::BreakNotApplicable {
-        kind: kind.to_owned(),
-    };
-    let lost = || Error::BreakSiteLost {
-        kind: kind.to_owned(),
-    };
+    let none = || Error::BreakNotApplicable { kind };
+    let lost = || Error::BreakSiteLost { kind };
     // The clean chip has to pass before I damage it. Without this, a layout
     // I had already got wrong would fail its checks here too, and the report
     // would credit the planted fault with a catch it didn't cause.
     let clean = layout(&netlist);
     let extracted = signoff(&design, &netlist, &clean)?;
     let (l, marks, planted) = match kind {
-        "short" => {
+        Kind::Short => {
             let mut l = clean;
             let (edits, mark, [a, b]) = short_edits(&l).ok_or_else(none)?;
             let text = planted_short(&netlist.net_name(a), &netlist.net_name(b), mark);
             edits.iter().for_each(|e| apply(&mut l, e));
             (l, vec![mark], text)
         }
-        "open" => {
+        Kind::Open => {
             let mut l = clean;
             let (edit, mark) = open_edit(&l).ok_or_else(none)?;
             let net = net_at(&l, mark).ok_or_else(lost)?;
             apply(&mut l, &edit);
             (l, vec![mark], planted_open(&netlist.net_name(net), mark))
         }
-        "swap" => {
+        Kind::Swap => {
             let (l, [a, b]) = swap_site(&design, &netlist).ok_or_else(none)?;
             let pin = |i| sink_pin(&netlist, &l.placement, i).ok_or_else(lost);
             let ((at_a, pin_a), (at_b, pin_b)) = (pin(a)?, pin(b)?);
@@ -139,8 +164,7 @@ pub fn plant(src: &str, kind: &str) -> Result<Planted, Error> {
             let text = planted_swap(&net_a, &net_b, &at_a, &at_b);
             (l, vec![(pin_a.x, pin_a.y), (pin_b.x, pin_b.y)], text)
         }
-        "stuck" => return plant_stuck(netlist, clean, &extracted),
-        _ => return Err(none()),
+        Kind::Stuck => return plant_stuck(netlist, clean, &extracted),
     };
     checked(&design, netlist, l, marks, planted, kind)
 }
@@ -162,7 +186,7 @@ fn checked(
     l: Layout,
     marks: Vec<(usize, usize)>,
     planted: String,
-    kind: &str,
+    kind: Kind,
 ) -> Result<Planted, Error> {
     let mut lines = vec![planted];
     let caught_by = match signoff(d, &n, &l) {
@@ -199,11 +223,10 @@ fn checked(
         }
         Err(e) => return Err(e),
     };
-    lines.push(
-        caught_by
-            .as_ref()
-            .map_or_else(|| not_caught(kind), |by| caught(kind, by)),
-    );
+    lines.push(caught_by.as_ref().map_or_else(
+        || not_caught(&kind.to_string()),
+        |by| caught(&kind.to_string(), by),
+    ));
     Ok(Planted {
         netlist: n,
         layout: l,
@@ -241,12 +264,8 @@ fn net_at(l: &Layout, (x, y): (usize, usize)) -> Option<NetId> {
 /// `l` is the clean layout and `extracted` the netlist its signoff rebuilt;
 /// [`plant`] has already checked both.
 fn plant_stuck(n: Netlist, l: Layout, extracted: &Netlist) -> Result<Planted, Error> {
-    let none = || Error::BreakNotApplicable {
-        kind: "stuck".to_owned(),
-    };
-    let lost = || Error::BreakSiteLost {
-        kind: "stuck".to_owned(),
-    };
+    let none = || Error::BreakNotApplicable { kind: Kind::Stuck };
+    let lost = || Error::BreakSiteLost { kind: Kind::Stuck };
     let a = atpg(extracted);
     let inputs = extracted.inputs.len();
     let (fault, net) = a
@@ -424,7 +443,7 @@ mod tests {
     /// can land on the right pin by luck. An `X` sits on each pin.
     #[test]
     fn full_adder_swap_names_pins_across_cells() {
-        let p = plant("s = a^b^c; co = a&b | c&(a^b)", "swap").unwrap();
+        let p = plant("s = a^b^c; co = a&b | c&(a^b)", Kind::Swap).unwrap();
         assert_eq!(
             p.lines[0],
             "planted: nets b and a swapped at cell 0 (XR2) pin B and cell 2 (ND2) pin A"
@@ -445,7 +464,7 @@ mod tests {
         let n = crate::synth::synth(&d).unwrap();
         let l = crate::layout(&n);
         let planted = "planted: nothing".to_owned();
-        let p = checked(&d, n, l, vec![(0, 0)], planted, "short").unwrap();
+        let p = checked(&d, n, l, vec![(0, 0)], planted, Kind::Short).unwrap();
         assert!(!p.caught);
         assert_eq!(
             p.lines,
@@ -465,7 +484,7 @@ mod tests {
     #[test]
     fn hero_break_blocks_word_for_word() {
         let hero = "(a&b)|~c";
-        let short = plant(hero, "short").unwrap();
+        let short = plant(hero, Kind::Short).unwrap();
         assert!(short.caught);
         assert_eq!(
             short.lines,
@@ -478,7 +497,7 @@ mod tests {
             ]
         );
 
-        let open = plant(hero, "open").unwrap();
+        let open = plant(hero, Kind::Open).unwrap();
         assert!(open.caught);
         assert_eq!(
             open.lines,
@@ -494,7 +513,7 @@ mod tests {
         // Two of the formula's inputs crossed between the two NANDs: every
         // wire is legal, and the chip computes `(c&b)|~a`, wrong on row 100.
         // An `X` goes on each crossed pin.
-        let swap = plant(hero, "swap").unwrap();
+        let swap = plant(hero, Kind::Swap).unwrap();
         assert_eq!(
             swap.lines,
             [
@@ -507,7 +526,7 @@ mod tests {
         );
         assert_eq!(swap.marks, [(7, 5), (16, 7)]);
 
-        let stuck = plant(hero, "stuck").unwrap();
+        let stuck = plant(hero, Kind::Stuck).unwrap();
         assert_eq!(
             stuck.lines,
             [
@@ -554,7 +573,7 @@ mod tests {
         for i in 0..300u32 {
             let mut rng = crate::rng::Rng::new(case_seed(DEFAULT_SEED, u64::from(i)));
             let src = gen_design(&mut rng, 1 + i % 8);
-            let p = match plant(&src, "stuck") {
+            let p = match plant(&src, Kind::Stuck) {
                 Ok(p) => p,
                 // No site, or nothing to build: fine. A bug is not.
                 Err(e) if e.exit_code() == 1 => continue,
@@ -572,23 +591,13 @@ mod tests {
     /// or a fake fault.
     #[test]
     fn no_site_is_a_clean_error() {
-        for (src, kind) in [("~a", "swap"), ("a&a", "swap"), ("~a", "short")] {
+        for (src, kind) in [("~a", Kind::Swap), ("a&a", Kind::Swap), ("~a", Kind::Short)] {
             assert_eq!(
                 plant(src, kind),
-                Err(Error::BreakNotApplicable {
-                    kind: kind.to_owned()
-                }),
+                Err(Error::BreakNotApplicable { kind }),
                 "{src} --break {kind}"
             );
         }
-        // The CLI refuses an unknown kind before it gets here, but the
-        // library takes any string, and one it doesn't know is the same
-        // clean error, with a message that lists the kinds there are.
-        let e = plant("a&b", "bogus").unwrap_err();
-        assert_eq!(
-            e.to_string(),
-            "--break takes short, open, swap or stuck, got 'bogus'"
-        );
     }
 
     /// On a chip with two outputs, a `stuck` test row names the first output

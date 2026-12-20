@@ -52,7 +52,7 @@ use std::sync::OnceLock;
 use tapeout::error::{Error, VERIFY_FIRST, is_invisible};
 use tapeout::generate::parse_seed;
 use tapeout::parse::parse;
-use tapeout::plant::{KINDS, kinds_list, plant};
+use tapeout::plant::{KINDS, Kind, kinds_list, plant};
 use tapeout::render::{render, render_break};
 use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify_with};
 
@@ -166,9 +166,9 @@ enum Cmd {
         /// A `--` ended the flags, so every word after it is formula text.
         /// Only the hint for a flag inside the formula reads it.
         dashes: bool,
-        /// `--break KIND`: the kind of fault to plant, one of
-        /// [`tapeout::plant::KINDS`], or `None` for a normal run.
-        brk: Option<&'static str>,
+        /// `--break KIND`: the kind of fault to plant, or `None` for a
+        /// normal run.
+        brk: Option<Kind>,
     },
 }
 
@@ -363,7 +363,7 @@ fn verify_exit(v: &tapeout::verify::Verification, printed: i32, w: &mut impl Wri
 /// exit 2 whatever happened to stdout, as in [`verify_exit`].
 fn break_exit(
     p: &tapeout::plant::Planted,
-    kind: &str,
+    kind: Kind,
     formula: &str,
     printed: i32,
     w: &mut impl Write,
@@ -371,9 +371,7 @@ fn break_exit(
     if p.caught {
         return printed;
     }
-    let err = Error::BreakNotCaught {
-        kind: kind.to_owned(),
-    };
+    let err = Error::BreakNotCaught { kind };
     report(&err, Some(formula), w)
 }
 
@@ -602,16 +600,16 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     Ok(text)
 }
 
-/// Checks the word after `--break` against [`KINDS`], with a usage error for a
-/// missing or unknown kind. The kind comes back as the `&'static str` from the
-/// list, so the rest of the program never holds a kind that isn't one.
-fn break_kind(value: Option<&str>) -> Result<&'static str, Error> {
+/// Turns the word after `--break` into a [`Kind`], with a usage error for a
+/// missing or unknown kind. This is the only place a kind is a string.
+fn break_kind(value: Option<&str>) -> Result<Kind, Error> {
     const HINT: &str = "tapeout '(a&b)|~c' --break short";
     let Some(value) = value else {
         let msg = format!("--break needs a kind: {}", kinds_list());
         return Err(usage(msg, HINT));
     };
-    KINDS.iter().copied().find(|&k| k == value).ok_or_else(|| {
+    let kind = KINDS.into_iter().find(|k| k.to_string() == value);
+    kind.ok_or_else(|| {
         let msg = format!("--break takes {}, got '{}'", kinds_list(), echoed(value));
         usage(msg, HINT)
     })
@@ -1305,10 +1303,14 @@ mod tests {
         for (f, kind, hint) in [
             (
                 "~a",
-                "swap",
+                Kind::Swap,
                 "use a formula with & | or ^ over two inputs, e.g. 'a & b'",
             ),
-            ("~a", "short", "use a formula with two inputs, e.g. 'a & b'"),
+            (
+                "~a",
+                Kind::Short,
+                "use a formula with two inputs, e.g. 'a & b'",
+            ),
         ] {
             assert_hint(&tapeout::plant::plant(f, kind).expect_err(f), Some(f), hint);
         }
@@ -1347,9 +1349,9 @@ mod tests {
             (Error::Usage { msg: s(USAGE), hint: None }, 1),
             (Error::Usage { msg: s("--no-color takes no value"), hint: Some(s("use --no-color")) }, 1),
             (Error::Io(s("No space left on device (os error 28)")), 1),
-            (Error::BreakNotApplicable { kind: s("short") }, 1),
-            (Error::BreakSiteLost { kind: s("open") }, 2),
-            (Error::BreakNotCaught { kind: s("swap") }, 2),
+            (Error::BreakNotApplicable { kind: Kind::Short }, 1),
+            (Error::BreakSiteLost { kind: Kind::Open }, 2),
+            (Error::BreakNotCaught { kind: Kind::Swap }, 2),
         ];
         for (e, code) in &table {
             assert_eq!(reported(e, Some("a")).0, *code, "{e:?}");
@@ -1616,10 +1618,10 @@ mod tests {
         v.failure = None;
         assert_eq!(verify_exit(&v, 0, &mut Vec::new()), 0);
 
-        let mut p = plant("(a&b)|~c", "short").unwrap();
+        let mut p = plant("(a&b)|~c", Kind::Short).unwrap();
         p.caught = false;
         let mut err = Vec::new();
-        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut err), 2);
+        assert_eq!(break_exit(&p, Kind::Short, "(a&b)|~c", 0, &mut err), 2);
         let text = String::from_utf8(err).unwrap();
         assert!(
             text.starts_with("error: the planted short was not caught by any check\n"),
@@ -1630,16 +1632,23 @@ mod tests {
             "{text}"
         );
         assert!(text.contains(&format!("\n{NOT_YOURS_BREAK}\n")), "{text}");
-        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 1, &mut Vec::new()), 2);
+        assert_eq!(
+            break_exit(&p, Kind::Short, "(a&b)|~c", 1, &mut Vec::new()),
+            2
+        );
         p.caught = true;
-        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 0, &mut Vec::new()), 0);
-        assert_eq!(break_exit(&p, "short", "(a&b)|~c", 1, &mut Vec::new()), 1);
+        assert_eq!(
+            break_exit(&p, Kind::Short, "(a&b)|~c", 0, &mut Vec::new()),
+            0
+        );
+        assert_eq!(
+            break_exit(&p, Kind::Short, "(a&b)|~c", 1, &mut Vec::new()),
+            1
+        );
 
         // A site found and then lost is my bug too, and its repro keeps the
         // flag: without it the command runs the normal path and passes.
-        let lost = Error::BreakSiteLost {
-            kind: "open".to_owned(),
-        };
+        let lost = Error::BreakSiteLost { kind: Kind::Open };
         let (code, text) = reported(&lost, Some("(a&b)|~c"));
         assert_eq!(code, 2);
         assert!(
