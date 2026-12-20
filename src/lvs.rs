@@ -147,7 +147,7 @@
 
 use crate::error::Error;
 use crate::extract::Extraction;
-use crate::parse::{Design, bit, eval};
+use crate::parse::{Design, bit, eval, row_count};
 use crate::route::Layout;
 use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 
@@ -176,7 +176,10 @@ use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 ///   intact;
 /// - `functional: output out is 0 at a=1 b=0 c=1, should be 1` when the
 ///   drawing is wired as the netlist says but the netlist doesn't compute
-///   the formula.
+///   the formula;
+/// - `functional: the drawn gates form a loop` when the metal wires a gate's
+///   output back to its own input, through other gates or none, which a
+///   swapped label can do: such a chip has no single answer on any row.
 ///
 /// When both checks fail, the structural failure comes first, because it
 /// names a pin, which says where to look, and the functional one follows in
@@ -282,6 +285,12 @@ fn structural(n: &Netlist, ext: &Netlist, l: &Layout) -> Result<(), String> {
     // a linear search: at most 36 pins, so a map would cost more than it
     // saves, and the list reads both ways (net to metal, metal to net).
     let mut claimed: Vec<(NetId, NetId)> = Vec::new();
+    // Each cell output's (net, metal). A pin can land on metal whose driver
+    // comes later in the walk, so the error names that driver's net rather
+    // than say nothing is connected. Die inputs need no entry: they're
+    // claimed first, before any pin can land on their metal.
+    let ys = n.gates.iter().zip(&ext.gates);
+    let drivers: Vec<_> = ys.map(|(w, g)| (w.output, g.output)).collect();
     let mut check = |want: NetId, got: NetId| {
         let home = claimed.iter().find(|c| c.0 == want).map(|c| c.1);
         let owner = claimed.iter().find(|c| c.1 == got).map(|c| c.0);
@@ -295,7 +304,8 @@ fn structural(n: &Netlist, ext: &Netlist, l: &Layout) -> Result<(), String> {
             // already belongs to another net. If another net owns it, name
             // that net; if nobody does, the pin is simply not on its net.
             _ => {
-                let found = owner.map_or_else(
+                let driver = drivers.iter().find(|d| d.1 == got && d.0 != want);
+                let found = owner.or(driver.map(|d| d.0)).map_or_else(
                     || "no connection to it".to_owned(),
                     |m| format!("net {}", n.net_name(m)),
                 );
@@ -351,13 +361,11 @@ fn pins(g: &Gate) -> impl Iterator<Item = NetId> {
 /// synthesis never makes one.
 pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
     debug_assert!(d.outputs.len() <= crate::synth::MAX_GATES);
+    let ext = &in_order(ext)?;
     let names = d.inputs();
-    // Rows 0 to 2^k - 1. Stopping at the first row with a bit at or above k,
-    // rather than computing 1 << k, can't overflow for any k: the parser
-    // allows 4 inputs, but this function doesn't need to rely on that.
-    let k = u32::try_from(names.len()).unwrap_or(u32::MAX);
-    let rows = (0..=u32::MAX).take_while(|row| row.checked_shr(k).unwrap_or(0) == 0);
-    for row in rows {
+    // Rows 0 to 2^k - 1. `row_count` is `None` only past 31 inputs, where a
+    // `u32` can't number the rows; `parse` stops at 4, so that never happens.
+    for row in 0..row_count(names.len()).unwrap_or(0) {
         let drawn = simulate(ext, project_row(ext, &names, row));
         for (j, (output, e)) in d.outputs.iter().enumerate().take(8) {
             let (layout, formula) = (drawn >> j & 1, u8::from(eval(e, &names, row)));
@@ -376,6 +384,27 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
 }
 // ANCHOR_END: functional
 
+// ANCHOR: in_order
+/// `ext` with its gates in an order [`simulate`] can evaluate in one pass:
+/// each gate after every gate that drives one of its inputs. Synthesis
+/// already emits that order, and the first-ready pick keeps it unchanged. A
+/// layout whose labels were swapped before routing can wire a cell to a
+/// later cell's output, which a pass in cell order would read before it was
+/// computed, or around to its own output, which no order evaluates: a loop
+/// has no single answer on any row, so it is a functional failure of its own.
+fn in_order(ext: &Netlist) -> Result<Netlist, String> {
+    let mut sorted = ext.clone();
+    let mut left = std::mem::take(&mut sorted.gates);
+    while !left.is_empty() {
+        let fed = |g: &Gate| (g.inputs.iter()).any(|i| left.iter().any(|h| h.output == *i));
+        let next = left.iter().position(|g| !fed(g));
+        let gate = left.remove(next.ok_or("functional: the drawn gates form a loop")?);
+        sorted.gates.push(gate);
+    }
+    Ok(sorted)
+}
+// ANCHOR_END: in_order
+
 // ANCHOR: symmetric
 /// The tail of the "functional check passes" suffix: `: NAND is symmetric`
 /// (or `NOR`, `XOR`) when the whole difference between the extracted netlist
@@ -387,11 +416,9 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
 /// functional check has passed, and a swap on these three kinds always
 /// leaves the function as it was, so the suffix never contradicts itself.
 fn symmetric(n: &Netlist, ext: &Netlist) -> &'static str {
-    let Some(g) = n.gates.iter().zip(&ext.gates).position(|(a, b)| a != b) else {
-        return "";
-    };
     let mut fixed = ext.clone();
-    let Some(gate) = fixed.gates.get_mut(g) else {
+    let differs = n.gates.iter().zip(&ext.gates).position(|(a, b)| a != b);
+    let Some(gate) = differs.and_then(|g| fixed.gates.get_mut(g)) else {
         return "";
     };
     gate.inputs.reverse();

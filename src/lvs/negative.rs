@@ -254,3 +254,28 @@ fn functional_checks_row_zero() {
         ))
     );
 }
+
+/// A swap can wire a gate's output back into its own input. On the hero,
+/// cell 0's pin A trades its `a` for cell 1's `n3`, which is cell 0's own
+/// output, so cell 0 now reads itself: a loop, which has no single answer
+/// on any row, and no order of the gates evaluates it. The functional half
+/// says so rather than simulate the loop once and report whatever value
+/// fell out. The structural half names the net the pin landed on, `n3`,
+/// even though cell 0's output pin, the driver of that metal, comes later
+/// in the walk than pin A.
+#[test]
+fn a_loop_is_its_own_functional_failure() {
+    let swap = |p: &mut Placement| {
+        let (a, n3) = (p.cells[0].pins[0].net, p.cells[1].pins[0].net);
+        p.cells[0].pins[0].net = n3;
+        p.cells[1].pins[0].net = a;
+    };
+    assert_eq!(
+        relabelled("(a&b)|~c", swap),
+        Err(Error::Lvs(
+            "structural: cell 0 (ND2) pin A: expected net a, found net n3 \
+             (functional: the drawn gates form a loop)"
+                .into()
+        ))
+    );
+}

@@ -46,6 +46,8 @@ It keeps a list of which netlist net claimed which component. A pin whose net ha
 
 The order of the walk is a decision worth explaining. The walk starts with the die pins, inputs and then outputs, and only then reaches the cell pins, in cell order. That pins the nets the user named to their own metal before any cell is looked at, so a mistake on a cell is always reported at the cell pin that's wrong, in the user's names. (Two die pins on one piece of metal are caught at the second die pin, as `shorted_outputs_name_the_output_pin` shows below.) Take the fault we'll plant further down, where cell 0's pins A and B sit on each other's wires. Had the walk started with the cells, cell 0's pin A would have claimed `b`'s metal for `a` without complaint, and the report would have landed later, on die input `a`, a pin that sits exactly where it should.
 
+The walk order has one consequence of its own. A pin can land on metal whose driver, another cell's output pin, the walk hasn't reached yet, so no net has claimed that metal. The check used to say "found no connection to it" there, which is false: the pin is wired, to the wrong net. Now it looks the metal up among the cells' output pins and names the net that drives it. Die inputs never need that lookup, because the walk claims them before anything else. The H31 hostile review found the old wording on crossed swaps; `a_loop_is_its_own_functional_failure` below pins the new one.
+
 ### Functional
 
 The functional check simulates the rebuilt netlist on every row of the formula's truth table and compares each output with the formula itself:
@@ -57,6 +59,14 @@ The functional check simulates the rebuilt netlist on every row of the formula's
 The rows run over every input the *formula* names, not over the chip's pins, and the doc comment explains why that matters. Folding can legitimately remove an input, so a chip can have fewer pins than the formula has names. If the rows ran over the chip's pins, an input dropped by mistake would read as 0 everywhere, and `~a & (b^c)` built as a lone `XR2(b, c)` would pass. Running over the formula's inputs also compares the rows where the dropped input is 1. `missing_live_input_caught` plants exactly that mistake.
 
 With at most 4 inputs, that's at most 16 rows, so the functional check is a proof that the drawing computes the formula, not a sample.
+
+`simulate` evaluates the gates once each, in list order. Synthesis lists every gate after the gates that drive it, so for its own netlist that's enough, but a drawn netlist is listed in cell order, and a label swapped before routing can wire a cell to a later cell's output. The H31 hostile review found exactly that: `--break swap` on `y=a&a; z=a&a` crosses the inputs of the two inverters, which changes nothing the chip computes, since both NANDs give `~a`. But cell 1 read cell 2's output before cell 2 had been evaluated, and the report claimed `output y is 1 at a=0, should be 0` on a chip that gives 0. So `functional` first sorts the drawn gates into an order `simulate` can use:
+
+```rust,noplayground
+{{#include ../../../src/lvs.rs:in_order}}
+```
+
+A swap can also wire a gate around to its own input. Then no order works, because the chip is a loop with no single answer on any row, and that's a functional failure of its own: `functional: the drawn gates form a loop`. `swap_of_equal_gates_reports_no_false_functional_row` and `a_loop_is_its_own_functional_failure` pin both cases, and the panel's own checker, rerun on the fix, found every functional remark true on 1,926 planted swaps.
 
 The same function has a second caller. `verify`, in Part III, runs it as its check 0 on the netlist synthesis built, before anything is drawn, so "the netlist computes the formula" is one walk in one place, whichever netlist it's asked about.
 

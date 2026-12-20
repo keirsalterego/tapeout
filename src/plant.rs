@@ -451,6 +451,31 @@ mod tests {
         assert!(p.caught);
     }
 
+    /// Crossing the inputs of two identical gates' inverters changes nothing
+    /// the chip computes: on `y=a&a; z=a&a` each INV now reads the other
+    /// NAND, and both NANDs compute `~a`. The planted swap must say so. It
+    /// used to print `(functional: output y is 1 at a=0, should be 0)`,
+    /// because the simulator ran the drawn gates in cell order and cell 1
+    /// read cell 2's output before cell 2 had been evaluated; and `found no
+    /// connection to it`, because cell 2's output pin, which drives that
+    /// metal, comes later in the structural walk than cell 1's pin A.
+    #[test]
+    fn swap_of_equal_gates_reports_no_false_functional_row() {
+        let p = plant("y=a&a; z=a&a", Kind::Swap).unwrap();
+        assert_eq!(
+            p.lines[0],
+            "planted: nets n1 and n3 swapped at cell 1 (INV) pin A and cell 3 (INV) pin A"
+        );
+        assert_eq!(
+            p.lines[2],
+            "LVS   FAIL     structural: cell 1 (INV) pin A: expected net n1, found net n3\n               (functional check passes)"
+        );
+        assert_eq!(
+            p.lines.last().map(String::as_str),
+            Some("caught: the planted swap was found by LVS (structural)")
+        );
+    }
+
     /// A die output is a sink too, after every cell pin in checker order:
     /// the half adder's last pin is the output `co`. `swap_site` prefers a
     /// swap of two inputs, so a plant rarely if ever crosses an output pin,

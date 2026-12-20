@@ -483,7 +483,7 @@ pub fn report(v: &Verification) -> String {
         constant + wire + large
     ));
     out.push_str(&format!(
-        "verify: PASS  {} {designs} · {} edits checked · seed {seed} · {:.1} s\n",
+        "verify: PASS  {} {designs} · {} edits · seed {seed} · {:.1} s\n",
         v.count, v.edits.total, v.seconds
     ));
     out
@@ -610,7 +610,8 @@ mod tests {
     /// 92 columns at 100,000 designs; these are that run's numbers, padded.
     #[test]
     fn the_report_fits_80_columns_at_the_largest_count() {
-        let mut v = verify(1, 1);
+        // The widest seed too: 18 characters as `0xFFFFFFFFFFFFFFFF`.
+        let mut v = verify(1, u64::MAX);
         v.count = MAX_N;
         v.passed = [MAX_N; 5];
         v.skipped = [99_999, 99_999, 99_999];

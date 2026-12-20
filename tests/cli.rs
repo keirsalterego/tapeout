@@ -286,16 +286,28 @@ fn no_args_usage_exit_1() {
     assert_eq!(r.stdout, "");
 }
 
+/// Every way to make output, the same four for the full-disk test below:
+/// the help, a chip, a planted fault and a `verify` run each write through
+/// their own call, so each one has to meet a dead stdout the same way.
+const EVERY_OUTPUT: [&[&str]; 4] = [
+    &["--help"],
+    &["(a&b)|~c"],
+    &["(a&b)|~c", "--break", "swap"],
+    &["verify", "3"],
+];
+
 /// A reader that closed early (`tapeout --help | head -c0`) has everything
 /// it wanted, so tapeout exits 0 without a word, and in particular without
 /// the panic `println!` would raise on a closed pipe.
 #[test]
 fn broken_pipe_no_panic() {
-    let (reader, writer) = std::io::pipe().unwrap();
-    drop(reader);
-    let r = finish(tapeout_cmd().arg("--help").stdout(writer).output().unwrap());
-    assert_eq!(r.code, 0, "{}", r.stderr);
-    assert_eq!(r.stderr, "", "a closed reader gets no error");
+    for args in EVERY_OUTPUT {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let r = finish(tapeout_cmd().args(args).stdout(writer).output().unwrap());
+        assert_eq!(r.code, 0, "{args:?}: {}", r.stderr);
+        assert_eq!(r.stderr, "", "{args:?}: a closed reader gets no error");
+    }
 }
 
 /// stdout on a full disk (`/dev/full` answers every write with ENOSPC) is
@@ -304,17 +316,20 @@ fn broken_pipe_no_panic() {
 #[cfg(target_os = "linux")]
 #[test]
 fn stdout_full_errors_cleanly() {
-    let full = std::fs::File::options()
-        .write(true)
-        .open("/dev/full")
-        .unwrap();
-    let r = finish(tapeout_cmd().arg("-V").stdout(full).output().unwrap());
-    assert_eq!(r.code, 1);
-    assert_eq!(
-        r.stderr,
-        "error: could not write output: No space left on device (os error 28)\n\
-         hint: check the disk, or the file or pipe the output goes to\n"
-    );
+    for args in EVERY_OUTPUT {
+        let full = std::fs::File::options()
+            .write(true)
+            .open("/dev/full")
+            .unwrap();
+        let r = finish(tapeout_cmd().args(args).stdout(full).output().unwrap());
+        assert_eq!(r.code, 1, "{args:?}");
+        assert_eq!(
+            r.stderr,
+            "error: could not write output: No space left on device (os error 28)\n\
+             hint: check the disk, or the file or pipe the output goes to\n",
+            "{args:?}"
+        );
+    }
 }
 
 /// A *closed* stdout (`tapeout -V >&-`) behaves exactly like `> /dev/null`:
@@ -565,7 +580,7 @@ fn verify_same_seed_same_output() {
             .map(str::to_owned)
     };
     assert_ne!(edits(&a.stdout), edits(&other.stdout));
-    assert!(edits(&a.stdout).is_some_and(|e| e.ends_with(" edits checked")));
+    assert!(edits(&a.stdout).is_some_and(|e| e.ends_with(" edits")));
     assert_eq!(strip(a.stdout), strip(b.stdout));
 }
 

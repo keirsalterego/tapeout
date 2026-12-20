@@ -23,7 +23,7 @@ verify  10000 random designs from seed 0x5EED
   layout edits caught or harmless    20911/20911 on 20 layouts
   skipped as bad input               1686
     (851 constant, 553 just a wire, 282 too large)
-verify: PASS  10000 designs · 20911 edits checked · seed 0x5EED · 0.8 s
+verify: PASS  10000 designs · 20911 edits · seed 0x5EED · 0.8 s
 ```
 
 That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 1.3 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
@@ -43,7 +43,7 @@ verify  12 random designs from seed 0x1
   layout edits caught or harmless    13232/13232 on 12 layouts
   skipped as bad input               1
     (1 constant, 0 just a wire, 0 too large)
-verify: PASS  12 designs · 13232 edits checked · seed 0x1 · 0.2 s
+verify: PASS  12 designs · 13232 edits · seed 0x1 · 0.2 s
 ```
 
 ## The six checks
