@@ -554,6 +554,35 @@ mod tests {
         assert_eq!(ext.net_name(NetId(4)), "co");
     }
 
+    /// The functional half compares all eight outputs, not seven. A layout
+    /// whose eighth output is wrong fails the structural half first, so
+    /// only a direct call shows that `functional` reaches it: the H50 code
+    /// review cut the eighth off its loop and every other test passed.
+    #[test]
+    fn functional_checks_the_eighth_output() {
+        let eight = "p=~a; q=~b; r=~c; s=~d; t=~(a&b); u=~(a|b); v=a^b; w=~(c&d)";
+        let (d, n) = built(eight);
+        assert_eq!(n.gates.len(), 8);
+        assert_eq!(functional(&d, &n), Ok(()));
+        let (_, wrong) = built(&eight.replace("~(c&d)", "~(c|d)"));
+        let msg = functional(&d, &wrong).unwrap_err();
+        assert!(msg.starts_with("functional: output w is "), "{msg}");
+    }
+
+    /// The structural half checks the die's inputs before its outputs, and
+    /// that order decides which pin the message names when both are wrong.
+    /// Here input `b` sits on `a`'s net and output `co` on `s`'s: the input
+    /// is named. The H50 code review found nothing pinned this order.
+    #[test]
+    fn structural_names_a_wrong_input_before_a_wrong_output() {
+        let (_, n) = built("s = a^b; co = a&b");
+        let mut ext = n.clone();
+        ext.inputs[1].1 = ext.inputs[0].1;
+        ext.outputs[1].1 = ext.outputs[0].1;
+        let msg = structural(&n, &ext, &layout(&n)).unwrap_err();
+        assert!(msg.starts_with("structural: input b: "), "{msg}");
+    }
+
     /// With the `--break short` bridge, `signoff` reports DRC and
     /// never gets to LVS. LVS alone would have objected too, but with a line
     /// that says only that input `b` sits on `a`'s metal; DRC's SHORT names

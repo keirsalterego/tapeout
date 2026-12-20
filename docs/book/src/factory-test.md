@@ -84,7 +84,7 @@ cov[m] = cov[m without its lowest row] | row_cov[lowest row of m]
 
 Clearing the lowest set bit, `m & (m - 1)`, always gives a smaller number, so each entry is one OR with an entry already filled in. The table is at most 65,536 `u64`s, 512 KiB. Then it takes the mask with the fewest rows that catches every catchable fault, and among equals the smallest mask, so the answer is the same on every run. The `unwrap_or(usize::MAX)` at the end of the search is never used: the set of every row always catches everything catchable, so the search can't come back empty. I still had to give it a value, and I chose every bit set, which reads as "every row", a test set that is too big but never wrong. For the running example that rule picks `000` as the fourth test, out of the three the crash course found.
 
-The `tests` line prints the rows in ascending order, each written with the inputs in their listed order, leftmost. Row numbers put `a` in the lowest bit, so `101` (a = 1, b = 0, c = 1) is row 5 and comes before `011`, row 6. `atpg_prints_inputs_in_order` pins that: `a & ~b` must print its forced row as `10`, never `01`.
+The `tests` line prints the rows in ascending order, each written with the inputs in their listed order, leftmost. Row numbers put `a` in the lowest bit, so `101` (a = 1, b = 0, c = 1) is row 5 and comes before `011`, row 6. `atpg_rows_use_input_a_as_bit_0` pins the bit order: the one row that catches `a & ~b` stuck at 0 is row 1, a = 1 b = 0, so it prints as `10`, never `01`.
 
 ## The wording of the verdict
 

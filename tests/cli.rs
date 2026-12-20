@@ -529,7 +529,11 @@ fn verify_small_n() {
 /// report must say "caught: NO" and exit 2.
 ///
 /// The default build isn't blind, so the default run leaves this test out;
-/// CI runs it with `cargo test --features blind-lvs --test cli blind`.
+/// CI runs it with `cargo test --features blind-lvs --test cli blind`. It's
+/// the only pin for five behaviours of the blind path (the H50 code review
+/// broke each one and the default run stayed green): `swap_site` keeping a
+/// swap that passes, the `caught: NO` line, its exit 2, and the `blind-lvs`
+/// marks in `-V` and the bug block. A plain `cargo test` can't see them.
 #[cfg(feature = "blind-lvs")]
 #[test]
 fn verify_catches_a_blind_lvs() {

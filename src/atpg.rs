@@ -831,7 +831,7 @@ mod tests {
     /// for `b/0`. This pins the bit order; the tests line that prints row 1
     /// as `10`, `a` first, is pinned in the render tests.
     #[test]
-    fn atpg_prints_inputs_in_order() {
+    fn atpg_rows_use_input_a_as_bit_0() {
         let n = synthesized("a & ~b");
         assert_eq!(n.inputs[0].0, "a");
         assert_eq!(atpg(&n).tests, [0, 1, 3]);

@@ -347,6 +347,7 @@ pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
         // every check passes can only have got past a blinded LVS, and it
         // changes nothing a row shows, so it ranks with the swaps the
         // function shrugs off, and `--break` reports that nothing caught it.
+        // A pass becomes an empty message, which ranks as a pass below.
         let (Ok(m) | Err(Error::Lvs(m))) = signoff(d, n, &l).map(|_| String::new()) else {
             continue;
         };
