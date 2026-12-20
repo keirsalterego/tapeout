@@ -1,7 +1,10 @@
 # The README's GIF. Regenerate it from the repo root with:
-#   cargo build --release && vhs docs/demo.tape
-# Three beats, about 30 seconds: a full adder, a planted swap that passes DRC
-# and only LVS catches, and the self-checks.
+#   cargo build --release && cargo build --features blind-lvs \
+#     --target-dir target/blind && vhs docs/demo.tape
+# Four beats, about 40 seconds: a full adder, a planted swap that passes DRC
+# and only LVS catches, the self-checks passing, and the same self-checks
+# failing on a build whose LVS was blinded on purpose. The second build is
+# made beforehand so the GIF shows the run, not the compiler.
 
 Output docs/demo.gif
 
@@ -46,6 +49,17 @@ Enter
 Type "tapeout verify 20"
 Sleep 400ms
 Enter
+Sleep 5s
+
+Hide
+Type "clear"
+Enter
+Show
+Type "# now blind its LVS to pins on purpose: verify must fail"
+Enter
+Type "cargo run -q --features blind-lvs --target-dir target/blind -- verify 20"
+Sleep 400ms
+Enter
 # The verdict is the last thing on screen; hold it long enough to read
 # before the GIF loops.
-Sleep 8s
+Sleep 9s

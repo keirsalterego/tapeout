@@ -8,7 +8,7 @@ Every proof here is by exhaustion: I check every input row, 16 at most, and try 
 
 One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use.
 
-![tapeout drawing a full adder, catching two swapped wires that only LVS can see, and running its self-checks](docs/demo.gif)
+![tapeout drawing a full adder, catching two swapped wires that only LVS can see, passing its self-checks, then failing them on a build whose LVS was blinded on purpose](docs/demo.gif)
 
 Precision asks for three things, and each has its place here. The edge cases I handle are under [Try to break it](#try-to-break-it), one test per row. What I don't handle is under [Known limits](#known-limits). Every claim about what tapeout does names the test behind it, and every number under [Evidence](#evidence) names the command that reproduces it. The suite fails if a test name here is wrong or a command here stops exiting as its comment says (tests: `readme_claims_name_real_tests`, `claim_bullets_name_tests`, `readme_examples_run`).
 

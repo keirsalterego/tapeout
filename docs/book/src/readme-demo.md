@@ -53,12 +53,12 @@ The `curl` line is tested too, from the outside: the release workflow's smoke te
 The GIF at the top of the README is recorded, not drawn. It's made by [vhs](https://github.com/charmbracelet/vhs) from a script in the repository, `docs/demo.tape`, so it can be regenerated from the code at any time:
 
 ```text
-cargo build --release && vhs docs/demo.tape
+cargo build --release && cargo build --features blind-lvs --target-dir target/blind && vhs docs/demo.tape
 ```
 
 vhs is a tool run from outside the project. Like the coverage and mutation tools, it never becomes a dependency.
 
-The script has three beats, about 30 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
+The script has four beats, about 40 seconds in all, each introduced by a shell comment typed on screen so a viewer with the sound off still knows what they're looking at:
 
 1. **"a full adder: 1+1+1 = 11 in binary. s = sum, co = carry"**, then `tapeout 's = a^b^c; co = a&b | c&(a^b)'`. I chose the full adder over the running example because it's a design a viewer can check in their head: two outputs, the sum and the carry, and 1+1+1 is 3, binary 11.
 2. **"now swap two wires: legal metal, wrong pins"**, then the same formula with `--break swap`. An X appears on each of the two crossed pins, the first XOR's B pin and the A pin of the carry's first NAND, the one that reads `a` and `b`, and the verdict lines end:
@@ -75,8 +75,9 @@ The script has three beats, about 30 seconds in all, each introduced by a shell 
    I chose the swap over a short because a short is the fault every wiring check catches. A swap is legal metal, so DRC passes it, and only LVS, pin by pin and row by row, sees it: the sum is now wrong on row 100. (The GIF before commit `dc7d9ab` showed `--break short`; a later fresh-clone review pointed out that it hid the one fault only LVS can catch. Until commit `dea5ec8` the swap was the first XOR's own two inputs, which an XOR doesn't care about, so the functional check passed and the punchline was a chip that still worked.)
 
 3. **"now it checks itself on 20 random chips"**, then `tapeout verify 20`: six check lines, the skipped count and PASS.
+4. **"now blind its LVS to pins on purpose: verify must fail"**, then `cargo run -q --features blind-lvs --target-dir target/blind -- verify 20`: the same self-checks on a build whose LVS skips its structural half, failing on the first design, with the bug block that says the bug was planted. The verify chapter explains the switch.
 
-That's the README's argument in three beats: it builds a chip, its checks catch a broken one that looks fine, and the checks themselves are checked. The window is 960 × 880 pixels, with a 16-point font and the Catppuccin Mocha theme.
+That's the README's argument in four beats: it builds a chip, its checks catch a broken one that looks fine, the checks themselves are checked, and you watch that last claim fail when it should. The fourth beat came from the H48 fresh-clone review: a self-check seen only passing proves little, and until then the GIF only ever showed PASS. The blind build is made before the recording starts, so the beat shows the run, not the compiler. The window is 960 × 880 pixels, with a 16-point font and the Catppuccin Mocha theme.
 
 The setup at the start of the script is hidden: it puts the freshly built release binary on the `PATH` and sets a plain `$ ` prompt, so the recording shows `tapeout`, the command a judge would type, and not a path into `target/release`.
 
