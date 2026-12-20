@@ -95,7 +95,7 @@ ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural and functional)
 ```
 
-Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). On a design where no crossing changes the answer, such as `a&b`, it swaps one NAND's own two inputs instead; the function survives (`functional check passes: NAND is symmetric`), and the structural check alone fails it (test: `break_swap_falls_back_to_one_gate`).
+Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). On a design where no crossing of two inputs changes the answer, such as `a&b`, it prefers a swap the function shrugs off, one NAND's own two inputs, to one through an internal net; the function survives (`functional check passes: NAND is symmetric`), and the structural check alone fails it (test: `break_swap_falls_back_to_one_gate`).
 
 ## How it is tested
 

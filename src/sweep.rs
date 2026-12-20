@@ -326,9 +326,10 @@ fn swaps(p: &Placement, inputs: usize) -> Vec<(usize, usize)> {
 /// fails twice: the structural check names a pin, the functional check an
 /// input row. Next best is a swap the function shrugs off, such as a NAND's
 /// own two inputs, which only the structural check sees and its message
-/// explains (`NAND is symmetric`). Last is a swap with an internal net: it
-/// can feed a gate its own output, and then LVS can only say the pin lost
-/// its connection. `None` when no swap passes DRC.
+/// explains (`NAND is symmetric`), even where a swap with an internal net
+/// would change the function. That one is last: it can feed a gate its own
+/// output, and then the functional check can say only that the drawn gates
+/// form a loop, not name a row. `None` when no swap passes DRC.
 #[must_use]
 pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
     let p = place(n);
