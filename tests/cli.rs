@@ -78,9 +78,11 @@ fn parse_error_exit_1_with_caret() {
     assert_eq!(r.stdout, "");
 }
 
-/// The echo turns a tab into one `?`, so the caret still lands under `é`
+/// The echo turns a tab, and every other character outside printable
+/// ASCII, into one `?`, so the caret lands under the bad character's `?`
 /// at column 5: a tab echoed as itself would push the text right by up to
-/// 8 columns. Bytes and characters give the same column here, since the
+/// 8 columns. The message above names the character, so the echo hides
+/// nothing. Bytes and characters give the same column here, since the
 /// lexer stops at the first non-ASCII character and everything before an
 /// error is ASCII; `col` in `src/parse.rs` counts characters anyway.
 #[test]
@@ -89,17 +91,17 @@ fn caret_aligns_after_tab_and_wide_char() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        "error: unexpected 'é' (U+00E9) at column 5\na?& é\n    ^\n\
+        "error: unexpected 'é' (U+00E9) at column 5\na?& ?\n    ^\n\
          hint: names use the plain letters a-z: retype this one\n"
     );
-    // An emoji is 4 bytes and, in most terminals, two cells wide. It comes
-    // after the same four ASCII characters, so it is column 5 too and the
-    // caret sits where it starts.
-    let r = tapeout(["a\t& 😀"]);
+    // An emoji is 4 bytes and, in most terminals, two cells wide; echoed
+    // as one `?`, it takes one cell like everything else, so a caret after
+    // it would line up too.
+    let r = tapeout(["a\t& 😀 & b"]);
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        format!("error: unexpected '😀' (U+1F600) at column 5\na?& 😀\n    ^\n{HINT_CHARS}")
+        format!("error: unexpected '😀' (U+1F600) at column 5\na?& ? & b\n    ^\n{HINT_CHARS}")
     );
 }
 
@@ -517,24 +519,40 @@ fn verify_small_n() {
 /// The checkers are checked. Built with `--features blind-lvs`, LVS skips
 /// its structural half, so a swap of two pins that leaves the answer alone
 /// gets through it, and `verify` must fail on the first design it sweeps,
-/// exiting 2 as for any bug in tapeout. `--break swap` is still caught
-/// there, by the functional half alone, and must say so.
+/// exiting 2 as for any bug in tapeout. The binary must say it's blind, in
+/// `-V` and in the bug block, so nobody files the planted bug as a real one.
+///
+/// `--break swap` still prefers a swap that changes the answer, so on the
+/// hero it plants `a` and `c` crossed and the functional half alone catches
+/// it. On `a^b` the only swap crosses the XOR's own two inputs, which
+/// changes nothing a row can show: it gets past the blind LVS, and the
+/// report must say "caught: NO" and exit 2.
 ///
 /// The default build isn't blind, so the default run leaves this test out;
 /// CI runs it with `cargo test --features blind-lvs --test cli blind`.
 #[cfg(feature = "blind-lvs")]
 #[test]
 fn verify_catches_a_blind_lvs() {
+    let v = tapeout(["-V"]);
+    let name = format!("tapeout {} (blind-lvs, ", env!("CARGO_PKG_VERSION"));
+    assert!(v.stdout.starts_with(&name), "{}", v.stdout);
     let r = tapeout(["verify", "20"]);
     assert_eq!(r.code, 2, "{}", r.stderr);
     let tail = "failed: case 0 'c&b': layout edits caught or harmless\nverify: FAIL\n";
     assert!(r.stdout.ends_with(tail), "{}", r.stdout);
+    let blind = "  blind-lvs: this build's LVS skips its structural half on purpose\n";
+    assert!(r.stderr.ends_with(blind), "{}", r.stderr);
+    assert!(!r.stderr.contains("/issues/new"), "{}", r.stderr);
     let r = tapeout(["--no-color", "(a&b)|~c", "--break", "swap"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
-    let lvs = "LVS   FAIL     functional: the drawn gates form a loop\n";
+    let lvs = "LVS   FAIL     functional: output out is 0 at a=1 b=0 c=0, should be 1\n";
     assert!(r.stdout.contains(lvs), "{}", r.stdout);
     let caught = "caught: the planted swap was found by LVS (functional)\n";
     assert!(r.stdout.ends_with(caught), "{}", r.stdout);
+    let r = tapeout(["--no-color", "a^b", "--break", "swap"]);
+    assert_eq!(r.code, 2, "{}", r.stderr);
+    let missed = "caught: NO, the planted swap passed every check\n";
+    assert!(r.stdout.ends_with(missed), "{}", r.stdout);
 }
 
 /// A run long enough to move the progress line draws none when stderr isn't
@@ -754,7 +772,9 @@ fn drawing(stdout: &str) -> String {
         .join("\n")
 }
 
-/// Formulas with no site for the fault get a clean error and exit 1.
+/// Formulas with no site for the fault get a clean error, a hint, and
+/// exit 1. `a^a` builds (one XOR with both pins on `a`, always 0), but
+/// none of its wires is long enough to cut.
 #[test]
 fn break_no_site_exit_1() {
     for (src, kind, first) in [
@@ -773,10 +793,16 @@ fn break_no_site_exit_1() {
             "short",
             "error: --break short: needs two inputs to short together",
         ),
+        (
+            "a^a",
+            "open",
+            "error: --break open: no wire long enough to cut",
+        ),
     ] {
         let r = tapeout([src, "--break", kind]);
         assert_eq!(r.code, 1, "{src} {kind}");
         assert_eq!(r.stderr.lines().next(), Some(first));
+        assert!(r.stderr.contains("\nhint: "), "{}", r.stderr);
     }
 }
 

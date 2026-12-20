@@ -23,7 +23,7 @@
 //! [`super::parse`] the way a user does, so they don't care which file a
 //! hint lives in.
 
-use super::{Parser, Tok, Token};
+use super::{MAX_NAME, Parser, Tok, Token};
 use crate::error::{Error, quote_char};
 
 impl<'s> Parser<'s> {
@@ -111,9 +111,14 @@ impl<'s> Parser<'s> {
             (Tok::Ident(name), Some('0')) if name.starts_with('x') => {
                 "the constants are the single digits 0 and 1; there's no hex".to_owned()
             }
-            (Tok::Ident(name), Some(d)) => {
+            // Only when the fix is itself a legal name: `1n3` must not be told
+            // to write `n31`, which is reserved, nor `1abcdefgh` a name of 9.
+            (Tok::Ident(name), Some(d))
+                if name.len() < MAX_NAME && reserved(&format!("{name}{d}"), col).is_ok() =>
+            {
                 format!("names start with a letter: write '{name}{d}', not '{d}{name}'")
             }
+            (Tok::Ident(_), Some(_)) => "names start with a letter, e.g. 'a1'".to_owned(),
             _ => [Some(t.tok), before]
                 .into_iter()
                 .find_map(|tok| match tok {

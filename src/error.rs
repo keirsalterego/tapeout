@@ -220,10 +220,10 @@ pub enum Error {
         output: Option<String>,
         /// The value the output is stuck at.
         value: bool,
-        /// `false` when the formula was a bare `0` or `1`; `true` when it held
-        /// an input and only folded to a constant (`a & 0`). The hints
-        /// differ: the first needs an input, the second needs to know its
-        /// input cancelled out.
+        /// `false` when the formula was a bare `0` or `1`; `true` when it
+        /// only folded to a constant, from an operator on inputs (`a & 0`) or
+        /// on constants alone (`~0`, `1|0`). The hints differ: the first
+        /// needs an input, the second needs to know the operators cancelled.
         simplified: bool,
     },
     /// An output is just one of the inputs, passed straight through, so the
@@ -525,11 +525,11 @@ impl fmt::Display for Error {
 /// character before them (the combining-mark blocks, the Khmer inherent
 /// vowels, variation selectors).
 ///
-/// Two places print user text and both use this: the error message names
-/// such a character by code point (`U+202E`), and the CLI's echo of the
-/// formula shows it as `?`. A right-to-left override printed as itself would
-/// reverse the rest of the line on screen, and a zero-width space or a
-/// combining accent would make the caret point one glyph off.
+/// The error message uses this to name such a character by code point
+/// (`U+202E`) instead of printing it: a right-to-left override printed as
+/// itself would reverse the rest of the line on screen. The CLI's echo of
+/// the formula doesn't rely on this list; it shows every character outside
+/// printable ASCII as `?`, so no mark the list misses can move its caret.
 ///
 /// # Examples
 ///
@@ -734,7 +734,7 @@ mod tests {
             quoted,
         };
         let shell = "if you typed & | ( ) unquoted, the shell ate them: tapeout '(a&b)|~c'";
-        let gate = "give it at least one input, e.g. 'a & b'";
+        let needs_input = "give it at least one input, e.g. 'a & b'";
         let cases = [
             (
                 Error::TooLarge { gates: 13 },
@@ -748,7 +748,7 @@ mod tests {
                     simplified: false,
                 },
                 "constant output (always 1): nothing to fabricate",
-                gate,
+                needs_input,
             ),
             (
                 Error::Constant {
@@ -757,7 +757,7 @@ mod tests {
                     simplified: false,
                 },
                 "output co is always 0: nothing to fabricate",
-                gate,
+                needs_input,
             ),
             (
                 wire(None, false, false),

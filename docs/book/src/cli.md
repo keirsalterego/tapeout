@@ -137,7 +137,8 @@ The echo prints what the user typed, and a hostile input can hold anything. Echo
 - ESC starts a sequence the terminal acts on. `ESC [2J` clears the screen; others recolour the rest of the output or retitle the window.
 - CR jumps back to the start of the line, so the text after it overwrites the error message.
 - A tab can be up to 8 columns wide, so a caret counted in characters lands in the wrong place.
-- A right-to-left override (U+202E) reverses the rest of the line on screen, and a zero-width space or a combining accent shifts every glyph after it, so the caret points one glyph off.
+- A right-to-left override (U+202E), or any Hebrew or Arabic letter, reverses the rest of the line on screen, and a zero-width space or a combining accent shifts every glyph after it, so the caret points one glyph off.
+- An emoji or a CJK character is one character but two cells wide, so the caret after it lands a cell short.
 
 So every echo of user text goes through one function:
 
@@ -145,7 +146,7 @@ So every echo of user text goes through one function:
 {{#include ../../../src/main.rs:printable}}
 ```
 
-Each such character becomes exactly one `?`. One for one matters: the echo stays exactly as many characters long as the input, so the caret, placed from the parser's character column, still lines up. The rule for what counts lives in `is_invisible` in `src/error.rs`, and the error message itself uses the same rule to name the character by code point instead of printing it:
+Every character outside printable ASCII, a space through `~`, becomes exactly one `?`. One for one matters: the echo stays exactly as many characters long as the input, and every character in it is one cell wide, so the caret, placed from the parser's character column, lines up. Nothing is lost by it: outside that range only a tab, CR or LF is ever valid in a formula, and the error message above the echo names the offending character itself. The message uses a narrower rule, `is_invisible` in `src/error.rs`, to decide whether it can print the character in quotes or must give only its code point:
 
 ```text
 $ tapeout $'a & \x1b[2J'
@@ -162,14 +163,14 @@ hint: formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces
 
 $ tapeout $'a\t& é'
 error: unexpected 'é' (U+00E9) at column 5
-a?& é
+a?& ?
     ^
 hint: names use the plain letters a-z: retype this one
 ```
 
-In the last one, `é` is printed as itself, because it's printable, with its code point after it: a Cyrillic `а` prints exactly like a Latin `a`, and only the code point (U+0430) shows the difference. It's an error only because names use the plain letters a-z. The tab before it became one `?`, and the caret sits under the `é` at column 5.
+In the last one, the message prints `é` in quotes, because it's visible, with its code point after it: a Cyrillic `а` prints exactly like a Latin `a`, and only the code point (U+0430) shows the difference. It's an error only because names use the plain letters a-z. In the echo, the tab and the `é` each became one `?`, and the caret sits under the `é`'s at column 5.
 
-That used to be two rules. The message named invisible characters by code point, while the echo printed them raw, so a right-to-left override in the formula still reversed the echo line. That was the hostile tester's first finding (F1 in commit `1752c8c`), and the fix made `is_invisible` the one rule for both. It's a hand-picked list of ranges, not the whole Unicode `Cf` table, because std has none; the code marks that with a `shortcut:` comment saying what to do when someone finds a character it misses. `invisible_chars_escaped_in_error_echo` sends fourteen of them through the real binary, from U+202E and a zero-width space to a variation selector and one character from each combining-mark block, and `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
+That took two reviews to get right. At first the message named invisible characters by code point while the echo printed them raw, so a right-to-left override in the formula still reversed the echo line. That was the hostile tester's first finding (F1 in commit `1752c8c`), and the fix made `is_invisible` the rule for both. But `is_invisible` is a hand-picked list of ranges, not the Unicode tables, because std has none, and the H48 hostile tester ran all 2,020 combining marks through the binary: 1,514 of them, outside the blocks on the list, still echoed raw and pulled the caret off. A list can always miss one, so the echo stopped using it. It now keeps printable ASCII and nothing else, a rule with no exceptions to forget; `printable_keeps_only_printable_ascii` checks an Arabic and a Cyrillic mark the list missed, and `invisible_chars_escaped_in_error_echo` sends fourteen characters through the real binary, from U+202E and a zero-width space to a variation selector and one from each combining-mark block. `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
 
 ## Hints that blame the right thing
 

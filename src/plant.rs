@@ -362,7 +362,7 @@ fn planted_swap(a: &str, b: &str, at_a: &str, at_b: &str) -> String {
 
 /// A sink pin, by its index in checker order (each cell's pins in cell
 /// order, then the die's), named the way LVS names a pin: `cell 1 (ND2)
-/// pin A`, or `output pin co` for one of the die's outputs. A sink is a
+/// pin A`, or `output co` for one of the die's outputs. A sink is a
 /// cell input or a die output, so a cell pin here is A or B, never Y.
 fn sink_pin(n: &Netlist, p: &Placement, i: usize) -> Option<(String, Pin)> {
     let mut k = i;

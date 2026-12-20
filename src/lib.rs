@@ -248,8 +248,8 @@ pub fn notes(d: &Design) -> Vec<String> {
 /// layout goes through it: `run` for every formula, `--break`, the corruption
 /// sweep and `verify`. DRC must come first. A short or a break
 /// reported by LVS reads as "this pin found the wrong net" or "this output
-/// is wrong on row 5", true but useless; DRC says which nets touch, and on
-/// which tile. And once DRC passes, the pieces of metal are exactly the nets
+/// is wrong on row 5", true but useless; DRC says which nets touch, and a
+/// tile where they meet. And once DRC passes, the pieces of metal are exactly the nets
 /// the router was asked to draw, so an LVS failure after it can only mean the
 /// labels or the netlist were wrong, never the metal ([`lvs`] explains why).
 ///

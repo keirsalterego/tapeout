@@ -135,8 +135,9 @@ impl Rng {
     #[must_use]
     pub fn new(seed: u64) -> Self {
         let state = splitmix64(seed);
-        // splitmix64 is a bijection, so exactly one seed maps to zero. I don't
-        // know (or need to know) which one; I just refuse to start there.
+        // splitmix64 is a bijection, so exactly one seed maps to zero: the one
+        // that cancels its first step's constant, 0x61C8_8646_80B5_83EB.
+        // xorshift never leaves zero, so that seed starts here instead.
         let state = if state == 0 { NONZERO_FALLBACK } else { state };
         Self { state }
     }
@@ -228,7 +229,8 @@ mod tests {
     }
 
     /// Seed 0 must not get stuck. A raw xorshift started at 0 would return 0
-    /// forever; seeding through splitmix64 (plus the fallback) prevents it.
+    /// forever; seeding through splitmix64 prevents it, since splitmix64
+    /// maps 0 to a nonzero state (the fallback's test is the next one).
     #[test]
     fn seed_zero_is_not_stuck() {
         let mut r = Rng::new(0);
@@ -236,6 +238,18 @@ mod tests {
         let second = r.next_u64();
         assert_ne!(first, 0);
         assert_ne!(first, second);
+    }
+
+    /// The one seed splitmix64 maps to zero starts at the fallback, so it
+    /// isn't stuck either. Seed 0 above never gets near the fallback; this
+    /// is the seed that does.
+    #[test]
+    fn the_seed_that_maps_to_zero_uses_the_fallback() {
+        let seed = 0x61C8_8646_80B5_83EB;
+        assert_eq!(splitmix64(seed), 0);
+        let mut r = Rng::new(seed);
+        assert_eq!(r.state, NONZERO_FALLBACK);
+        assert_ne!(r.next_u64(), 0);
     }
 
     /// Different seeds give different streams. Not a proof of quality, but it

@@ -38,8 +38,9 @@
 //! The edits are links, vias and wire ends pushed off the die, never a
 //! half link: clearing one half of a link always leaves a bit that no
 //! neighbour answers, which DRC's DANGLING rule catches by construction
-//! (the test `half_edge_rule_catches_bit_toggles` shows it), so sweeping
-//! those would only inflate the count.
+//! (the argument is in `half_edge_rule_catches_bit_toggles`, which
+//! spot-checks it on 20 tiles), so sweeping those would only inflate the
+//! count.
 
 use crate::corrupt::{Edit, apply};
 use crate::drc::Rule;
@@ -329,7 +330,9 @@ fn swaps(p: &Placement, inputs: usize) -> Vec<(usize, usize)> {
 /// explains (`NAND is symmetric`), even where a swap with an internal net
 /// would change the function. That one is last: it can feed a gate its own
 /// output, and then the functional check can say only that the drawn gates
-/// form a loop, not name a row. `None` when no swap passes DRC.
+/// form a loop, not name a row. `None` when no swap passes DRC. In a
+/// `blind-lvs` build a swap that passes every check can be the site, and
+/// then `--break` says, truthfully, that nothing caught it.
 #[must_use]
 pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
     let p = place(n);
@@ -338,12 +341,16 @@ pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
     let mut best: Option<(u8, Layout, [usize; 2])> = None;
     for (a, b) in swaps(&p, n.inputs.len()) {
         let l = layout_with(n, |p| swap_labels(p, a, b));
-        // LVS adds the functional failure after the structural one only when
-        // a row really differs; otherwise it says `functional check passes`.
-        let Err(Error::Lvs(m)) = signoff(d, n, &l) else {
+        // A row that really differs is named after `functional: `, in
+        // brackets after the structural failure or, in a `blind-lvs` build,
+        // on its own; otherwise LVS says `functional check passes`. A swap
+        // every check passes can only have got past a blinded LVS, and it
+        // changes nothing a row shows, so it ranks with the swaps the
+        // function shrugs off, and `--break` reports that nothing caught it.
+        let (Ok(m) | Err(Error::Lvs(m))) = signoff(d, n, &l).map(|_| String::new()) else {
             continue;
         };
-        let wrong = m.contains("(functional: ");
+        let wrong = m.contains("functional: ");
         let rank = match (wrong, input(a) && input(b)) {
             (true, true) => 3,
             (false, _) => 2,

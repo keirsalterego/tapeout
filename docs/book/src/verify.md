@@ -8,7 +8,7 @@ tapeout verify
 
 It draws 10,000 random designs, puts every one through five checks, puts 20 of the layouts through a sixth, the corruption sweep and LVS's own relabel sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
-The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `5ac1963`. Every output block below was pasted from a build of that commit.
+The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `5ac1963`. Every output block below was pasted from a build of that commit, except the `blind-lvs` one, which needs the switch added after it; that block is from the build its own test runs.
 
 ## What a run prints
 
@@ -70,9 +70,17 @@ $ cargo run --features blind-lvs --target-dir target/blind -- verify 20
 verify  20 random designs from seed 0x5EED
 failed: case 0 'c&b': layout edits caught or harmless
 verify: FAIL
+error: verify failed; the 'failed:' line above says where
+  this is a bug in tapeout, not in anything you typed
+  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.0 blind-lvs linux-x86_64)
+  blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
-On `c&b`, a NAND and an inverter, the relabel sweep swaps 6 pairs of pins: DRC catches 3, the functional half catches 2, and the sixth, the NAND's two inputs crossed, leaves the answer right, so only the half I blinded could see it. `verify_catches_a_blind_lvs` runs that build and expects exactly this, and CI runs it with the feature on. The separate target directory keeps the blind binary out of `target/release`, where the README tells you to build the real one.
+On `c&b`, a NAND and an inverter, the relabel sweep swaps 6 pairs of pins: DRC catches 3, the functional half catches 2, and the sixth, the NAND's two inputs crossed, leaves the answer right, so only the half I blinded could see it.
+
+A switch like this must not be mistaken for the real thing, so the blind binary says what it is. Its `--version` and its repro line show `blind-lvs` where a real build shows a commit hash or `dev`, and the bug block's last line, which in a real build sends you to the issue tracker, says the bug was planted. The separate target directory keeps it from overwriting a real build in `target/debug` or `target/release`. What it doesn't change is the checker's own report: an `LVS pass` line in a blind build still says `pins + rows`, because a broken checker that claims more than it checked is exactly what `verify` is for.
+
+`verify_catches_a_blind_lvs` runs that build and expects all of it, and CI runs it with the feature on: `cargo test --features blind-lvs --target-dir target/blind --test cli blind`. It also checks `--break swap`. On the running example, the swap it plants, `a` and `c` crossed, changes the answer, so the functional half catches it alone and the report says `LVS (functional)`. On `a^b` the only swap crosses the XOR's own two inputs, which no row can see; the blind build lets it through, and `--break` says so: `caught: NO, the planted swap passed every check`, exit 2. The H48 code review found that `--break`'s choice of swap read only the default build's message shape, so in a blind build it ranked swaps wrongly and skipped ones that passed; it now reads both shapes and treats a pass as a site. The rest of the suite isn't written for a blind build, and 29 of its tests fail in one, each a check the planted bug breaks.
 
 Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and LVS, and the two sweeps from two chapters back. Checks 1, 4 and 5 are new here, and they're all built the same way: the program's answer is checked by a second method that shares as little as possible with the first.
 

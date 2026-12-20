@@ -148,9 +148,11 @@ const STUB: &str = "a wire stub connects to nothing";
 /// violation, sorted by `(y, x, rule)`. An empty list means it passes.
 ///
 /// `e` must be the extraction of `l`; given another one, the list means
-/// nothing, but it still never panics, because every index read from `e` is
-/// checked. Pin nets come from `l.placement`; `n` only names them. Time is
-/// O(w · h + pins²), with at most 36 pins (8 cells of 3, 4 inputs, 8
+/// nothing, but no index read from `e` goes unchecked. The only panics are
+/// `pieces`' two asserts, which stop an extraction that contradicts itself
+/// (a bug in `extract`, whichever layout it came from). Pin nets come from
+/// `l.placement`; `n` only names them. Time is O(w · h) for the fills plus O(pins²) for the per-net scans
+/// of the pin table, with at most 36 pins (8 cells of 3, 4 inputs, 8
 /// outputs).
 #[must_use]
 pub fn drc(l: &Layout, n: &Netlist, e: &Extraction) -> Vec<Violation> {
@@ -215,8 +217,8 @@ fn pieces(
         };
         list.sort();
         list.dedup();
-        // A short is reported where its nets meet, not at the component's
-        // first tile: the first tile can be anywhere on a long wire, and a
+        // A short is reported where its nets' fronts meet (`meeting`), not
+        // at the component's first tile: the first tile can be anywhere on a long wire, and a
         // report that says "x=2 y=0" while the damage is at the far end of
         // the die sends the reader to the wrong place. The fallback can't
         // happen (a component with two nets has two pins, so the fill meets),
@@ -255,11 +257,15 @@ fn pieces(
 /// It's a flood fill from every pin on the component at once, each front
 /// carrying its pin's net, one step per round (a queue, so breadth first).
 /// Where a front steps onto a node another net's front already holds, the
-/// two nets have met: that link is the short. For a bridge between two
-/// wires the fronts meet in the middle of the bridge, which is where
-/// `--break short` puts its `X`. A real DRC tool's "short locator" does the
-/// same job; without it, a short on a long wire is reported at whatever
-/// tile of the wire happens to come first.
+/// two nets have met, and that's the place I report. For a bridge between
+/// two wires the fronts meet in the middle of the bridge, which is where
+/// `--break short` puts its `X`. For a short that isn't balanced between
+/// the nets' pins, such as one stray via where two wires cross, the fronts
+/// meet where the distances from the nearest pins even out, which can be
+/// several tiles from the via; the rule and the two nets are still exact,
+/// and the tile is still on the shorted metal. A real DRC tool's "short
+/// locator" does the same job; without it, a short on a long wire is
+/// reported at whatever tile of the wire happens to come first.
 ///
 /// `None` only if no two nets' fronts ever touch, which a component with
 /// two nets' pins on it can't do. Time and memory are O(w · h).

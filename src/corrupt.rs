@@ -18,8 +18,9 @@
 //! router changes a finished layout. The negative tests go through it, and
 //! so do the `--break` flag and the corruption sweep, so "DRC catches a cut
 //! wire" means the same cut everywhere. That's also why the grid's mutable
-//! access is crate-private: a test can't poke tiles by hand and accidentally
-//! build a fault that no real edit could make.
+//! access is crate-private: no caller outside the crate can poke tiles by
+//! hand and build a fault no real edit could make (the router's own tests
+//! do set tiles, to check the router).
 //!
 //! # Edits work on links, not on bits
 //!
@@ -621,12 +622,12 @@ mod tests {
         }
     }
 
-    /// Clearing one half of a link, on one tile only, always leaves a bit
-    /// that no neighbour answers: DRC must report DANGLING (or BOUNDS at the
-    /// edge). This is why the sweep never needs `SideBit` toggles (its one
-    /// single-bit edit is the off-die one): the half-edge rule catches them
-    /// by construction. I check the first 20 metal tiles of the routed hero,
-    /// each on its own.
+    /// Clearing one half of a link, on one tile only, leaves a bit that no
+    /// neighbour answers, and DANGLING (or BOUNDS at the edge) fires on any
+    /// such bit by construction. That argument is why the sweep never needs
+    /// `SideBit` toggles (its one single-bit edit is the off-die one). This
+    /// test spot-checks it: the lowest set bit of each of the first 20 metal
+    /// tiles of the routed hero, cleared one at a time.
     #[test]
     fn half_edge_rule_catches_bit_toggles() {
         use crate::drc::{Rule, drc};

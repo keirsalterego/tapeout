@@ -43,6 +43,28 @@ fn rust_sources() -> String {
     sources
 }
 
+/// No release carries the `blind-lvs` switch, the LVS broken on purpose
+/// that shows `verify` failing: the release workflow builds with no feature
+/// flag at all, and the manifest turns no feature on by default. A release
+/// built blind would print `blind-lvs` in `--version`, but nobody should
+/// ever have to look.
+#[test]
+fn release_builds_no_feature() {
+    let release = repo_file(".github/workflows/release.yml");
+    assert!(
+        release.contains("cargo build --profile dist"),
+        "release.yml builds differently now"
+    );
+    for flag in ["--features", "--all-features", "-F ", "blind-lvs"] {
+        assert!(!release.contains(flag), "release.yml mentions {flag}");
+    }
+    let manifest = repo_file("Cargo.toml");
+    let default = manifest
+        .lines()
+        .find(|l| l.trim_start().starts_with("default"));
+    assert_eq!(default, None, "Cargo.toml turns a feature on by default");
+}
+
 /// `Cargo.toml` declares no dependency table (normal, dev, build, or
 /// target-specific) under a header line of its own, and `Cargo.lock` lists
 /// exactly one package: tapeout itself. The lock file catches a dependency

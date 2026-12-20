@@ -512,10 +512,10 @@ pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u8 {
         };
         value[gate.output.0] = stem(gate.output, gate.kind.eval(&[pin(0), pin(1)]));
     }
-    // `take(8)`, as in `simulate`: a `u8` has eight bits, so the shift can't
+    // `take`, as in `simulate`: a `u8` has eight bits, so the shift can't
     // overflow, and no output is dropped because there are at most eight.
     debug_assert!(n.outputs.len() <= crate::synth::MAX_GATES);
-    let outputs = n.outputs.iter().enumerate().take(8);
+    let outputs = n.outputs.iter().enumerate().take(u8::BITS as usize);
     outputs
         .filter(|(_, (_, net))| value[net.0])
         .map(|(k, _)| 1 << k)
@@ -663,6 +663,23 @@ mod tests {
         );
     }
 
+    /// A die output is a sink too. Synthesis never reads an output's net in
+    /// another gate, so this netlist is built by hand: `y` is the NAND's
+    /// output and also the inverter's input, so net 2 has two sinks and the
+    /// inverter's pin A gets branch faults of its own. Counting only gate
+    /// pins would see one sink and list none.
+    #[test]
+    fn an_output_that_feeds_a_gate_is_a_branch_point() {
+        let n = netlist("a b", "ND2 0 1, INV 2", "y 2, z 3");
+        let branches: Vec<_> = (fault_list(&n).iter())
+            .filter_map(|f| match f.site {
+                FaultSite::Branch { gate, pin } => Some((gate, pin, f.stuck_at)),
+                FaultSite::Stem(_) => None,
+            })
+            .collect();
+        assert_eq!(branches, [(1, 0, false), (1, 0, true)]);
+    }
+
     /// Fault names read like `a/0`, `out/1` or `c0.A/1`, and the whole
     /// list, in order, pins the fault-list order the render and `--break
     /// stuck` rely on: stems in net order, then branches, `/0` before `/1`.
@@ -808,10 +825,11 @@ mod tests {
     }
 
     /// `a & ~b` is 1 only at a=1 b=0, so that row is the only one that
-    /// catches `out/0` and must be a test. With `a` as bit 0 it is row 1,
-    /// which the tests line prints as `10`, `a` first; a swapped bit order
-    /// would print it as `01`. The whole set, `00 10 11`, is forced: 00 is
-    /// the only row for `a/1`, 11 the only one for `b/0`.
+    /// catches `out/0` and must be a test. With `a` as bit 0 it is row 1;
+    /// a swapped bit order would make it row 2. The whole set, rows 0, 1
+    /// and 3, is forced: row 0 is the only one for `a/1`, row 3 the only one
+    /// for `b/0`. This pins the bit order; the tests line that prints row 1
+    /// as `10`, `a` first, is pinned in the render tests.
     #[test]
     fn atpg_prints_inputs_in_order() {
         let n = synthesized("a & ~b");

@@ -49,8 +49,9 @@ use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::sync::OnceLock;
-use tapeout::error::{Error, VERIFY_FIRST, is_invisible};
+use tapeout::error::{Error, VERIFY_FIRST};
 use tapeout::generate::parse_seed;
+use tapeout::lvs::BLIND;
 use tapeout::parse::parse;
 use tapeout::plant::{KINDS, Kind, kinds_list, plant};
 use tapeout::render::{render, render_break};
@@ -543,10 +544,8 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
             _ => arg.strip_prefix("--seed="),
         };
         if let Some(text) = seed_text {
-            let msg = format!(
-                "--seed takes a number from 0 to 2^64 - 1, got '{}'",
-                echoed(text)
-            );
+            let got = echoed(text);
+            let msg = format!("--seed takes a number from 0 to 2^64 - 1, got '{got}'");
             // A second `--seed` is refused like a second `--break`: one of
             // the two would be ignored, and the run wouldn't be the one the
             // command line seems to ask for.
@@ -555,10 +554,8 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
             }
             seed = Some(parse_seed(text).ok_or_else(|| usage(msg, HINT))?);
         } else if count.is_none() && !arg.starts_with('-') {
-            let msg = format!(
-                "verify takes a count from 1 to {MAX_N}, got '{}'",
-                echoed(arg)
-            );
+            let got = echoed(arg);
+            let msg = format!("verify takes a count from 1 to {MAX_N}, got '{got}'");
             let digits = arg.bytes().all(|b| b.is_ascii_digit());
             let n = arg
                 .parse()
@@ -720,12 +717,10 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
         // Keyed on the exit code rather than on `Drc | Lvs` by name, so any
         // later exit-2 variant gets the bug block too, not the user-error
         // layout with its promise of a hint.
-        _ if err.exit_code() == 2 => {
-            format!(
-                "error: {err}\n{NOT_YOURS}\n{}",
-                bug_tail(formula_repro(formula))
-            )
-        }
+        _ if err.exit_code() == 2 => format!(
+            "error: {err}\n{NOT_YOURS}\n{}",
+            bug_tail(formula_repro(formula))
+        ),
         _ => {
             let mut text = format!("error: {err}\n");
             if let (
@@ -822,15 +817,18 @@ fn color_enabled(
 }
 // ANCHOR_END: color_enabled
 
-/// Makes user text safe to echo on a terminal: every character that
-/// [`is_invisible`] flags becomes one `?`.
+/// Makes user text safe to echo on a terminal: every character but printable
+/// ASCII (a space through `~`) becomes one `?`.
 ///
-/// That's every control character (C0 from U+0000 to U+001F, which includes
-/// tab, CR and LF; DEL; C1 from U+0080 to U+009F), any whitespace but a
-/// plain space (a non-breaking space looks like a space but isn't one), and
-/// the invisible formatting characters. The error message above the echo
-/// names such a character by code point; the echo must not then print it
-/// raw. Echoed raw, they do damage on a terminal:
+/// Outside that range only a tab, CR or LF is ever valid (as space in a
+/// formula), and the error message above the echo already names an
+/// offending character by code point, so the echo loses nothing by hiding
+/// the rest. I used to hide only a hand-picked list
+/// (`tapeout::error::is_invisible`, which the message still uses), and the
+/// H48 review found what a list misses: hundreds of combining marks that
+/// attach to the character before them, Hebrew and Arabic letters that turn
+/// the line right to left, and wide characters that take two columns.
+/// Echoed raw, characters like these do damage on a terminal:
 ///
 /// - ESC starts a sequence the terminal acts on: `ESC [2J` clears the
 ///   screen, others recolour the rest of the output or retitle the window.
@@ -851,7 +849,7 @@ fn color_enabled(
 // ANCHOR: printable
 fn printable(s: &str) -> String {
     s.chars()
-        .map(|c| if is_invisible(c) { '?' } else { c })
+        .map(|c| if matches!(c, ' '..='~') { c } else { '?' })
         .collect()
 }
 // ANCHOR_END: printable
@@ -913,13 +911,18 @@ fn bug_tail(repro: Option<String>) -> String {
             std::env::consts::ARCH
         ));
     }
-    text.push_str(concat!(
-        "  report: ",
-        env!("CARGO_PKG_REPOSITORY"),
-        "/issues/new\n"
-    ));
+    text.push_str(REPORT);
     text
 }
+
+/// The last line of every bug block: where to report it. A `blind-lvs`
+/// build's bug is the one I planted (`tapeout::lvs::BLIND`), so instead of
+/// sending anyone to the issue tracker, it says what was switched off.
+const REPORT: &str = if BLIND {
+    "  blind-lvs: this build's LVS skips its structural half on purpose\n"
+} else {
+    concat!("  report: ", env!("CARGO_PKG_REPOSITORY"), "/issues/new\n")
+};
 
 /// The repro command for a formula, `tapeout '<formula>'`, or `None`.
 ///
@@ -951,8 +954,13 @@ fn formula_repro(formula: Option<&str>) -> Option<String> {
 /// characters, the same short hash `git log --oneline` prints; `get(..7)`
 /// instead of slicing, so an oddly short value is printed whole rather than
 /// panicking.
+///
+/// A `blind-lvs` build, whose LVS skips its structural half on purpose,
+/// says `blind-lvs` here instead of any hash, in `--version` and in every
+/// bug block, so it can't pass for a real binary once copied somewhere.
 fn commit() -> &'static str {
-    option_env!("GITHUB_SHA").map_or("dev", |s| s.get(..7).unwrap_or(s))
+    let sha = option_env!("GITHUB_SHA").map_or("dev", |s| s.get(..7).unwrap_or(s));
+    if BLIND { "blind-lvs" } else { sha }
 }
 
 /// The one-line build identity: `tapeout 0.1.0 (abc1234, linux-x86_64)`.
@@ -1082,6 +1090,10 @@ mod tests {
         assert_eq!(parse_args(&os(&["version"])), Ok(Cmd::Version));
         assert_eq!(parse_args(&os(&["--", "help"])), run("help", false, true));
         assert_eq!(parse_args(&os(&["help", "a"])), run("help a", false, false));
+        assert_eq!(
+            parse_args(&os(&["version", "a"])),
+            run("version a", false, false)
+        );
         assert_eq!(
             parse_args(&os(&["a", "--no-color", "--", "--no-color", "b"])),
             run("a --no-color b", true, true)
@@ -1491,28 +1503,33 @@ mod tests {
         );
     }
 
-    /// `printable` replaces the C0, DEL and C1 characters and the
+    /// `printable` keeps printable ASCII, a space through `~`, and turns
+    /// every other character into one `?`: the C0, DEL and C1 controls, the
     /// invisible ones (a no-break space, a right-to-left override, a
-    /// zero-width space), one `?` each, and leaves visible text alone:
-    /// non-ASCII letters, emoji, and the typographic quotes the parser names
-    /// in its own errors.
+    /// zero-width space), the combining marks the H48 review found echoing
+    /// raw (Arabic U+064F, Cyrillic U+0483), right-to-left letters, and the
+    /// visible but wide or non-ASCII ones (é, an emoji, typographic quotes).
     #[test]
-    fn printable_replaces_each_control_char_with_one_mark() {
+    fn printable_keeps_only_printable_ascii() {
         assert_eq!(
             printable("a\tb\rc\nd\0e\u{1b}f\u{7f}g\u{80}h\u{9f}i"),
             "a?b?c?d?e?f?g?h?i"
         );
-        assert_eq!(printable("é\u{a0}😀‘’ \u{a1}"), "é?😀‘’ \u{a1}");
+        assert_eq!(printable("é\u{a0}😀‘’ \u{a1}"), "????? ?");
         assert_eq!(printable("a\u{202e}b\u{200b}c"), "a?b?c");
+        assert_eq!(printable("a\u{64f}b\u{483}c\u{5d0}d"), "a?b?c?d");
+        assert_eq!(printable(" !az~{}"), " !az~{}");
     }
 
     /// A value up to [`ECHO_MAX`] characters is echoed whole; past that,
-    /// cut at a character boundary (an `é` costs one, not two) with `...`.
+    /// cut at a character boundary (an `é` costs one, not two, and echoes as
+    /// one `?`) with `...`.
     #[test]
     fn echoed_cuts_long_values() {
         let full = "é".repeat(ECHO_MAX);
-        assert_eq!(echoed(&full), full);
-        assert_eq!(echoed(&format!("{full}x")), format!("{full}..."));
+        let shown = "?".repeat(ECHO_MAX);
+        assert_eq!(echoed(&full), shown);
+        assert_eq!(echoed(&format!("{full}x")), format!("{shown}..."));
         assert_eq!(echoed("a\tb"), "a?b");
         let huge = "x".repeat(100_000);
         let err = parse_args(&[OsString::from("a&b"), "--break".into(), (&huge).into()]);

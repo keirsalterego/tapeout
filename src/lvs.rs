@@ -124,8 +124,8 @@
 //! `signoff` in `lib.rs` runs DRC first and only then LVS, and that order is
 //! not a matter of taste. A short makes two nets one piece of metal; LVS
 //! would report it as `expected net b, found net a`, or as a wrong output on
-//! some row, which is true and useless. DRC says which nets touch, and on
-//! which tile. An open is the same story.
+//! some row, which is true and useless. DRC says which nets touch, and a
+//! tile on the metal where they meet. An open is the same story.
 //!
 //! The order has a stronger consequence too. Once DRC passes, it has proved
 //! that pins with the same placement label share a component and pins with
@@ -159,8 +159,10 @@ use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 /// is how anyone can break LVS and watch `tapeout verify` fail (README, "How
 /// it is tested"). It's a compile-time switch rather than a flag because a
 /// flag would ship a way to turn the checker off in every binary; no release
-/// is built with the feature.
-const BLIND: bool = cfg!(feature = "blind-lvs");
+/// is built with the feature. The binary names itself in `--version` and in
+/// its bug reports when it's set, so a copied blind binary can't pass for a
+/// real one.
+pub const BLIND: bool = cfg!(feature = "blind-lvs");
 // ANCHOR_END: blind
 
 // ANCHOR: lvs
@@ -201,7 +203,8 @@ const BLIND: bool = cfg!(feature = "blind-lvs");
 /// `structural: ... found net b (functional: output out is 0 at ...)`.
 ///
 /// A tapeout built with `--features blind-lvs` ignores the structural half's
-/// verdict (`BLIND` above), so only a functional failure gets reported.
+/// verdict ([`BLIND`]), so only a functional failure gets reported, and a
+/// netlist it returns is only known to compute the formula, not to equal `n`.
 pub fn lvs(d: &Design, n: &Netlist, l: &Layout, e: &Extraction) -> Result<Netlist, Error> {
     let ext = extracted(n, l, e);
     // The structural half's failure, if any; a blind build drops it.
@@ -390,7 +393,7 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
     // `u32` can't number the rows; `parse` stops at 4, so that never happens.
     for row in 0..row_count(names.len()).unwrap_or(0) {
         let drawn = simulate(ext, project_row(ext, &names, row));
-        for (j, (output, e)) in d.outputs.iter().enumerate().take(8) {
+        for (j, (output, e)) in d.outputs.iter().enumerate().take(u8::BITS as usize) {
             let (layout, formula) = (drawn >> j & 1, u8::from(eval(e, &names, row)));
             if layout != formula {
                 // The row names the die's inputs and any input this output
@@ -554,7 +557,7 @@ mod tests {
     /// With the `--break short` bridge, `signoff` reports DRC and
     /// never gets to LVS. LVS alone would have objected too, but with a line
     /// that says only that input `b` sits on `a`'s metal; DRC's SHORT names
-    /// the tile where the two nets touch. That difference is why DRC goes
+    /// both nets, at the bridge where they touch. That difference is why DRC goes
     /// first. The functional check fails as well (`a` and `b` are one wire
     /// now), so the line has no "functional check passes" suffix.
     #[test]

@@ -1044,8 +1044,9 @@ mod tests {
         assert_eq!(parse(&at(257)), Err(Error::TooLong { len: 257 }));
     }
 
-    /// The length limit counts bytes (what the shell hands us),
-    /// while columns count characters.
+    /// The length limit counts bytes (what the shell hands us): 128 `é` are
+    /// 256 bytes and pass the length check (the error is about the `é`
+    /// itself, at column 1), and 129 are refused for length.
     #[test]
     fn len_counts_bytes_not_chars() {
         assert_eq!(col(&"é".repeat(128)), 1);
@@ -1457,8 +1458,37 @@ mod tests {
         assert_eq!(err("(a))").1, "unexpected ')' at column 4");
     }
 
-    /// Hostile characters are quoted as code points in the message, and the
-    /// column counts characters: the emoji is 4 bytes but 1 column.
+    /// A `)` that closes nothing gets the same message and hint from both
+    /// places that catch one: after an operand (`a)`, `(a))`), and at the
+    /// start of an output, before any operand (`)`, `a; )`).
+    #[test]
+    fn stray_close_paren_has_one_message_and_hint() {
+        let hint = "remove it, or add the matching '(' before it";
+        for (src, col) in [("a)", 2), ("(a))", 4), (")", 1), ("a; )", 4)] {
+            let want = (
+                col,
+                format!("unexpected ')' at column {col}"),
+                hint.to_owned(),
+            );
+            assert_eq!(err(src), want, "{src}");
+        }
+    }
+
+    /// A formula that is one name and nothing else, underscores and digits
+    /// included, is a bare name: the shell may have eaten its operators, so
+    /// its hint is about quoting. Anything else isn't.
+    #[test]
+    fn a_bare_name_can_hold_underscores() {
+        let bare = |src| parse(src).map(|d| d.bare_name);
+        assert_eq!(bare("a_b"), Ok(true));
+        assert_eq!(bare("x9"), Ok(true));
+        assert_eq!(bare("~a"), Ok(false));
+        assert_eq!(bare(" a"), Ok(false));
+    }
+
+    /// Hostile characters are quoted as code points in the message, at the
+    /// column where they start. (The lexer stops at the first one, so no
+    /// column after a multi-byte character is ever printed.)
     #[test]
     fn characters_quoted_safely_in_messages() {
         let cases = [
@@ -1520,8 +1550,11 @@ mod tests {
 
     /// A name typed digit-first, `1a` or `0b2`, lexes as a constant then a
     /// name; the hint says names start with a letter, quoting the digit and
-    /// the name that were typed. A digit after a space is two operands with
-    /// no operator, and keeps the operator hint.
+    /// the name that were typed. It suggests the digit moved to the end only
+    /// when that is a legal name: `n31` is reserved for internal nets and
+    /// `abcdefgh1` is 9 characters, so those two get a plain example. A
+    /// digit after a space is two operands with no operator, and keeps the
+    /// operator hint.
     #[test]
     fn digit_first_name_gets_the_name_hint() {
         let cases = [
@@ -1536,6 +1569,13 @@ mod tests {
                 "names start with a letter: write 'b20', not '0b2'",
             ),
             ("1 a", 3, "join signals with & | or ^, e.g. 'a & b'"),
+            ("1n3 & b", 2, "names start with a letter, e.g. 'a1'"),
+            ("1abcdefgh & b", 2, "names start with a letter, e.g. 'a1'"),
+            (
+                "1abcdefg & b",
+                2,
+                "names start with a letter: write 'abcdefg1', not '1abcdefg'",
+            ),
         ];
         for (src, c, hint) in cases {
             let msg = format!("expected an operator at column {c}");

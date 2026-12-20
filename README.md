@@ -19,7 +19,7 @@ git clone https://github.com/keirsalterego/tapeout && cd tapeout
 curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-$(uname -s)-$(uname -m) && chmod +x tapeout
 # no binary for your machine? cargo build --release && cp target/release/tapeout .
 ./tapeout '(a&b)|~c'                  # a chip, its proof, its factory test
-./tapeout '(a&b)|~c' --break swap     # a wiring bug only LVS can catch
+./tapeout '(a&b)|~c' --break swap     # exit 0: a wiring bug, and LVS catches it
 ./tapeout 's = a^b^c; co = a&b | c&(a^b)'   # a full adder, two outputs
 ./tapeout verify                      # self-check 10,000 random chips
 cargo test                            # every default test (Rust 1.87+)
@@ -84,7 +84,7 @@ ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can
 
 Each tile shows exactly its own metal: `─` is the lower wire layer, `│` the upper one, `┼` the two crossing without touching, `●` a via joining them. Cells are shaded blocks with their name (`XR2` is an XOR, `ND2` a NAND). The picture is drawn from the same grid the checkers read, tile for tile (test: `render_matches_grid`). The `tests` line is the factory test: six input rows, here read left to right as a b c. A test re-reads this layout from its metal and checks that it adds: on row 111 it gives co=1 s=1, binary 11, which is 3 (test: `truth_tables_match_extracted`).
 
-And a planted fault, `--break swap`, which crosses two wires before routing: on `(a&b)|~c`, inputs `a` and `c` trade places between the two NANDs. The router draws legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the netlist and the formula, can catch it. Under the die, with an `X` on each crossed pin, it prints:
+And a planted fault, `--break swap`, which crosses two wires before routing: on `(a&b)|~c`, inputs `a` and `c` trade places between the two NANDs. The router draws legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the netlist (the gates and the wires between them, as synthesis built them) and with the formula, can catch it. Under the die (the drawing of the chip), with an `X` on each crossed pin, it prints:
 
 ```text
 planted: nets a and c swapped at cell 0 (ND2) pin A and cell 1 (ND2) pin B
@@ -95,7 +95,7 @@ ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural and functional)
 ```
 
-Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). On a design where no crossing of two inputs changes the answer, such as `a&b`, it prefers a swap the function shrugs off, one NAND's own two inputs, to one through an internal net; the function survives (`functional check passes: NAND is symmetric`), and the structural check alone fails it (test: `break_swap_falls_back_to_one_gate`).
+Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). Not every design has a swap that changes the answer. In `a&b` the two inputs meet at one NAND, and crossing them changes nothing a row can show; `--break swap` plants that rather than wire a gate's output back into itself, the functional half passes (`functional check passes: NAND is symmetric`), and the structural half alone fails it (test: `break_swap_falls_back_to_one_gate`).
 
 ## How it is tested
 
@@ -103,21 +103,25 @@ Both halves of LVS fail: the structural check names the first wrong pin, and the
 |---|---|---|---|
 | The chip | every stuck wire in your layout | exhaustive fault simulation, then the exact minimum test set, checked against every smaller set | `minimum_cross_check` |
 | The checker | DRC and LVS themselves | I change one wire or via at a time and require DRC to catch it or a second, independent extractor to prove it harmless: 5,615 edits in `cargo test`, 201,175 in CI, 0 missed. I also swap the wires of every pair of pins on 179 designs: 6,149 swaps, 0 missed | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
-| tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing (all 1,271 code changes that compile caught, 100%, at `5ac1963`; none survived) | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
+| tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing (all 1,274 code changes that compile caught, 100%, at `5ac1963`; none survived) | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
 
-A self-check you have only ever seen pass proves little, so you can break a checker and watch `tapeout verify` catch it. This builds a tapeout whose LVS ignores its structural half, the pin-by-pin comparison; it's a Cargo feature, off unless asked for, and no release is built with it:
+A self-check you have only ever seen pass proves little, so you can break a checker and watch `tapeout verify` catch it. This builds a tapeout whose LVS ignores its structural half, the pin-by-pin comparison. It's a Cargo feature, off unless asked for, and no release is built with it (test: `release_builds_no_feature`):
 
 ```sh
-cargo run --features blind-lvs --target-dir target/blind -- verify 20
+cargo run --features blind-lvs --target-dir target/blind -- verify 20   # exit 2
 ```
 
 ```text
 verify  20 random designs from seed 0x5EED
 failed: case 0 'c&b': layout edits caught or harmless
 verify: FAIL
+error: verify failed; the 'failed:' line above says where
+  this is a bug in tapeout, not in anything you typed
+  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.0 blind-lvs linux-x86_64)
+  blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
-It exits 2, the code for a bug in tapeout, on the first design it attacks: swapping the wires of that NAND's two inputs leaves the answer right, so only the blinded half could have seen it. The separate target directory keeps the blind binary out of `target/release` (test: `verify_catches_a_blind_lvs`, which CI runs with the feature on).
+It exits 2, the code for a bug in tapeout, on the first design it attacks: swapping the wires of that NAND's two inputs leaves the answer right, so only the blinded half could have seen it. The blind binary says what it is, in `--version` and in that last line, where a real build says where to report a bug, and it lives in its own target directory, so a later `cargo build` can't mix it up with a real one. Its `LVS pass` lines still say `pins + rows`: that's the broken checker's own claim, the kind of lie `verify` exists to catch. Built blind, 29 of the default tests fail too, as they should; the one test written for the blind build checks all of the above (`verify_catches_a_blind_lvs`, which CI runs: `cargo test --features blind-lvs --target-dir target/blind --test cli blind`).
 
 Here you could test every input: 8 rows for `(a&b)|~c`. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
@@ -136,10 +140,10 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | a wire, `'~~a'`, `'a&1'` | it simplifies to input a | `wire_hint_matches_input` |
 | unquoted shell, `tapeout a&b` | the shell ate `&b`; the hint shows the quoted form | `bare_wire_hints_quoting` |
 | **Malformed** | | |
-| unicode, emoji, `é` | named, with its code point and the caret under it | `caret_aligns_after_tab_and_wide_char` |
+| unicode, emoji, `é` | named, with its code point; the echo shows it as `?`, with the caret under it | `caret_aligns_after_tab_and_wide_char` |
 | a Cyrillic `а`, which looks exactly like `a` | named with its code point, `'а' (U+0430)`, so it can't pass for an `a` | `notation_hints`, `quote_char_follows_its_rule` |
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
-| right-to-left override, zero-width space, combining accent, Hangul filler | named by code point; shown as `?` in the echo, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo` |
+| right-to-left override, zero-width space, any combining mark, Hebrew or Arabic letters | named by code point; the echo shows everything outside printable ASCII as `?`, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo`, `printable_keeps_only_printable_ascii` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
 | a 100 KB `--break`, `--seed` or count value | echoed cut to 20 characters and `...`, one line | `echoed_cuts_long_values` |
 | uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
@@ -170,12 +174,13 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `color_enabled_truth_table`, `piped_output_has_no_color` |
 | **The one DRC can't see** | | |
 | `--break swap` | DRC passes, both halves of LVS catch it (output above) | `break_verdict_lines` |
+| a fault with nowhere to go: `~a --break swap`, `~a --break short`, `a^a --break open` | refused, exit 1: no two-input cell to swap, no two inputs to short, no wire long enough to cut; with a hint | `break_no_site_exit_1`, `no_site_is_a_clean_error` |
 
 ## Known limits
 
 - No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice (test: `no_gate_sharing`).
 - Only folding refuses a constant: `a & 0` folds to 0 and is refused, but `a & ~a` (always 0) and `a | ~a` (always 1) don't fold, so they're built, with a note that the output never changes. Likewise `a & a` is built, with a note that it always equals input a, while `a & 1` folds to a wire and is refused (tests: `rejects_constant`, `constant_output_note`, `wire_by_logic_note`, `wire_hint_matches_input`).
-- Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (stuck at 0 and stuck at 1 on every net, and on every fan-out branch) on this netlist, not for the formula in general (test: `fanout_branches_listed`).
+- Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (stuck at 0 and stuck at 1 on every net, and on every fan-out branch, each extra place a net is read) on this netlist, not for the formula in general (test: `fanout_branches_listed`).
 - Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns, and an 8-output one 37 tiles tall (44 lines); the designs this page runs all fit 80 × 40 (test: `showcase_fits_80x40`), and the 8-output design under "Why the limits" draws 42 lines.
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency (test: `half_links_and_wrong_way_bits_never_connect`).
 - A closed stdout (`>&-`) behaves like `> /dev/null`: Rust's runtime reopens a closed standard stream on `/dev/null` before `main` runs, so there's no error to report (test: `closed_stdout_behaves_like_dev_null`).
@@ -189,7 +194,7 @@ Measured at commit `5ac1963` on my laptop (Linux, x86-64, 16 threads), each with
 - **Tests:** 346 in the default run, 1.8 s after the build: 248 unit tests, 49 CLI tests that run the binary, 14 property and fuzz tests, 9 oracle tests, 1 snapshot test, 5 tests of this README and the manifest, and 20 doc tests: `cargo test`.
 - **Coverage:** 98.9% of lines, 98.8% of regions: `cargo llvm-cov --summary-only` (after `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`). CI fails below 97%.
 - **Mutation testing:** cargo-mutants made 1,348 small changes to the code at commit `5ac1963`, and the tests caught all 1,274 that compile: 100% (3 of them by hanging in a loop, which counts as caught). Earlier runs left survivors: real gaps, each now tested, and mutants that computed the same thing as the code, which I rewrote away rather than tell the tool to skip (the book's properties chapter lists them). About 26 minutes, after `cargo install cargo-mutants`: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`.
-- **The corruption sweep:** 5,615 single edits on 8 layouts (the six examples, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by the union-find extractor, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
+- **The corruption sweep:** 5,615 single edits on 8 layouts (the six examples, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by a second extractor, written separately with union-find, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of sink pins (cell inputs and die outputs) with different nets swaps labels before routing. 6,149 swaps on 179 designs: 3,322 caught by LVS, 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
 - **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 20,911 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.4 s with the static release binary (v0.0.7), 0.8 to 0.9 s built from source with `cargo build --release`: `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
@@ -212,7 +217,7 @@ One module per stage, each a function from the last stage's output to its own:
 
 | Stage | File | Code lines | Contract |
 |---|---|---|---|
-| parse | `src/parse.rs`, `src/parse/hints.rs` | 548 | formula text → named outputs, or an error with a column and a hint |
+| parse | `src/parse.rs`, `src/parse/hints.rs` | 551 | formula text → named outputs, or an error with a column and a hint |
 | synth | `src/synth.rs` | 251 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
 | place | `src/place.rs` | 189 | netlist → cells and pins on a grid |
 | route | `src/route.rs` | 215 | placement → two-layer metal, with no net names stored |
@@ -224,7 +229,7 @@ One module per stage, each a function from the last stage's output to its own:
 | plant | `src/plant.rs` | 229 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 369 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 407 | `tapeout verify`: random designs and the self-checks, inside the binary |
-| CLI | `src/main.rs`, `src/error.rs` | 767 | arguments, errors, exit codes, output plumbing |
+| CLI | `src/main.rs`, `src/error.rs` | 764 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 117 | formula → report: the stages above in order, and the checks between them |
 
 4,000 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
@@ -236,7 +241,7 @@ Each choice, and what it cost:
 - No dependencies, so a judge builds tapeout in seconds with nothing to download. I paid for that by writing the parser, the random design generator and its random number generator myself (test: `no_dependencies_in_manifest`).
 - No net names in the grid, so a router bug can't hide behind the router's own bookkeeping. The checkers pay for it by rebuilding every connection from the metal (test: `grid_has_no_net_ids`).
 - Private tracks for every wire, so routing can't fail and needs no search or rip-up. The dies come out wider, up to 78 tiles (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
-- Proof by exhaustion: every check runs on every input row, and the minimum factory test comes from trying every smaller set. That is where the limits of 4 inputs and 8 gates come from (see [Why the limits](#why-the-limits); test: `minimum_cross_check`).
+- Proof by exhaustion, at the price of the limits ([Why the limits](#why-the-limits); test: `minimum_cross_check`).
 - A second method behind each checker, written separately from the first: a union-find extractor against the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, and textbook results (a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1; tests: `nand2_textbook`, `atpg_textbook_and_or`). Each of those checks is written twice.
 
 ## Why the limits

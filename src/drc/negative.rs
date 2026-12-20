@@ -1,11 +1,12 @@
 //! The negative tests: damage the hero on purpose, through the injector, and
 //! check that DRC names the damage.
 //!
-//! Each test runs twice, on the hero I drew by hand from the rules and on the
-//! hero the router draws. [`hand_drawn_layouts_match_the_router`] shows the
-//! two are the same layout, tile for tile; running on both keeps the
-//! checker's tests independent of the router (the hand-drawn one) while
-//! also covering exactly what `layout()` produces (the routed one). The
+//! Each test runs on both heroes ([`heroes`]): the one I drew by hand from
+//! the rules, so DRC's tests don't lean on the router, and the one the
+//! router draws. [`hand_drawn_layouts_match_the_router`] shows the two are
+//! the same layout, tile for tile, so today the second run adds no case of
+//! its own; it's there so that if the router ever changes, these tests
+//! still check what `layout()` produces, alongside that test failing. The
 //! exact locations below are the hero's, the ones `--break short` and
 //! `--break open` print for `(a&b)|~c`.
 
