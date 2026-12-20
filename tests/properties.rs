@@ -792,7 +792,15 @@ fn sweep_many_layouts() {
         );
         all.add(&t);
     }
-    eprintln!("sweep: {all:?}");
+    let caught = (all.per_rule.iter())
+        .zip(["SHORT", "OPEN", "OBSTRUCTION", "BOUNDS", "DANGLING", "VIA"])
+        .map(|(n, rule)| format!("{rule} {n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    eprintln!(
+        "sweep: {} edits: {caught}, LVS {}, harmless {}, missed {}",
+        all.total, all.lvs_only, all.harmless, all.missed
+    );
 }
 
 /// Both fuzzers at `TAPEOUT_CASES` scale: 100,000 inputs each when it's
@@ -800,9 +808,12 @@ fn sweep_many_layouts() {
 /// the README's soak number. Too slow for the default run.
 #[test]
 #[ignore = "soak: TAPEOUT_CASES inputs per fuzzer, 100,000 if unset; CI tier 2 and the README soak run it"]
+#[allow(clippy::print_stderr)] // shown only with --nocapture
 fn fuzz_soak() {
     let count = env_count("TAPEOUT_CASES", 100_000).unwrap_or_else(|e| panic!("{e}"));
     let seed = env_seed("TAPEOUT_SEED", DEFAULT_SEED).unwrap_or_else(|e| panic!("{e}"));
     fuzz(count, seed, random_string, &fuzz_alphabet());
     fuzz(count, seed ^ 1, mutated_formula, &mutation_alphabet());
+    // `fuzz` fails the test at the first panic, so reaching here means none.
+    eprintln!("fuzz soak: {count} random strings, {count} mutated formulas, 0 panics");
 }

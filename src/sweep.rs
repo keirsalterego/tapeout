@@ -396,6 +396,23 @@ mod tests {
     use super::*;
     use crate::place::fixtures;
 
+    /// A tally in the README's words, for the `--nocapture` lines: what each
+    /// DRC rule caught, by name, then LVS, the harmless edits and the misses.
+    fn plain(t: &SweepTally) -> String {
+        let rules = ["SHORT", "OPEN", "OBSTRUCTION", "BOUNDS", "DANGLING", "VIA"];
+        let caught: Vec<String> = (rules.iter().zip(t.per_rule))
+            .map(|(rule, n)| format!("{rule} {n}"))
+            .collect();
+        let rest = (t.lvs_only, t.harmless, t.missed);
+        format!(
+            "{}, LVS {}, harmless {}, missed {}",
+            caught.join(", "),
+            rest.0,
+            rest.1,
+            rest.2
+        )
+    }
+
     /// Every edit the sweep generates changes the layout: no edit is a no-op
     /// that would pad the count. And the list is the same every time for the
     /// same layout index.
@@ -446,7 +463,8 @@ mod tests {
         assert_eq!(all.lvs_only, 0, "{all:?}");
         // The tally for the README; the test harness captures it unless
         // run with --nocapture.
-        eprintln!("sweep on {} layouts: {all:?}", formulas.len());
+        let n = formulas.len();
+        eprintln!("sweep on {n} layouts, {} edits: {}", all.total, plain(&all));
         // The sweep is deterministic, so the README's numbers are pinned
         // here: a change to the router, DRC or the edit list that moves any
         // of them fails this line, and the README gets restamped with it.
@@ -493,7 +511,11 @@ mod tests {
         }
         assert!(designs > 150, "only {designs} designs ran");
         assert!(all.lvs_only > all.caught() / 2, "{all:?}");
-        eprintln!("relabel sweep on {designs} designs: {all:?}");
+        eprintln!(
+            "relabel sweep on {designs} designs, {} swaps: {}",
+            all.total,
+            plain(&all)
+        );
         // Deterministic like the metal sweep above, so the README's numbers
         // are pinned the same way: a change to the generator, the router,
         // DRC or LVS that moves any of them fails here, not silently in the

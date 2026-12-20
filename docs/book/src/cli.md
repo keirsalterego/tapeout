@@ -146,7 +146,7 @@ So every echo of user text goes through one function:
 {{#include ../../../src/main.rs:printable}}
 ```
 
-Every character outside printable ASCII, a space through `~`, becomes exactly one `?`. One for one matters: the echo stays exactly as many characters long as the input, and every character in it is one cell wide, so the caret, placed from the parser's character column, lines up. Nothing is lost by it: outside that range only a tab, CR or LF is ever valid in a formula, and the error message above the echo names the offending character itself. The message uses a narrower rule, `is_invisible` in `src/error.rs`, to decide whether it can print the character in quotes or must give only its code point:
+Every character outside printable ASCII, a space through `~`, becomes exactly one `?`. One for one matters: the echo stays exactly as many characters long as the input, and every character in it is one cell wide, so the caret, placed from the parser's character column, lines up. Nothing is lost by it: outside that range only a tab, CR or LF is ever valid in a formula, and the error message above the echo names the offending character itself. The message line has its own rule, `shown_as_itself` in `src/error.rs`, for whether it can print the character in quotes beside its code point or must give the code point alone:
 
 ```text
 $ tapeout $'a & \x1b[2J'
@@ -168,9 +168,15 @@ a?& ?
 hint: names use the plain letters a-z: retype this one
 ```
 
-In the last one, the message prints `é` in quotes, because it's visible, with its code point after it: a Cyrillic `а` prints exactly like a Latin `a`, and only the code point (U+0430) shows the difference. It's an error only because names use the plain letters a-z. In the echo, the tab and the `é` each became one `?`, and the caret sits under the `é`'s at column 5.
+In the last one, the message prints `é` in quotes, because Latin letters are safe to print, with its code point after it: a Cyrillic `а` prints exactly like a Latin `a`, and only the code point (U+0430) shows the difference. It's an error only because names use the plain letters a-z. In the echo, the tab and the `é` each became one `?`, and the caret sits under the `é`'s at column 5.
 
-That took two reviews to get right. At first the message named invisible characters by code point while the echo printed them raw, so a right-to-left override in the formula still reversed the echo line. That was the hostile tester's first finding (F1 in commit `1752c8c`), and the fix made `is_invisible` the rule for both. But `is_invisible` is a hand-picked list of ranges, not the Unicode tables, because std has none, and the H48 hostile tester ran all 2,020 combining marks through the binary: 1,514 of them, outside the blocks on the list, still echoed raw and pulled the caret off. A list can always miss one, so the echo stopped using it. It now keeps printable ASCII and nothing else, a rule with no exceptions to forget; `printable_keeps_only_printable_ascii` checks an Arabic and a Cyrillic mark the list missed, and `invisible_chars_escaped_in_error_echo` sends fourteen characters through the real binary, from U+202E and a zero-width space to a variation selector and one from each combining-mark block. `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
+That took three reviews to get right. At first the message named invisible characters by code point while the echo printed them raw, so a right-to-left override in the formula still reversed the echo line. That was the hostile tester's first finding (F1 in commit `1752c8c`), and the fix made one function, `is_invisible`, the rule for both: a hand-picked list of the characters that mislead, since std has no Unicode tables. The H48 hostile tester ran all 2,020 combining marks through the binary, and 1,514 of them, outside the blocks on the list, still echoed raw and pulled the caret off; the echo then stopped using the list and kept printable ASCII only. The H50 hostile tester and code reviewer found the same holes one line up, in the message, where an Arabic mark printed raw stuck to the quote before it. A list of what misleads can always miss a block, so I turned it around: `shown_as_itself` lists the blocks that are safe to print, Latin, Greek and Cyrillic letters, punctuation, arrows and maths symbols, box drawing, fullwidth ASCII and emoji, and every other character gets only its code point. It can't miss a dangerous character, only show a safe one as a number.
+
+```rust,noplayground
+{{#include ../../../src/error.rs:shown_as_itself}}
+```
+
+`quote_char_follows_its_rule` checks both edges of every gap in those ranges and the marks and letters the old list let through, `printable_keeps_only_printable_ascii` does the same for the echo, and `invisible_chars_escaped_in_error_echo` sends fourteen characters through the real binary, from U+202E and a zero-width space to a variation selector and one from each combining-mark block. `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
 
 ## Hints that blame the right thing
 

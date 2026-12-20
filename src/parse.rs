@@ -1220,7 +1220,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 40] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 46] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1257,6 +1257,12 @@ mod tests {
         ("a ⇒ b", 3, "unexpected '⇒' (U+21D2) at column 3", "there's no implication operator: for a -> b write ~a | b"),
         ("a <-> b", 3, "unexpected '<' at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
         ("a ⇔ b", 3, "unexpected '⇔' (U+21D4) at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
+        ("a <=> b", 3, "unexpected '<' at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
+        ("a<b", 2, "unexpected '<' at column 2", "there are no comparisons: a < b is ~a & b, and a > b is a & ~b"),
+        ("a > b", 3, "unexpected '>' at column 3", "there are no comparisons: a < b is ~a & b, and a > b is a & ~b"),
+        ("a ＆ b", 3, "unexpected '＆' (U+FF06) at column 3", "that's a fullwidth character: type it in half-width (ASCII)"),
+        ("～a", 1, "unexpected '～' (U+FF5E) at column 1", "that's a fullwidth character: type it in half-width (ASCII)"),
+        ("ａ", 1, "unexpected 'ａ' (U+FF41) at column 1", "that's a fullwidth character: type it in half-width (ASCII)"),
         ("a & 10", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1"),
         ("a ^ 0x1", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1; there's no hex"),
         ("\u{430}&b", 1, "unexpected '\u{430}' (U+0430) at column 1", "names use the plain letters a-z: retype this one"),
@@ -1393,6 +1399,14 @@ mod tests {
             ("~", 2, "'~' needs a signal after it, e.g. '~a'"),
             ("!", 2, "'!' needs a signal after it, e.g. '!a'"),
             ("y = ;", 5, "put a formula after '=', e.g. 'y = a & b'"),
+            // An operator opening an output is missing its left side, not
+            // the whole formula (the H50 hostile tester's `&a`).
+            ("&a", 1, "'&' needs a signal on each side, e.g. 'a & b'"),
+            (
+                "y=a; ^b",
+                6,
+                "'^' needs a signal on each side, e.g. 'a ^ b'",
+            ),
             // Two different operators, or a stray `=`, aren't a doubled
             // `&&` or a missing output name: the gap is still an operand.
             (
@@ -1551,8 +1565,9 @@ mod tests {
     /// A name typed digit-first, `1a` or `0b2`, lexes as a constant then a
     /// name; the hint says names start with a letter, quoting the digit and
     /// the name that were typed. It suggests the digit moved to the end only
-    /// when that is a legal name: `n31` is reserved for internal nets and
-    /// `abcdefgh1` is 9 characters, so those two get a plain example. A
+    /// when that is a legal name: `n31` and `n1` are reserved for internal
+    /// nets and
+    /// `abcdefgh1` is 9 characters, so those get a plain example. A
     /// digit after a space is two operands with no operator, and keeps the
     /// operator hint.
     #[test]
@@ -1575,6 +1590,13 @@ mod tests {
                 "1abcdefg & b",
                 2,
                 "names start with a letter: write 'abcdefg1', not '1abcdefg'",
+            ),
+            ("1n & b", 2, "names start with a letter, e.g. 'a1'"),
+            // A digit-first output name, not a missing `;` (the H50 review).
+            (
+                "1y = a&b",
+                2,
+                "names start with a letter: write 'y1', not '1y'",
             ),
         ];
         for (src, c, hint) in cases {

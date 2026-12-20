@@ -19,7 +19,7 @@ git clone https://github.com/keirsalterego/tapeout && cd tapeout
 curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-$(uname -s)-$(uname -m) && chmod +x tapeout
 # no binary for your machine? cargo build --release && cp target/release/tapeout .
 ./tapeout '(a&b)|~c'                  # a chip, its proof, its factory test
-./tapeout '(a&b)|~c' --break swap     # exit 0: a wiring bug, and LVS catches it
+./tapeout '(a&b)|~c' --break swap     # exit 0: a wiring bug only the schematic check catches
 ./tapeout 's = a^b^c; co = a&b | c&(a^b)'   # a full adder, two outputs
 ./tapeout verify                      # self-check 10,000 random chips
 cargo test                            # every default test (Rust 1.87+)
@@ -95,15 +95,15 @@ ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural and functional)
 ```
 
-Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). Not every design has a swap that changes the answer. In `a&b` the two inputs meet at one NAND, and crossing them changes nothing a row can show; `--break swap` plants that rather than wire a gate's output back into itself, the functional half passes (`functional check passes: NAND is symmetric`), and the structural half alone fails it (test: `break_swap_falls_back_to_one_gate`).
+Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). Not every design has a swap that changes the answer. In `a&b` the two inputs meet at one NAND, so crossing them changes nothing a row can show. `--break swap` still plants that swap, rather than one that wires a gate's output back into its own input. LVS then says `functional check passes: NAND is symmetric`, and its structural half alone fails the chip (test: `break_swap_falls_back_to_one_gate`).
 
 ## How it is tested
 
 | Level | What is tested | How | Test |
 |---|---|---|---|
 | The chip | every stuck wire in your layout | exhaustive fault simulation, then the exact minimum test set, checked against every smaller set | `minimum_cross_check` |
-| The checker | DRC and LVS themselves | I change one wire or via at a time and require DRC to catch it or a second, independent extractor to prove it harmless: 5,615 edits in `cargo test`, 201,175 in CI, 0 missed. I also swap the wires of every pair of pins on 179 designs: 6,149 swaps, 0 missed | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
-| tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing (all 1,274 code changes that compile caught, 100%, at `5ac1963`; none survived) | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
+| The checker | DRC and LVS themselves | I change one wire or via at a time and require DRC to catch it or a second, independent extractor to prove it harmless, and I swap the wires of every pair of pins before routing, which only LVS can catch: 0 missed (counts under [Evidence](#evidence)) | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
+| tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing (every code change that compiles caught; see [Evidence](#evidence)) | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
 
 A self-check you have only ever seen pass proves little, so you can break a checker and watch `tapeout verify` catch it. This builds a tapeout whose LVS ignores its structural half, the pin-by-pin comparison. It's a Cargo feature, off unless asked for, and no release is built with it (test: `release_builds_no_feature`):
 
@@ -121,7 +121,7 @@ error: verify failed; the 'failed:' line above says where
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
-It exits 2, the code for a bug in tapeout, on the first design it attacks: swapping the wires of that NAND's two inputs leaves the answer right, so only the blinded half could have seen it. The blind binary says what it is, in `--version` and in that last line, where a real build says where to report a bug, and it lives in its own target directory, so a later `cargo build` can't mix it up with a real one. Its `LVS pass` lines still say `pins + rows`: that's the broken checker's own claim, the kind of lie `verify` exists to catch. Built blind, 29 of the default tests fail too, as they should; the one test written for the blind build checks all of the above (`verify_catches_a_blind_lvs`, which CI runs: `cargo test --features blind-lvs --target-dir target/blind --test cli blind`).
+It fails on the first design it attacks: crossing that NAND's two inputs leaves the answer right, so only the blinded half could have seen it. The blind binary names itself in `--version` and in its last line, where a real build says where to report a bug; its `LVS pass` lines still claim `pins + rows`, the kind of lie `verify` exists to catch. `verify_catches_a_blind_lvs` checks all of this, and CI runs it: `cargo test --features blind-lvs --target-dir target/blind --test cli blind`. Built blind, 30 of the other tests fail too, as they should (`--no-fail-fast` to see all 30; without it cargo stops at the first failing test binary).
 
 Here you could test every input: 8 rows for `(a&b)|~c`. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
@@ -143,7 +143,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | unicode, emoji, `é` | named, with its code point; the echo shows it as `?`, with the caret under it | `caret_aligns_after_tab_and_wide_char` |
 | a Cyrillic `а`, which looks exactly like `a` | named with its code point, `'а' (U+0430)`, so it can't pass for an `a` | `notation_hints`, `quote_char_follows_its_rule` |
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
-| right-to-left override, zero-width space, any combining mark, Hebrew or Arabic letters | named by code point; the echo shows everything outside printable ASCII as `?`, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo`, `printable_keeps_only_printable_ascii` |
+| right-to-left override, zero-width space, any combining mark, Hebrew or Arabic letters | named by code point alone, since the message prints a character as itself only from a short list of safe blocks; the echo shows everything outside printable ASCII as `?`, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo`, `quote_char_follows_its_rule`, `printable_keeps_only_printable_ascii` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
 | a 100 KB `--break`, `--seed` or count value | echoed cut to 20 characters and `...`, one line | `echoed_cuts_long_values` |
 | uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
@@ -181,7 +181,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 - No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice (test: `no_gate_sharing`).
 - Only folding refuses a constant: `a & 0` folds to 0 and is refused, but `a & ~a` (always 0) and `a | ~a` (always 1) don't fold, so they're built, with a note that the output never changes. Likewise `a & a` is built, with a note that it always equals input a, while `a & 1` folds to a wire and is refused (tests: `rejects_constant`, `constant_output_note`, `wire_by_logic_note`, `wire_hint_matches_input`).
 - Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (stuck at 0 and stuck at 1 on every net, and on every fan-out branch, each extra place a net is read) on this netlist, not for the formula in general (test: `fanout_branches_listed`).
-- Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns, and an 8-output one 37 tiles tall (44 lines); the designs this page runs all fit 80 × 40 (test: `showcase_fits_80x40`), and the 8-output design under "Why the limits" draws 42 lines.
+- Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns, and an 8-output one 37 tiles tall (44 lines); the designs this page runs all fit 80 × 40 (test: `showcase_fits_80x40`, named for this page's showcase designs), and the 8-output design under "Why the limits" draws 42 lines.
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency (test: `half_links_and_wrong_way_bits_never_connect`).
 - A closed stdout (`>&-`) behaves like `> /dev/null`: Rust's runtime reopens a closed standard stream on `/dev/null` before `main` runs, so there's no error to report (test: `closed_stdout_behaves_like_dev_null`).
 
@@ -191,48 +191,48 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 
 Measured at commit `5ac1963` on my laptop (Linux, x86-64, 16 threads), each with the command that reproduces it; the mutation score is one 26-minute run at that same commit. On the older laptop I started on, every time below is about twice as long.
 
-- **Tests:** 346 in the default run, 1.8 s after the build: 248 unit tests, 49 CLI tests that run the binary, 14 property and fuzz tests, 9 oracle tests, 1 snapshot test, 5 tests of this README and the manifest, and 20 doc tests: `cargo test`.
+- **Tests:** 346 in the default run, 1.8 s after the build: 248 unit tests, 49 CLI tests that run the binary, 14 property and fuzz tests, 9 oracle tests (checks against answers worked out independently), 1 snapshot test, 5 tests of this README and the manifest, and 20 doc tests: `cargo test`.
 - **Coverage:** 98.9% of lines, 98.8% of regions: `cargo llvm-cov --summary-only` (after `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`). CI fails below 97%.
 - **Mutation testing:** cargo-mutants made 1,348 small changes to the code at commit `5ac1963`, and the tests caught all 1,274 that compile: 100% (3 of them by hanging in a loop, which counts as caught). Earlier runs left survivors: real gaps, each now tested, and mutants that computed the same thing as the code, which I rewrote away rather than tell the tool to skip (the book's properties chapter lists them). About 26 minutes, after `cargo install cargo-mutants`: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`.
-- **The corruption sweep:** 5,615 single edits on 8 layouts (the six examples, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by a second extractor, written separately with union-find, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
+- **The corruption sweep:** 5,615 single edits on 8 layouts (the six example formulas in `src/generate.rs`, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by a second extractor, written separately with union-find, 0 missed (`cargo test sweep_breakdown -- --nocapture`). The larger run CI makes on every push: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of sink pins (cell inputs and die outputs) with different nets swaps labels before routing. 6,149 swaps on 179 designs: 3,322 caught by LVS, 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
 - **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 20,911 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.4 s with the static release binary (v0.0.7), 0.8 to 0.9 s built from source with `cargo build --release`: `tapeout verify`.
-- **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
-- **Routing can't fail:** every one of the 434 designs the property tests build (the regression file, with 1 to 8 outputs, then the generated cases) routes and passes, in 113 die sizes, from 11×6 up to 78 tiles wide (78×20) and 37 tiles tall (17×37): `cargo test --test properties prop_always -- --nocapture`.
-- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, 31 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.
-- **Same output on every OS:** the showcase output is byte-identical on Linux, macOS and Windows (test: `snapshots_match`, run on all three in CI).
+- **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored --nocapture`.
+- **Routing can't fail:** every one of the 434 designs the property tests build (`tests/regressions.txt`, designs with 1 to 8 outputs that once broke something, then the generated cases) routes and passes, in 113 die sizes, from 11×6 up to 78 tiles wide (78×20) and 37 tiles tall (17×37): `cargo test --test properties prop_always -- --nocapture`.
+- **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, 31 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored --nocapture`.
+- **Same output on every OS:** the output of this page's designs is byte-identical on Linux, macOS and Windows (test: `snapshots_match`, run on all three in CI).
 
 ## How it works
 
 One module per stage, each a function from the last stage's output to its own:
 
-- **parse** reads the formula with a hand-written recursive-descent parser. A formula over 256 bytes is turned away before a character is read, and the parser counts nesting and stops at 33 levels, so no formula can overflow the stack (tests: `rejects_too_deep`, `deep_unary_chain`).
-- **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks the cost of each node in both polarities, because CMOS gates invert: NAND and NOR take four transistors each, AND and OR six (test: `dp_gate_counts`).
+- **parse** is a hand-written recursive-descent parser that refuses 257 bytes unread and stops at 33 levels of nesting, so nothing can overflow the stack (tests: `rejects_too_deep`, `deep_unary_chain`).
+- **synth** folds constants, then maps the formula onto NAND, NOR, XOR and inverter cells with a dynamic program that tracks each node's cost in both polarities, because CMOS gates invert: a NAND takes four transistors, an AND six (test: `dp_gate_counts`).
 - **place** puts each gate in a column by its logic depth and orders each column by where its outputs go (tests: `hero_placement_by_hand`, `every_column_follows_its_sinks`).
-- **route** is a channel router where every wire gets its own private tracks, so routing can't fail: no search, no rip-up. The cost is area (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
-- **extract** rediscovers every connection from the drawn metal alone: the grid stores no net names, so the checkers never trust the router (test: `grid_has_no_net_ids`).
+- **route** is a channel router where every wire gets its own private tracks (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
+- **extract** rediscovers every connection from the drawn metal alone (test: `grid_has_no_net_ids`).
 - **drc** checks six wiring rules, and the sweep makes each of them fire (test: `sweep_breakdown_has_no_misses`); **lvs** rebuilds the netlist from the metal and compares it with the formula, structurally and on every row (tests: `extracted_netlist_equals_the_netlist_laid_out`, `lvs_two_outputs`).
 - **atpg** simulates every single stuck-at fault on every row at once (all 16 rows in one 16-bit word), then finds the smallest set of rows that catches them all (tests: `prop_fault_sim_matches_literal_injection`, `minimum_cross_check`).
 - **render** draws the die; **plant** (`--break`) damages it on purpose; **sweep** and **verify** attack the checkers (tests: `snapshots_match`, `prop_every_planted_fault_caught`, `verify_small_n`).
 
 | Stage | File | Code lines | Contract |
 |---|---|---|---|
-| parse | `src/parse.rs`, `src/parse/hints.rs` | 551 | formula text → named outputs, or an error with a column and a hint |
+| parse | `src/parse.rs`, `src/parse/hints.rs` | 556 | formula text → named outputs, or an error with a column and a hint |
 | synth | `src/synth.rs` | 251 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
 | place | `src/place.rs` | 189 | netlist → cells and pins on a grid |
 | route | `src/route.rs` | 215 | placement → two-layer metal, with no net names stored |
 | extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
-| drc | `src/drc.rs` | 246 | metal + pins → wiring-rule violations |
+| drc | `src/drc.rs` | 242 | metal + pins → wiring-rule violations |
 | lvs | `src/lvs.rs` | 159 | metal + pins → the netlist drawn, checked against the formula |
 | atpg | `src/atpg.rs` | 169 | netlist → fault list, detection sets, minimum test set |
-| render | `src/render.rs` | 245 | report → the drawing and the lines under it |
+| render | `src/render.rs` | 249 | report → the drawing and the lines under it |
 | plant | `src/plant.rs` | 229 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 369 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 407 | `tapeout verify`: random designs and the self-checks, inside the binary |
-| CLI | `src/main.rs`, `src/error.rs` | 764 | arguments, errors, exit codes, output plumbing |
+| CLI | `src/main.rs`, `src/error.rs` | 745 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 117 | formula → report: the stages above in order, and the checks between them |
 
-4,000 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
+3,986 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
 
 ## Design decisions
 
@@ -242,7 +242,7 @@ Each choice, and what it cost:
 - No net names in the grid, so a router bug can't hide behind the router's own bookkeeping. The checkers pay for it by rebuilding every connection from the metal (test: `grid_has_no_net_ids`).
 - Private tracks for every wire, so routing can't fail and needs no search or rip-up. The dies come out wider, up to 78 tiles (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
 - Proof by exhaustion, at the price of the limits ([Why the limits](#why-the-limits); test: `minimum_cross_check`).
-- A second method behind each checker, written separately from the first: a union-find extractor against the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, and textbook results (a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1; tests: `nand2_textbook`, `atpg_textbook_and_or`). Each of those checks is written twice.
+- A second method behind each checker, written separately from the first: a union-find extractor against the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the table of which rows catch which faults, and textbook results (a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1; tests: `nand2_textbook`, `atpg_textbook_and_or`). Each of those checks is written twice.
 
 ## Why the limits
 
@@ -250,7 +250,7 @@ At most 4 inputs keep every proof exhaustive: 2^4 = 16 rows, so LVS checks every
 
 ## What already exists
 
-Production chips go through these steps in tools like [OpenROAD](https://theopenroadproject.org) and [LibreLane](https://github.com/librelane/librelane) (the flow behind [Tiny Tapeout](https://tinytapeout.com)), [Qflow](https://opencircuitdesign.com/qflow/), and the university suite [Alliance](https://github.com/lip6/alliance). ATPG tools such as [Atalanta](https://github.com/hsluoyz/Atalanta) and [Fault](https://fault.readthedocs.io/en/stable/) make the factory tests (exact minimum test sets are known work too: Flores, Neto and Marques-Silva gave an exact method in 2001, [doi:10.1145/502175.502186](https://doi.org/10.1145/502175.502186)), and [Logisim](https://cburch.com/logisim/) draws circuit diagrams from formulas. tapeout is a miniature of the whole path, from formula to checked layout to minimal test, in one dependency-free binary that draws the result in your terminal. It teaches and checks the same steps at a size where every proof is exhaustive, and replaces none of them.
+Production chips go through these steps in tools like [OpenROAD](https://theopenroadproject.org) and [LibreLane](https://github.com/librelane/librelane) (the flow behind [Tiny Tapeout](https://tinytapeout.com)), [Qflow](https://opencircuitdesign.com/qflow/), and the university suite [Alliance](https://github.com/lip6/alliance). ATPG tools such as [Atalanta](https://github.com/hsluoyz/Atalanta) and [Fault](https://fault.readthedocs.io/en/stable/) make the factory tests (exact minimum test sets are known work too: Flores, Neto and Marques-Silva gave an exact method in 2001, [doi:10.1145/502175.502186](https://doi.org/10.1145/502175.502186)), and [Logisim](https://cburch.com/logisim/) draws circuit diagrams from formulas. tapeout is a miniature of the whole path, from formula to checked layout to minimal test, in one binary that draws the result in your terminal. It teaches and checks the same steps at a size where every proof is exhaustive, and replaces none of them.
 
 ## Build from source
 

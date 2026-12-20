@@ -823,9 +823,8 @@ fn color_enabled(
 /// Outside that range only a tab, CR or LF is ever valid (as space in a
 /// formula), and the error message above the echo already names an
 /// offending character by code point, so the echo loses nothing by hiding
-/// the rest. I used to hide only a hand-picked list
-/// (`tapeout::error::is_invisible`, which the message still uses), and the
-/// H48 review found what a list misses: hundreds of combining marks that
+/// the rest. I used to hide only a hand-picked list of the characters that
+/// mislead, and the H48 review found what such a list misses: hundreds of combining marks that
 /// attach to the character before them, Hebrew and Arabic letters that turn
 /// the line right to left, and wide characters that take two columns.
 /// Echoed raw, characters like these do damage on a terminal:

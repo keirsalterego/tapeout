@@ -104,9 +104,6 @@ impl<'s> Parser<'s> {
                 .map(char::from);
         let before = (self.next.checked_sub(1).and_then(|i| self.toks.get(i))).map(|t| t.tok);
         let hint = match (t.tok, digit_before) {
-            (Tok::Ident(_), _) if top && self.peek(1).tok == Tok::Eq => {
-                "separate outputs with ;, e.g. 's = a^b; co = a&b'".to_owned()
-            }
             (Tok::Const(_), Some(_)) => "the constants are the single digits 0 and 1".to_owned(),
             (Tok::Ident(name), Some('0')) if name.starts_with('x') => {
                 "the constants are the single digits 0 and 1; there's no hex".to_owned()
@@ -119,6 +116,11 @@ impl<'s> Parser<'s> {
                 format!("names start with a letter: write '{name}{d}', not '{d}{name}'")
             }
             (Tok::Ident(_), Some(_)) => "names start with a letter, e.g. 'a1'".to_owned(),
+            // After the digit-first arms: `1y = a&b` is a name typed
+            // digit-first, not a missing `;`.
+            (Tok::Ident(_), _) if top && self.peek(1).tok == Tok::Eq => {
+                "separate outputs with ;, e.g. 's = a^b; co = a&b'".to_owned()
+            }
             _ => [Some(t.tok), before]
                 .into_iter()
                 .find_map(|tok| match tok {
@@ -138,7 +140,8 @@ impl<'s> Parser<'s> {
     /// *before* the gap, because that token is what's missing its partner:
     ///
     /// - `&`, `|` or `^`: "needs a signal on each side", quoting
-    ///   whichever operator it was.
+    ///   whichever operator it was. The same goes for one of them opening
+    ///   an output (`&a`), which is missing its left side.
     /// - `~` or `!`: "needs a signal after it", quoting whichever one was
     ///   typed.
     /// - `=`: "put a formula after '='".
@@ -184,12 +187,15 @@ impl<'s> Parser<'s> {
             }
             _ => {}
         }
-        let hint = match before.map(|t| t.tok) {
-            Some(Tok::Op(op)) => format!("'{op}' needs a signal on each side, e.g. 'a {op} b'"),
-            Some(Tok::Not(op)) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
-            Some(Tok::Eq) => "put a formula after '=', e.g. 'y = a & b'".to_owned(),
+        // An operator that opens an output (`&a`) is missing its left side.
+        let hint = match (before.map(|t| t.tok), t.tok) {
+            (Some(Tok::Op(op)), _) | (None | Some(Tok::Semi), Tok::Op(op)) => {
+                format!("'{op}' needs a signal on each side, e.g. 'a {op} b'")
+            }
+            (Some(Tok::Not(op)), _) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
+            (Some(Tok::Eq), _) => "put a formula after '=', e.g. 'y = a & b'".to_owned(),
             _ if t.tok == Tok::Semi => "remove this ';': there's no formula before it".to_owned(),
-            Some(Tok::LParen) => "put a formula inside the ( ), e.g. '(a & b)'".to_owned(),
+            (Some(Tok::LParen), _) => "put a formula inside the ( ), e.g. '(a & b)'".to_owned(),
             // The start of the input, or the start of an output after `;`:
             // nothing has been typed for this operand yet.
             _ => "type a formula, e.g. tapeout '(a&b)|~c'".to_owned(),
@@ -322,8 +328,10 @@ fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {
         '+' => "'+' is not an operator here: use | for OR",
         '*' => "'*' is not an operator here: use & for AND",
         '-' if next == Some(b'>') => IMPLIES,
-        '>' | '\u{2192}' | '\u{21d2}' => IMPLIES,
-        '<' | '\u{2194}' | '\u{21d4}' => IFF,
+        '<' if matches!(next, Some(b'-' | b'=')) => IFF,
+        '<' | '>' => "there are no comparisons: a < b is ~a & b, and a > b is a & ~b",
+        '\u{2192}' | '\u{21d2}' => IMPLIES,
+        '\u{2194}' | '\u{21d4}' => IFF,
         '-' => "'-' is not an operator here: for NOT write ~a",
         '\u{2212}' => "'−' is not an operator here: for NOT write ~a",
         '\u{ac}' => "'¬' is NOT in logic notation: write ~a",
@@ -350,6 +358,9 @@ fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {
                 "retype the spaces; copy-paste brought in a non-breaking space",
             );
         }
+        // The fullwidth forms of ASCII (`＆`, `ａ`), from an East Asian input
+        // method: the fix is the same for every one of them.
+        '\u{ff01}'..='\u{ff5e}' => "that's a fullwidth character: type it in half-width (ASCII)",
         _ if c.is_alphabetic() => "names use the plain letters a-z: retype this one",
         _ => "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces",
     };

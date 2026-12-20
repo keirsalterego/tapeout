@@ -187,12 +187,9 @@ fn pieces(
     // SHORT and DANGLING instead of failing. These asserts make that bug loud
     // in the shipped binary too, where a panic becomes the exit-2 bug block:
     // one pass over a few thousand nodes costs nothing next to extraction.
+    // `None`, a pin on no metal, sorts below every `Some`, so it passes.
     assert!(e.component.iter().flatten().all(|&c| c < e.component_count));
-    assert!(
-        table
-            .iter()
-            .all(|(_, c)| c.is_none_or(|c| c < e.component_count))
-    );
+    assert!(table.iter().all(|&(_, c)| c < Some(e.component_count)));
     let mut nets: Vec<Vec<NetId>> = vec![Vec::new(); e.component_count];
     for (p, c) in table {
         if let Some(list) = c.and_then(|c| nets.get_mut(c)) {

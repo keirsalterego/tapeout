@@ -717,7 +717,8 @@ fn break_swap_falls_back_to_one_gate() {
 /// edge for a short, the cut wire for an open. Rows count from the top of
 /// the die, columns from its west edge, after the input-name column. A swap
 /// crosses two pins, so it gets two `X`s, one on each, and its `planted:`
-/// line names the two pins instead of a tile.
+/// line names the two pins instead of a tile, so its key line leaves out
+/// how to count tiles.
 #[test]
 fn break_marks_the_spot() {
     let at = |out: &str, x: usize, y: usize| {
@@ -739,6 +740,12 @@ fn break_marks_the_spot() {
     assert!(
         swap.stdout
             .contains("at cell 0 (ND2) pin A and cell 1 (ND2) pin B\n")
+    );
+    // Nothing under a swap prints a coordinate, so its key line doesn't say
+    // how to count tiles.
+    assert!(
+        swap.stdout
+            .contains("\n     X the planted fault\nplanted: ")
     );
     for (kind, x, y) in [("short", 0, 6), ("open", 3, 0)] {
         let r = tapeout(["--no-color", HERO, "--break", kind]);

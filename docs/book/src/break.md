@@ -126,7 +126,7 @@ c ║────●                  ║
   ║                       ║
   ╚═══════════════════════╝
 key  ─ lower wire  │ upper wire  ● via  ND2 NAND  NR2 NOR  XR2 XOR  INV NOT
-     X the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)
+     X the planted fault
 planted: nets a and c swapped at cell 0 (ND2) pin A and cell 1 (ND2) pin B
 DRC   pass     wiring rules: 0 violations
 LVS   FAIL     structural: cell 0 (ND2) pin A: expected net a, found net c

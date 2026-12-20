@@ -515,65 +515,39 @@ impl fmt::Display for Error {
     }
 }
 
-// ANCHOR: is_invisible
-/// Whether a character would mislead if printed as itself: a control
-/// character, any whitespace but a plain space, or one of the invisible
-/// formatting characters (soft hyphen, zero-width spaces and joiners, the
-/// bidirectional overrides and isolates, the byte-order mark, the tag
-/// characters), the characters that draw as blank (the Hangul fillers, the
-/// blank braille cell), and the zero-width ones that attach to the
-/// character before them (the combining-mark blocks, the Khmer inherent
-/// vowels, variation selectors).
+// ANCHOR: shown_as_itself
+/// Whether an error message may print a non-ASCII character as itself, in
+/// quotes beside its code point, rather than as the code point alone.
 ///
-/// The error message uses this to name such a character by code point
-/// (`U+202E`) instead of printing it: a right-to-left override printed as
-/// itself would reverse the rest of the line on screen. The CLI's echo of
-/// the formula doesn't rely on this list; it shows every character outside
-/// printable ASCII as `?`, so no mark the list misses can move its caret.
-///
-/// # Examples
-///
-/// ```
-/// use tapeout::error::is_invisible;
-/// assert!(is_invisible('\u{202e}') && is_invisible('\u{a0}') && is_invisible('\t'));
-/// assert!(!is_invisible(' ') && !is_invisible('é'));
-/// ```
-#[must_use]
-pub fn is_invisible(c: char) -> bool {
-    // shortcut: a hand-picked list, not the whole Unicode `Cf` table (std
-    // has none); if someone finds an invisible character it misses, I add
-    // its range here and to the test.
-    c.is_control()
-        || (c.is_whitespace() && c != ' ')
-        || matches!(
-            c,
-            '\u{ad}'
-                | '\u{300}'..='\u{36f}'
-                | '\u{61c}'
-                | '\u{115f}'..='\u{1160}'
-                | '\u{17b4}'..='\u{17b5}'
-                | '\u{180e}'
-                | '\u{1ab0}'..='\u{1aff}'
-                | '\u{1dc0}'..='\u{1dff}'
-                | '\u{200b}'..='\u{200f}'
-                | '\u{202a}'..='\u{202e}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{206f}'
-                | '\u{20d0}'..='\u{20ff}'
-                | '\u{2800}'
-                | '\u{3164}'
-                | '\u{fe00}'..='\u{fe0f}'
-                | '\u{fe20}'..='\u{fe2f}'
-                | '\u{feff}'
-                | '\u{ffa0}'
-                | '\u{fff9}'..='\u{fffb}'
-                | '\u{1bca0}'..='\u{1bca3}'
-                | '\u{1d173}'..='\u{1d17a}'
-                | '\u{e0000}'..='\u{e007f}'
-                | '\u{e0100}'..='\u{e01ef}'
-        )
+/// It's a list of the blocks that are safe to print, not of the ones that
+/// aren't: Latin, Greek and Cyrillic letters, punctuation, arrows and maths
+/// symbols, box drawing and shapes, the fullwidth forms of ASCII, and emoji. None of those blocks holds a
+/// control character, a blank or zero-width one, a combining mark that would
+/// attach to the quote before it, or a right-to-left letter that would turn
+/// the line around. I first had it the other way round, a list of the
+/// characters that would mislead, and the H48 and H50 hostile testers each
+/// found blocks it missed (1,514 combining marks, all the spacing marks, the
+/// Hebrew and Arabic letters). A list of what's safe can't miss anything
+/// that way: a character from a block not named here just gets its code
+/// point. The two holes in the ranges below are the no-break space and the
+/// soft hyphen (U+00A0, U+00AD) and the Cyrillic combining marks (U+0483 to
+/// U+0489).
+fn shown_as_itself(c: char) -> bool {
+    matches!(
+        c,
+        '\u{a1}'..='\u{ac}'
+            | '\u{ae}'..='\u{24f}'
+            | '\u{370}'..='\u{482}'
+            | '\u{48a}'..='\u{4ff}'
+            | '\u{2010}'..='\u{2027}'
+            | '\u{2030}'..='\u{205e}'
+            | '\u{2190}'..='\u{23ff}'
+            | '\u{2500}'..='\u{27bf}'
+            | '\u{ff01}'..='\u{ff5e}'
+            | '\u{1f300}'..='\u{1faff}'
+    )
 }
-// ANCHOR_END: is_invisible
+// ANCHOR_END: shown_as_itself
 
 /// The first line of a DRC rejection: the count, then the first violation
 /// in DRC's order (top-left first), in the same `SHORT at x=2 y=0: ...` form
@@ -631,34 +605,33 @@ impl std::error::Error for Error {}
 
 /// Quotes one character for an error message, following the rule below.
 ///
-/// - A printable character goes in single quotes: `'A'`. Outside ASCII its
-///   code point follows, `'é' (U+00E9)`, because a Cyrillic `а` looks
-///   exactly like a Latin `a`.
+/// - A printable ASCII character goes in single quotes: `'A'`.
 /// - The single quote itself goes in double quotes, `"'"`, because `'''`
 ///   is unreadable.
-/// - A character the terminal would act on or wouldn't show is written as
-///   its code point, `U+001B`, never as itself. [`is_invisible`] decides
-///   which, and its doc lists them. A control character can move the
-///   cursor, a right-to-left override (U+202E) printed as itself reverses
-///   the rest of the error line on screen, and a non-breaking space quoted
-///   as itself looks like `' '`, which tells the reader nothing.
+/// - A character from a block [`shown_as_itself`] names goes in quotes with
+///   its code point after it, `'é' (U+00E9)`, because a Cyrillic `а` looks
+///   exactly like a Latin `a`.
+/// - Anything else is written as its code point alone, `U+001B`, never as
+///   itself. A control character can move the cursor, a right-to-left
+///   override (U+202E) printed as itself reverses the rest of the error
+///   line on screen, a combining mark sticks to the quote before it, and a
+///   non-breaking space quoted as itself looks like `' '`, which tells the
+///   reader nothing.
 ///
 /// Cost: one `String` of at most 17 bytes (`'c' (U+10FFFF)` with a 4-byte
 /// `c`), built only when an error is reported.
 pub(crate) fn quote_char(c: char) -> String {
-    if is_invisible(c) {
-        // `{:04X}` pads to four hex digits, the usual way to write a code
-        // point; characters above U+FFFF simply get more digits.
-        format!("U+{:04X}", u32::from(c))
-    } else if c == '\'' {
-        "\"'\"".to_owned()
-    } else if c.is_ascii() {
-        format!("'{c}'")
-    } else {
+    // `{:04X}` pads to four hex digits, the usual way to write a code point;
+    // characters above U+FFFF simply get more digits.
+    let code = format!("U+{:04X}", u32::from(c));
+    match c {
+        '\'' => "\"'\"".to_owned(),
+        ' '..='~' => format!("'{c}'"),
         // A Cyrillic `а` prints exactly like a Latin `a`, and "unexpected
         // 'a'" next to a hint that allows a-z would make no sense; the code
         // point tells them apart.
-        format!("'{c}' (U+{:04X})", u32::from(c))
+        _ if shown_as_itself(c) => format!("'{c}' ({code})"),
+        _ => code,
     }
 }
 
@@ -872,10 +845,11 @@ mod tests {
         }
     }
 
-    /// The rule for characters in messages: printable ones in single
-    /// quotes, `'` itself in double quotes, and anything a terminal would
-    /// act on or hide as a code point, so the quoted character in a message
-    /// can't clear the screen or flip the text direction.
+    /// The rule for characters in messages: printable ASCII in single
+    /// quotes, `'` itself in double quotes, a character from a safe block in
+    /// quotes with its code point, and anything else as its code point
+    /// alone, so the quoted character in a message can't clear the screen,
+    /// flip the text direction or stick to the quote before it.
     #[test]
     fn quote_char_follows_its_rule() {
         let cases = [
@@ -895,6 +869,24 @@ mod tests {
             ('\u{feff}', "U+FEFF"),
             ('\u{61c}', "U+061C"),
             ('\u{e0041}', "U+E0041"),
+            // What the blacklist this replaced let through: combining marks
+            // outside its blocks (Arabic, Cyrillic), a spacing mark
+            // (Devanagari), and right-to-left letters (Hebrew, Arabic).
+            ('\u{64f}', "U+064F"),
+            ('\u{483}', "U+0483"),
+            ('\u{93e}', "U+093E"),
+            ('\u{5d0}', "U+05D0"),
+            ('\u{628}', "U+0628"),
+            // The edges of the safe ranges, from both sides.
+            ('\u{a0}', "U+00A0"),
+            ('\u{a1}', "'\u{a1}' (U+00A1)"),
+            ('\u{ad}', "U+00AD"),
+            ('\u{24f}', "'\u{24f}' (U+024F)"),
+            ('\u{250}', "U+0250"),
+            ('\u{48a}', "'\u{48a}' (U+048A)"),
+            ('\u{2028}', "U+2028"),
+            ('\u{1faff}', "'\u{1faff}' (U+1FAFF)"),
+            ('\u{1fb00}', "U+1FB00"),
         ];
         for (c, quoted) in cases {
             assert_eq!(quote_char(c), quoted, "{:?}", c);

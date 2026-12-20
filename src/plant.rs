@@ -377,7 +377,7 @@ fn sink_pin(n: &Netlist, p: &Placement, i: usize) -> Option<(String, Pin)> {
         k -= cell.pins.len();
     }
     let (name, _) = n.outputs.get(k.checked_sub(n.inputs.len())?)?;
-    Some((format!("output pin {name}"), *p.io.get(k)?))
+    Some((format!("output {name}"), *p.io.get(k)?))
 }
 
 /// The `planted:` line for `--break stuck`: the net, the tile the `X` marks
@@ -477,6 +477,23 @@ mod tests {
         );
     }
 
+    /// The ranking's last two tiers, pinned. On `(a&~c)&(a&~b)` the best
+    /// swap the sweep finds is one the function shrugs off: cell 1's own two
+    /// inputs, `a` and the inverter's `n3`, which only the structural half
+    /// sees. It must beat a swap through an internal net that changes the
+    /// answer. Tie the two, the H50 code review's mutation, and `--break`
+    /// plants the loop instead, here and on 53 of 722 generated formulas.
+    #[test]
+    fn a_swap_the_function_survives_beats_one_through_an_internal_net() {
+        let p = plant("(a&~c)&(a&~b)", Kind::Swap).unwrap();
+        assert_eq!(
+            p.lines[0],
+            "planted: nets a and n3 swapped at cell 1 (ND2) pin A and cell 1 (ND2) pin B"
+        );
+        let symmetric = "(functional check passes: NAND is symmetric)";
+        assert!(p.lines[2].ends_with(symmetric), "{}", p.lines[2]);
+    }
+
     /// The `caught:` line names the LVS half the message opens with. A real
     /// swap always opens with the structural half, so here I hand `checked`
     /// a layout drawn exactly as its netlist says, for a formula that
@@ -518,7 +535,7 @@ mod tests {
         let p = crate::place::place(&n);
         let cell_pins: usize = p.cells.iter().map(|c| c.pins.len()).sum();
         let last = cell_pins + p.io.len() - 1;
-        let co = ("output pin co".to_owned(), p.io[p.io.len() - 1]);
+        let co = ("output co".to_owned(), p.io[p.io.len() - 1]);
         assert_eq!(sink_pin(&n, &p, last), Some(co));
         assert_eq!(sink_pin(&n, &p, cell_pins), None);
         assert_eq!(sink_pin(&n, &p, last + 1), None);

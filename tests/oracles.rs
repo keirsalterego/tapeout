@@ -376,6 +376,7 @@ fn run_all(formulas: &[(String, u8)], allowed: fn(&Error) -> bool) -> (usize, us
 /// answer must match the truth table the enumerator worked out on its own:
 /// the drawn chip on every row, or the constant's value, or the wire's input.
 #[test]
+#[allow(clippy::print_stderr)] // shown only with --nocapture
 fn all_exprs_up_to_2_ops() {
     let leaves = ["a", "b", "c", "0", "1"];
     let all: Vec<(String, u8)> = (0..=2).flat_map(|k| all_exprs(k, &leaves)).collect();
@@ -385,6 +386,10 @@ fn all_exprs_up_to_2_ops() {
     });
     // The split, pinned: a change in what folds or what is refused shows here.
     assert_eq!((ok, rejected), (1437, 1128));
+    eprintln!(
+        "{} formulas, up to 2 operators: {ok} pass, {rejected} clean user errors",
+        all.len()
+    );
 }
 
 /// Tier 2: every expression with at most 3 operators over `a, b, c` (no
@@ -393,6 +398,7 @@ fn all_exprs_up_to_2_ops() {
 /// are drawn, routed and pass every check.
 #[test]
 #[ignore = "14,133 full pipeline runs; CI tier 2 runs it"]
+#[allow(clippy::print_stderr)] // shown only with --nocapture
 fn all_exprs_up_to_3_ops_over_abc() {
     let all: Vec<(String, u8)> = (0..=3)
         .flat_map(|k| all_exprs(k, &["a", "b", "c"]))
@@ -400,6 +406,10 @@ fn all_exprs_up_to_3_ops_over_abc() {
     assert_eq!(all.len(), 14_133);
     let (ok, rejected) = run_all(&all, |e| matches!(e, Error::JustWire { .. }));
     assert_eq!((ok, rejected), (14_127, 6));
+    eprintln!(
+        "{} formulas, up to 3 operators: {ok} pass, {rejected} refused",
+        all.len()
+    );
 }
 // ANCHOR_END: bounded_exhaustive
 

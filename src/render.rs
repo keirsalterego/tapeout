@@ -192,14 +192,20 @@ pub fn render_break(p: &Planted, color: bool) -> String {
     let mut out = die(&p.netlist, &p.layout, &p.marks, color);
     // The 75-column key has no room for the mark, and in plain text an `X`
     // beside a cell reads as part of its label (`ND2X`), so the mark gets a
-    // key line of its own, its entry under the key's first glyph. The line
-    // also says how to count to the `X`, because the DRC line names it only
-    // by coordinates (`x=0 y=6`), and nothing else on screen says where they
-    // start.
+    // key line of its own, its entry under the key's first glyph.
     out.push_str(&key(color));
     out.push_str("\n     ");
     span(&mut out, ['X'].into_iter(), MARK, color);
-    out.push_str(" the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)\n");
+    out.push_str(" the planted fault");
+    // One mark is one tile (a short, an open, a stuck wire), which the lines
+    // name only by coordinates (`x=0 y=6`), and nothing else on screen says
+    // where they start, so the key says how to count to it. A swap's two
+    // marks are pins its `planted:` line names by cell and pin, and no line
+    // under it prints a coordinate; there the note would only be noise.
+    if p.marks.len() == 1 {
+        out.push_str(" (x=0 y=0 is the top-left tile; x grows right, y down)");
+    }
+    out.push('\n');
     // A long net name can push a line past 80 columns; the rest of it goes
     // on under the message column, where the swap's remark already sits.
     for line in p.lines.iter().flat_map(|l| l.lines()) {
@@ -870,7 +876,8 @@ mod tests {
 
     /// The real `--break` block, not just the helper: a short on the hero
     /// fails DRC in red, and the `X` line under the key says how to count
-    /// to the tile that the DRC line names.
+    /// to the tile that the DRC line names. A swap names pins, not tiles,
+    /// so its `X` line stops at what the mark is.
     #[test]
     fn break_block_colours_fail_and_explains_the_frame() {
         let key = " the planted fault (x=0 y=0 is the top-left tile; x grows right, y down)";
@@ -888,5 +895,8 @@ mod tests {
         assert!(!plain.contains('\x1b'), "{plain}");
         assert!(plain.contains(&format!("\n     X{key}\n")), "{plain}");
         assert!(plain.lines().all(|l| l.chars().count() <= WIDTH), "{plain}");
+        let swap = crate::plant::plant("(a&b)|~c", crate::plant::Kind::Swap).unwrap();
+        let text = render_break(&swap, false);
+        assert!(text.contains("\n     X the planted fault\n"), "{text}");
     }
 }
