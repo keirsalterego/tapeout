@@ -40,6 +40,7 @@ use crate::atpg::{Fault, FaultSite, atpg, simulate_with_fault};
 use crate::corrupt::{apply, open_edit, short_edits};
 use crate::error::Error;
 use crate::extract::{extract, node, pins};
+use crate::lvs::FUNCTIONAL;
 use crate::parse::parse;
 use crate::place::{Pin, Placement};
 use crate::render::{DRC_PASS, bits, lvs_pass, status_line, tests_line, violation};
@@ -204,7 +205,9 @@ fn checked(
             // is blind to it (`lvs`'s docs). One that also changes the answer
             // fails the functional half, which follows in brackets.
             let first = msg.split(':').next().unwrap_or_default();
-            let also = msg.contains("(functional: ").then_some(" and functional");
+            let also = msg
+                .contains(&format!("({FUNCTIONAL}"))
+                .then_some(" and functional");
             lines.push(status_line("DRC", "pass", DRC_PASS));
             // The remark after the message goes on a line of its own, under
             // the message, so a swap's block with short names fits 80

@@ -223,16 +223,16 @@ One module per stage, each a function from the last stage's output to its own:
 | route | `src/route.rs` | 215 | placement → two-layer metal, with no net names stored |
 | extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
 | drc | `src/drc.rs` | 242 | metal + pins → wiring-rule violations |
-| lvs | `src/lvs.rs` | 159 | metal + pins → the netlist drawn, checked against the formula |
+| lvs | `src/lvs.rs` | 161 | metal + pins → the netlist drawn, checked against the formula |
 | atpg | `src/atpg.rs` | 169 | netlist → fault list, detection sets, minimum test set |
 | render | `src/render.rs` | 249 | report → the drawing and the lines under it |
-| plant | `src/plant.rs` | 229 | `--break`: a planted fault and which check caught it |
-| corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 369 | the edit injector, the union-find oracle, the corruption sweep |
+| plant | `src/plant.rs` | 232 | `--break`: a planted fault and which check caught it |
+| corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 370 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 407 | `tapeout verify`: random designs and the self-checks, inside the binary |
 | CLI | `src/main.rs`, `src/error.rs` | 745 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 117 | formula → report: the stages above in order, and the checks between them |
 
-3,986 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
+3,992 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
 
 ## Design decisions
 

@@ -163,6 +163,11 @@ use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 /// its bug reports when it's set, so a copied blind binary can't pass for a
 /// real one.
 pub const BLIND: bool = cfg!(feature = "blind-lvs");
+
+/// How every functional failure opens, on its own or in brackets after a
+/// structural one. `--break` and the swap ranking read a verdict by it, so
+/// the words that write the message are the words they look for.
+pub(crate) const FUNCTIONAL: &str = "functional: ";
 // ANCHOR_END: blind
 
 // ANCHOR: lvs
@@ -175,7 +180,8 @@ pub const BLIND: bool = cfg!(feature = "blind-lvs");
 /// panics: every lookup is checked.
 ///
 /// On success it returns the extracted netlist, renumbered canonically (see
-/// the module docs), which then equals `n`. Cost: O(pins²) for the
+/// the module docs), which then equals `n` (in a `blind-lvs` build it only
+/// computes the formula; see the end of this doc). Cost: O(pins²) for the
 /// renumbering and the structural map (at most 36 pins), plus 2^inputs
 /// simulations (at most 16) for the functional check.
 ///
@@ -407,7 +413,7 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
                     .map(|(i, name)| format!("{name}={}", u8::from(bit(row, i))))
                     .collect();
                 return Err(format!(
-                    "functional: output {output} is {layout} at {}, should be {formula}",
+                    "{FUNCTIONAL}output {output} is {layout} at {}, should be {formula}",
                     at.join(" ")
                 ));
             }
@@ -434,7 +440,8 @@ pub(crate) fn in_order(ext: &Netlist) -> Result<Netlist, String> {
     while !left.is_empty() {
         let fed = |g: &Gate| (g.inputs.iter()).any(|i| left.iter().any(|h| h.output == *i));
         let next = left.iter().position(|g| !fed(g));
-        let gate = left.remove(next.ok_or("functional: the drawn gates form a loop")?);
+        let looped = || format!("{FUNCTIONAL}the drawn gates form a loop");
+        let gate = left.remove(next.ok_or_else(looped)?);
         sorted.gates.push(gate);
     }
     Ok(sorted)

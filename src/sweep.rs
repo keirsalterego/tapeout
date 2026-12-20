@@ -46,6 +46,7 @@ use crate::corrupt::{Edit, apply};
 use crate::drc::Rule;
 use crate::error::Error;
 use crate::extract::pins;
+use crate::lvs::FUNCTIONAL;
 use crate::oracle::partition;
 use crate::parse::Design;
 use crate::place::{Placement, place};
@@ -341,7 +342,7 @@ pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
     let mut best: Option<(u8, Layout, [usize; 2])> = None;
     for (a, b) in swaps(&p, n.inputs.len()) {
         let l = layout_with(n, |p| swap_labels(p, a, b));
-        // A row that really differs is named after `functional: `, in
+        // A row that really differs is named after `lvs::FUNCTIONAL`, in
         // brackets after the structural failure or, in a `blind-lvs` build,
         // on its own; otherwise LVS says `functional check passes`. A swap
         // every check passes can only have got past a blinded LVS, and it
@@ -351,7 +352,7 @@ pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
         let (Ok(m) | Err(Error::Lvs(m))) = signoff(d, n, &l).map(|_| String::new()) else {
             continue;
         };
-        let wrong = m.contains("functional: ");
+        let wrong = m.contains(FUNCTIONAL);
         let rank = match (wrong, input(a) && input(b)) {
             (true, true) => 3,
             (false, _) => 2,
