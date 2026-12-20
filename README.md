@@ -6,7 +6,7 @@ Type a logic formula. Get a chip layout, a machine-checked proof that the wiring
 
 Every proof here is by exhaustion: I check every input row, 16 at most, and try every smaller test set. That's why the limits are 4 inputs and 8 gates.
 
-One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use.
+One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use. How each stage works, with its code, is in [the book](https://keir.is-a.dev/tapeout/).
 
 ![tapeout drawing a full adder, catching two swapped wires that only LVS can see, passing its self-checks, then failing them on a build whose LVS was blinded on purpose](docs/demo.gif)
 
@@ -36,9 +36,9 @@ The binary and `tapeout verify` need nothing installed.
 
 On Windows, from a terminal (double-clicking a console app only flashes a window): `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`.
 
-`cargo test` needs Rust 1.87 or newer ([rustup.rs](https://rustup.rs)): about 10 s to build, then 1 to 2 s. It also reports 3 ignored tests, the larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`.
+`cargo test` needs Rust 1.87 or newer ([rustup.rs](https://rustup.rs)): about 10 s to build, then 1 to 2 s. Its 3 ignored tests are larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`.
 
-Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula. The router writes only metal, with no record of which wire is which, so the checkers work every connection out again from the drawing and compare the result with your formula on every input row (tests: `grid_has_no_net_ids`, `extracted_netlist_equals_the_netlist_laid_out`).
+Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula, and its checkers work every connection out again from the drawn metal alone (test: `extracted_netlist_equals_the_netlist_laid_out`).
 
 tapeout takes at most 4 inputs, 8 gates, 256 bytes, names of up to 8 characters and nesting 32 deep (tests: `rejects_five_inputs`, `dp_gate_counts`, `len_256_accepted_257_rejected`, `ident_9_chars_rejected`, `rejects_too_deep`). See [Why the limits](#why-the-limits).
 
@@ -82,9 +82,9 @@ LVS   pass  the drawn chip computes both formulas (pins + 8/8 rows each)
 ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can
 ```
 
-Each tile shows exactly its own metal: `─` is the lower wire layer, `│` the upper one, `┼` the two crossing without touching, `●` a via joining them. Cells are shaded blocks with their name (`XR2` is an XOR, `ND2` a NAND). The picture is drawn from the same grid the checkers read, tile for tile (test: `render_matches_grid`). The `tests` line is the factory test: six input rows, here read left to right as a b c. A test re-reads this layout from its metal and checks that it adds: on row 111 it gives co=1 s=1, binary 11, which is 3 (test: `truth_tables_match_extracted`).
+The picture is drawn tile for tile from the same grid the checkers read (test: `render_matches_grid`); `┼` is two wires crossing without touching. The `tests` line is the factory test: six input rows, read as a b c. A test re-reads this layout from its metal and checks that it adds: on row 111 it gives co=1 s=1, binary 11, which is 3 (test: `truth_tables_match_extracted`).
 
-And a planted fault, `--break swap`, which crosses two wires before routing: on `(a&b)|~c`, inputs `a` and `c` trade places between the two NANDs. The router draws legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the netlist (the gates and the wires between them, as synthesis built them) and with the formula, can catch it. Under the die (the drawing of the chip), with an `X` on each crossed pin, it prints:
+And a planted fault, `--break swap`, which crosses two wires before routing: on `(a&b)|~c`, inputs `a` and `c` trade places between the two NANDs. The router draws legal wires to the wrong pins, so DRC passes; only LVS, which compares the drawing with the netlist (the gates and wires synthesis built) and with the formula, can catch it. Under the drawing, with an `X` on each crossed pin, it prints:
 
 ```text
 planted: nets a and c swapped at cell 0 (ND2) pin A and cell 1 (ND2) pin B
@@ -95,7 +95,7 @@ ATPG  not run  the layout failed LVS
 caught: the planted swap was found by LVS (structural and functional)
 ```
 
-Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). Not every design has a swap that changes the answer. In `a&b` the two inputs meet at one NAND, so crossing them changes nothing a row can show. `--break swap` still plants that swap, rather than one that wires a gate's output back into its own input. LVS then says `functional check passes: NAND is symmetric`, and its structural half alone fails the chip (test: `break_swap_falls_back_to_one_gate`).
+Both halves of LVS fail: the structural check names the first wrong pin, and the functional check names an input row where the chip, which now computes `(c&b)|~a`, gives the wrong answer (test: `hero_break_blocks_word_for_word`). In `a&b` the only swap crosses one NAND's two inputs, which no row can show; LVS says `functional check passes: NAND is symmetric`, and its structural half alone fails the chip (test: `break_swap_falls_back_to_one_gate`).
 
 ## How it is tested
 
@@ -113,7 +113,7 @@ A self-check you have only ever seen pass proves little, so you can break a chec
 | `blind-rows` | LVS's functional half, the truth-table check | case 0, `LVS structural and functional` | the netlist of the formula's complement, drawn exactly as wired: every pin matches, only the rows differ | `verify_catches_a_blind_lvs_rows_half` |
 | `blind-drc` | DRC, which then reports nothing | case 1, `layout edits caught or harmless` | single edits to the metal: on case 1 one gets past LVS and changes which pins connect | `verify_catches_a_blind_drc` |
 
-The `blind-rows` row is the newest. Before it, a tapeout with no functional check passed `verify`: every pin swap also breaks the structural half, so no attack reached the rows alone. The H50 re-check found that by trying it, and the complement attack closed it.
+Until the H50 re-check tried it, a build with no functional half passed `verify`, since every pin swap also breaks the structural half; the complement attack closed that.
 
 ```sh
 cargo run --features blind-lvs --target-dir target/blind -- verify 20   # exit 2
@@ -129,13 +129,13 @@ error: verify failed; the 'failed:' line above says where
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
-A blind binary names its switch in `--version` and in its last line, where a real build says where to report a bug; its `LVS pass` lines still claim `pins + rows`, the kind of lie `verify` exists to catch. Two switches at once don't compile. Each test above checks all of this, and CI runs all three: `cargo test --features blind-rows --target-dir target/blind-rows --test cli blind`, and the same for the other two. The rest of the suite is written for a real build, so built blind, 30 other tests fail with `blind-lvs` or `blind-rows` and 36 with `blind-drc`, as they should (`--no-fail-fast` to see them all; without it cargo stops at the first failing test binary).
+A blind binary names its switch in `--version` and in its last line, where a real build says where to report a bug, and two switches at once don't compile. CI runs each test above in its own build: `cargo test --features blind-rows --target-dir target/blind-rows --test cli blind`, and likewise for the other two. Built blind, 30 other tests fail (36 with `blind-drc`), as they should; `--no-fail-fast` shows them all.
 
 Here you could test every input: 8 rows for `(a&b)|~c`. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
 ## Try to break it
 
-Every row below is a test. A user error exits 1 and says how to fix the input; bare `tapeout` prints the usage, which already says what to type. A parse error also points at its column with a caret, except four that are about the whole formula: too long, nested too deep, too many inputs, and an input named `out` while the output has no name. In 10 million fuzzed inputs nothing made tapeout panic (tests: `fuzz_run_never_panics`, `fuzz_soak`). If something ever does, it prints a bug report and exits 2, not a Rust backtrace (test: `a_panic_prints_the_bug_block_and_exits_2`, which makes a debug build panic on purpose).
+Every row below is a test. A user error exits 1 and says how to fix the input, and a parse error points at its column with a caret, except four about the whole formula: too long, too deep, too many inputs, and an input named `out` when the output has no name. In 10 million fuzzed inputs nothing panicked (tests: `fuzz_run_never_panics`, `fuzz_soak`); if something ever does, tapeout prints a bug report and exits 2, not a Rust backtrace (test: `a_panic_prints_the_bug_block_and_exits_2`).
 
 | Attack | What happens | Test |
 |---|---|---|
@@ -151,24 +151,22 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | unicode, emoji, `é` | named, with its code point; the echo shows it as `?`, with the caret under it | `caret_aligns_after_tab_and_wide_char` |
 | a Cyrillic `а`, which looks exactly like `a` | named with its code point, `'а' (U+0430)`, so it can't pass for an `a` | `notation_hints`, `quote_char_follows_its_rule` |
 | smart quotes, non-breaking space | named, with a copy-paste hint | `nbsp_and_smart_quotes_clear_error` |
-| right-to-left override, zero-width space, any combining mark, Hebrew or Arabic letters | named by code point alone, since the message prints a character as itself only from a short list of safe blocks; the echo shows everything outside printable ASCII as `?`, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo`, `quote_char_follows_its_rule`, `printable_keeps_only_printable_ascii` |
+| right-to-left override, zero-width space, any combining mark, Hebrew or Arabic letters | named by code point alone (only a short list of safe blocks prints as itself); the echo shows them as `?`, so nothing reorders the line or moves the caret | `invisible_chars_escaped_in_error_echo`, `quote_char_follows_its_rule`, `printable_keeps_only_printable_ascii` |
 | control characters, ANSI escapes | shown as `?`; no escape reaches the terminal | `control_chars_escaped_in_error_echo` |
 | a 100 KB `--break`, `--seed` or count value | echoed cut to 20 characters and `...`, one line | `echoed_cuts_long_values` |
-| uppercase, `+`, `*`, `'`, `-` | a hint for each notation | `notation_hints` |
-| `&&`, `\|\|`, `==`, `!=` | a hint naming the operator to use | `notation_hints` |
-| `not a`, `a and b`, `¬a`, `a ∧ b`, `a -> b`, `a <-> b` | a hint with the symbol, or the formula, to write instead | `notation_hints` |
+| `A`, `+`, `*`, `&&`, `\|\|`, `==`, `!=`, `not a`, `a and b`, `¬a`, `a ∧ b`, `a -> b`, `a <-> b`, `a < b` | a hint with the symbol, or the formula, to write instead | `notation_hints` |
 | `a & 10`, `a ^ 0x1` | the constants are the single digits 0 and 1 | `notation_hints` |
 | `y=a&b z=a\|b`, a missing `;` | separate outputs with `;` | `notation_hints` |
 | non-UTF-8 argument | argument 1 is not valid UTF-8 | `non_utf8_arg_exit_1` |
 | unknown flag, `-a` | the usage and a hint; for NOT write `~a` | `unknown_flag_usage`, `dash_a_hints_not` |
 | **Huge** | | |
 | 30,000 bytes | formula is 30000 bytes; the limit is 256 | `huge_arg` |
-| 257 bytes; 128 `é` (256 bytes) | refused as too long; passes the length check, because the limit counts bytes, then refused at column 1, since `é` isn't a name character | `len_256_accepted_257_rejected`, `len_counts_bytes_not_chars` |
+| 257 bytes; 128 `é` (256 bytes) | too long; within the byte limit, then refused at column 1, since `é` isn't a name character | `len_256_accepted_257_rejected`, `len_counts_bytes_not_chars` |
 | 33 nested `(`, 255 `~` | nesting deeper than 32, no stack overflow (Windows too) | `rejects_too_deep`, `deep_unary_chain` |
 | 5 inputs; 13 gates | the limit is 4; too large: 13 gates (max 8) | `rejects_five_inputs`, `dp_gate_counts` |
 | **Ambiguous** | | |
 | `a \| b & c` | `a \| (b & c)`: `~` binds tightest, then `&`, `^`, `\|` | `parses_precedence` |
-| `tapeout verify` vs `tapeout -- verify`, `tapeout --no-color verify 20` | the command vs. the formula `verify`; a `verify` after a flag gets a hint to put it first | `verify_word_after_double_dash_is_expression` |
+| `tapeout verify` vs `tapeout -- verify`, `tapeout --no-color verify 20` | the command vs. the formula `verify`; after a flag, a hint to put it first | `verify_word_after_double_dash_is_expression` |
 | `y = a = b`, a repeated output name | refused, with the column of the second `=` or name | `grammar_edge_cases`, `duplicate_output_rejected` |
 | `a & false`, `y = true \| a` | refused: the constants are 0 and 1, and the hint names the digit | `notation_hints` |
 | an input or output named `n3` | refused: `n0`, `n1`, ... name the chip's internal wires, and one label must mean one wire | `notation_hints` |
@@ -187,9 +185,9 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 ## Known limits
 
 - No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice (test: `no_gate_sharing`).
-- Only folding refuses a constant: `a & 0` folds to 0 and is refused, but `a & ~a` (always 0) and `a | ~a` (always 1) don't fold, so they're built, with a note that the output never changes. Likewise `a & a` is built, with a note that it always equals input a, while `a & 1` folds to a wire and is refused (tests: `rejects_constant`, `constant_output_note`, `wire_by_logic_note`, `wire_hint_matches_input`).
+- Only folding refuses a constant or a bare wire: `a & 0` and `a & 1` fold and are refused, but `a & ~a`, `a | ~a` and `a & a` don't fold, so they're built, with a note that the output never changes or always equals input a (tests: `rejects_constant`, `constant_output_note`, `wire_by_logic_note`, `wire_hint_matches_input`).
 - Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (stuck at 0 and stuck at 1 on every net, and on every fan-out branch, each extra place a net is read) on this netlist, not for the formula in general (test: `fanout_branches_listed`).
-- Dies are larger than a search router's, because every wire gets private tracks. A deep random design can be up to 78 tiles wide, past 80 terminal columns, and an 8-output one 37 tiles tall (44 lines); the designs this page runs all fit 80 × 40 (test: `showcase_fits_80x40`, named for this page's showcase designs), and the 8-output design under "Why the limits" draws 42 lines.
+- Dies are larger than a search router's, because every wire gets private tracks: a deep random design can be 78 tiles wide and an 8-output one 37 tall, more than a terminal's 80 × 40. The designs on this page fit (test: `showcase_fits_80x40`).
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency (test: `half_links_and_wrong_way_bits_never_connect`).
 - A closed stdout (`>&-`) behaves like `> /dev/null`: Rust's runtime reopens a closed standard stream on `/dev/null` before `main` runs, so there's no error to report (test: `closed_stdout_behaves_like_dev_null`).
 
@@ -240,17 +238,17 @@ One module per stage, each a function from the last stage's output to its own:
 | CLI | `src/main.rs`, `src/error.rs` | 746 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 125 | formula → report: the stages above in order, and the checks between them |
 
-4,016 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
+4,016 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
 
 ## Design decisions
 
 Each choice, and what it cost:
 
-- No dependencies, so a judge builds tapeout in seconds with nothing to download. I paid for that by writing the parser, the random design generator and its random number generator myself (test: `no_dependencies_in_manifest`).
-- No net names in the grid, so a router bug can't hide behind the router's own bookkeeping. The checkers pay for it by rebuilding every connection from the metal (test: `grid_has_no_net_ids`).
-- Private tracks for every wire, so routing can't fail and needs no search or rip-up. The dies come out wider, up to 78 tiles (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
-- Proof by exhaustion, at the price of the limits ([Why the limits](#why-the-limits); test: `minimum_cross_check`).
-- A second method behind each checker, written separately from the first: a union-find extractor against the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the table of which rows catch which faults, and textbook results (a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1; tests: `nand2_textbook`, `atpg_textbook_and_or`). Each of those checks is written twice.
+- No dependencies: nothing to download, and I wrote the parser, the design generator and its random numbers myself.
+- No net names in the grid: a router bug can't hide in the router's bookkeeping, and the checkers rebuild every connection from the metal.
+- Private tracks for every wire: routing can't fail, and dies come out wider.
+- Proof by exhaustion, at the price of the limits ([Why the limits](#why-the-limits)).
+- A second method behind each checker, written separately: union-find against flood-fill extraction, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, and textbook results (a 2-input NAND needs exactly 3 tests, an n-input AND or OR n + 1; tests: `nand2_textbook`, `atpg_textbook_and_or`).
 
 ## Why the limits
 
@@ -278,7 +276,7 @@ A cold build takes under 3 seconds; there is nothing to download. Built with Rus
 
 bash, zsh and PowerShell split an unquoted `;`, and zsh refuses an unquoted `*` with "no matches found". If quotes reach tapeout itself (cmd keeps single quotes), the error says so (test: `notation_hints`).
 
-Colour turns off for a pipe or a file, with `NO_COLOR` set to anything but the empty string, with `TERM=dumb`, and with `--no-color` (tests: `color_enabled_truth_table`, `piped_output_has_no_color`). A binary downloaded with a browser on macOS may need `xattr -d com.apple.quarantine tapeout`. There is no Linux-on-ARM binary; build it from source (the `curl` line fails cleanly there, because of `-f`).
+Colour turns off for a pipe or a file, a non-empty `NO_COLOR`, `TERM=dumb` and `--no-color` (tests: `color_enabled_truth_table`, `piped_output_has_no_color`). A binary downloaded with a browser on macOS may need `xattr -d com.apple.quarantine tapeout`. There is no Linux-on-ARM binary; build it from source (the `curl` line fails cleanly there, because of `-f`).
 
 ## How I used AI tools
 
@@ -287,7 +285,7 @@ I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 
 - **Before kickoff**, as the rules allow, I wrote the design and the test plan with its help: the pipeline, the limits, every error message and the test tables. No code was written before 18 December, 18:00 UTC.
 - **In the two hours after kickoff**, Claude Code agents wrote the stages in parallel from that plan, each in its own git branch, and I reviewed and merged them. That's why the history shows the pipeline working about 90 minutes after kickoff. Every commit is timestamped inside the window.
 - **After that**, the code and tests were written in a single session, and independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each in its own commit, and every finding about what tapeout does got a test (for example `invisible_chars_escaped_in_error_echo`); a finding about wording was fixed in the text it was about.
-- The [book](docs/book/src/SUMMARY.md) in `docs/book/` was drafted by an agent from the code and checked against it; its code samples are included from `src/`, so they can't drift.
+- The [book](https://keir.is-a.dev/tapeout/) (source in `docs/book/`) was drafted by an agent from the code and checked against it; its code samples are included from `src/`, so they can't drift.
 
 ## Licence
 

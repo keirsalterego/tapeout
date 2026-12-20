@@ -43,11 +43,11 @@ fn rust_sources() -> String {
     sources
 }
 
-/// No release carries the `blind-lvs` switch, the LVS broken on purpose
-/// that shows `verify` failing: the release workflow builds with no feature
-/// flag at all, and the manifest turns no feature on by default. A release
-/// built blind would print `blind-lvs` in `--version`, but nobody should
-/// ever have to look.
+/// No release carries a `blind-*` switch, a checker broken on purpose to
+/// show `verify` failing: the release workflow builds with no feature flag
+/// at all, and the manifest turns no feature on by default. A release built
+/// blind would name its switch in `--version`, but nobody should ever have
+/// to look.
 #[test]
 fn release_builds_no_feature() {
     let release = repo_file(".github/workflows/release.yml");

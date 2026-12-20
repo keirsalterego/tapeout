@@ -1220,7 +1220,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 53] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 54] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1262,6 +1262,8 @@ mod tests {
         ("a <=> b", 3, "unexpected '<' at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
         // `a =` reads as an output name, so `a => b` fails at the `>`.
         ("a => b", 4, "unexpected '>' at column 4", "there's no implication operator: for a -> b write ~a | b"),
+        // Only a `>` right after the `=` is the second half of `=>`.
+        ("y= >b", 4, "unexpected '>' at column 4", "there are no comparisons: a < b is ~a & b, and a > b is a & ~b"),
         ("a<-b", 2, "unexpected '<' at column 2", "there's no implication operator: for a -> b write ~a | b"),
         ("a<=b", 2, "unexpected '<' at column 2", "there are no comparisons: a <= b is ~a | b, and a >= b is a | ~b"),
         ("a >= b", 3, "unexpected '>' at column 3", "there are no comparisons: a <= b is ~a | b, and a >= b is a | ~b"),
