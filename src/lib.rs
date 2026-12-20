@@ -246,12 +246,12 @@ pub fn notes(d: &Design) -> Vec<String> {
 ///
 /// The order lives here, in one function, because everything that checks a
 /// layout goes through it: `run` for every formula, `--break`, the corruption
-/// sweep and `verify`. DRC must come first. A short or a break
-/// reported by LVS reads as "this pin found the wrong net" or "this output
-/// is wrong on row 5", true but useless; DRC says which nets touch, and a
-/// tile where they meet. And once DRC passes, the pieces of metal are exactly the nets
-/// the router was asked to draw, so an LVS failure after it can only mean the
-/// labels or the netlist were wrong, never the metal ([`lvs`] explains why).
+/// sweep and `verify`. DRC must come first. A short or a break reported by LVS
+/// reads as "this pin found the wrong net" or "this output is wrong on row 5",
+/// true but useless; DRC says which nets touch, and a tile where they meet. And
+/// once DRC passes, the pieces of metal are exactly the nets the router was
+/// asked to draw, so an LVS failure after it can only mean the labels or the
+/// netlist were wrong, never the metal ([`lvs`] explains why).
 ///
 /// Extraction runs once and both checkers read it, so the two can never
 /// disagree about what the metal connects.
@@ -287,19 +287,19 @@ pub fn signoff(d: &Design, n: &Netlist, l: &Layout) -> Result<Netlist, Error> {
 /// Lays out a netlist, letting `edit` change the placement before the wires
 /// are drawn.
 ///
-/// Layout is the two physical stages in a row: [`place::place`] decides
-/// where every cell sits, then [`route::route`] draws the wires between the
-/// pins. The hook between them exists for the label swaps: `--break swap`
-/// and the relabel sweep exchange the net labels of two pins to show that
-/// LVS ([`crate::lvs`]) catches a chip wired to the wrong pins. Relabelling before
-/// routing, rather than editing a finished layout, keeps that fault honest:
-/// the router wires every pin exactly as labelled, so the metal is a faithful
-/// drawing of the wrong circuit. Where the router has tracks for the swapped
-/// labels, the geometry stays legal and DRC (the design rules: no shorts, no
-/// breaks, no stray metal) passes, and only a check against the netlist and
-/// the formula can object; that's the swap `--break swap` picks. Elsewhere a
-/// label lands where the router has no track for it, and DRC catches the
-/// metal first, as it does for 2,827 of the relabel sweep's 6,149 swaps.
+/// Layout is the two physical stages in a row: [`place::place`] decides where
+/// every cell sits, then [`route::route`] draws the wires between the pins. The
+/// hook between them exists for the label swaps: `--break swap` and the relabel
+/// sweep exchange the net labels of two pins to show that LVS ([`crate::lvs`])
+/// catches a chip wired to the wrong pins. Relabelling before routing, rather
+/// than editing a finished layout, keeps that fault honest: the router wires
+/// every pin exactly as labelled, so the metal is a faithful drawing of the
+/// wrong circuit. Where the router has tracks for the swapped labels, the
+/// geometry stays legal and DRC (the design rules: no shorts, no breaks, no
+/// stray metal) passes, and only a check against the netlist and the formula
+/// can object; that's the swap `--break swap` picks. Elsewhere a label lands
+/// where the router has no track for it, and DRC catches the metal first, as it
+/// does for 2,827 of the relabel sweep's 6,149 swaps.
 ///
 /// It cannot fail, so it returns a [`Layout`], not a `Result`: placement
 /// sizes every gap for the router, and the router gives every wire private

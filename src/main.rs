@@ -821,13 +821,13 @@ fn color_enabled(
 /// ASCII (a space through `~`) becomes one `?`.
 ///
 /// Outside that range only a tab, CR or LF is ever valid (as space in a
-/// formula), and the error message above the echo already names an
-/// offending character by code point, so the echo loses nothing by hiding
-/// the rest. I used to hide only a hand-picked list of the characters that
-/// mislead, and the H48 review found what such a list misses: hundreds of combining marks that
-/// attach to the character before them, Hebrew and Arabic letters that turn
-/// the line right to left, and wide characters that take two columns.
-/// Echoed raw, characters like these do damage on a terminal:
+/// formula), and the error message above the echo already names an offending
+/// character by code point, so the echo loses nothing by hiding the rest. I
+/// used to hide only a hand-picked list of the characters that mislead, and the
+/// H48 review found what such a list misses: hundreds of combining marks that
+/// attach to the character before them, Hebrew and Arabic letters that turn the
+/// line right to left, and wide characters that take two columns. Echoed raw,
+/// characters like these do damage on a terminal:
 ///
 /// - ESC starts a sequence the terminal acts on: `ESC [2J` clears the
 ///   screen, others recolour the rest of the output or retitle the window.
@@ -1149,7 +1149,8 @@ mod tests {
         ("a'", "use ~a for NOT"),
         ("'a&b'", "your shell kept these quotes; in cmd use \"...\""),
         ("\"a&b\"", "your shell kept these quotes; quote the formula only once"),
-        // Only a leading `"` is a quoting mistake; one later is just a bad character.
+        // Only a leading `"` is a quoting mistake; one later is just a bad
+        // character.
         ("a & \"b\"", "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces"),
         ("a - b", "'-' is not an operator here: for NOT write ~a"),
         (")a", "remove it, or add the matching '(' before it"),

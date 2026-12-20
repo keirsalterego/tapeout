@@ -1065,9 +1065,9 @@ mod tests {
         );
     }
 
-    /// A 256-byte formula, 255 `~` and one name, is `TooDeep`, not a stack overflow.
-    /// The parser counts depth before it nests, so this holds on Windows's
-    /// 1 MB main-thread stack too.
+    /// A 256-byte formula, 255 `~` and one name, is `TooDeep`, not a stack
+    /// overflow. The parser counts depth before it nests, so this holds on
+    /// Windows's 1 MB main-thread stack too.
     #[test]
     fn deep_unary_chain() {
         let src = format!("{}a", "~".repeat(255));

@@ -521,15 +521,15 @@ impl fmt::Display for Error {
 ///
 /// It's a list of the blocks that are safe to print, not of the ones that
 /// aren't: Latin, Greek and Cyrillic letters, punctuation, arrows and maths
-/// symbols, box drawing and shapes, the fullwidth forms of ASCII, and emoji. None of those blocks holds a
-/// control character, a blank or zero-width one, a combining mark that would
-/// attach to the quote before it, or a right-to-left letter that would turn
-/// the line around. I first had it the other way round, a list of the
-/// characters that would mislead, and the H48 and H50 hostile testers each
-/// found blocks it missed (1,514 combining marks, all the spacing marks, the
-/// Hebrew and Arabic letters). A list of what's safe can't miss anything
-/// that way: a character from a block not named here just gets its code
-/// point. The two holes in the ranges below are the no-break space and the
+/// symbols, box drawing and shapes, the fullwidth forms of ASCII, and emoji.
+/// None of those blocks holds a control character, a blank or zero-width one, a
+/// combining mark that would attach to the quote before it, or a right-to-left
+/// letter that would turn the line around. I first had it the other way round,
+/// a list of the characters that would mislead, and the H48 and H50 hostile
+/// testers each found blocks it missed (1,514 combining marks, all the spacing
+/// marks, the Hebrew and Arabic letters). A list of what's safe can't miss
+/// anything that way: a character from a block not named here just gets its
+/// code point. The two holes in the ranges below are the no-break space and the
 /// soft hyphen (U+00A0, U+00AD) and the Cyrillic combining marks (U+0483 to
 /// U+0489).
 fn shown_as_itself(c: char) -> bool {

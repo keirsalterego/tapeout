@@ -149,11 +149,11 @@ const STUB: &str = "a wire stub connects to nothing";
 ///
 /// `e` must be the extraction of `l`; given another one, the list means
 /// nothing, but no index read from `e` goes unchecked. The only panics are
-/// `pieces`' two asserts, which stop an extraction that contradicts itself
-/// (a bug in `extract`, whichever layout it came from). Pin nets come from
-/// `l.placement`; `n` only names them. Time is O(w · h) for the fills plus O(pins²) for the per-net scans
-/// of the pin table, with at most 36 pins (8 cells of 3, 4 inputs, 8
-/// outputs).
+/// `pieces`' two asserts, which stop an extraction that contradicts itself (a
+/// bug in `extract`, whichever layout it came from). Pin nets come from
+/// `l.placement`; `n` only names them. Time is O(w · h) for the fills plus
+/// O(pins²) for the per-net scans of the pin table, with at most 36 pins (8
+/// cells of 3, 4 inputs, 8 outputs).
 #[must_use]
 pub fn drc(l: &Layout, n: &Netlist, e: &Extraction) -> Vec<Violation> {
     let table: Vec<(&Pin, Option<usize>)> = pins(&l.placement)
@@ -214,12 +214,12 @@ fn pieces(
         };
         list.sort();
         list.dedup();
-        // A short is reported where its nets' fronts meet (`meeting`), not
-        // at the component's first tile: the first tile can be anywhere on a long wire, and a
-        // report that says "x=2 y=0" while the damage is at the far end of
-        // the die sends the reader to the wrong place. The fallback can't
-        // happen (a component with two nets has two pins, so the fill meets),
-        // but it still names a tile of the right component.
+        // A short is reported where its nets' fronts meet (`meeting`), not at
+        // the component's first tile: the first tile can be anywhere on a long
+        // wire, and a report that says "x=2 y=0" while the damage is at the far
+        // end of the die sends the reader to the wrong place. The fallback
+        // can't happen (a component with two nets has two pins, so the fill
+        // meets), but it still names a tile of the right component.
         let at = match list.as_slice() {
             [_, _, ..] => meeting(&l.grid, table, c).unwrap_or(node),
             _ => node,

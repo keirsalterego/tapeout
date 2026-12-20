@@ -430,15 +430,15 @@ fn gap_demand(n: &Netlist, stacks: &[Vec<usize>]) -> Vec<usize> {
 /// final. Equal means go to the lower gate index. Columns 0 and L never move:
 /// the die inputs are in name order, and the roots are in output order.
 ///
-/// Why one backward sweep and not the alternating sweeps of the classic
-/// method: my first version alternated four of them, ending on a backward
-/// one, and while writing it up I worked out that the first three could never
-/// change the result. They can't, for a simple reason. A backward sweep keys column c
-/// only by rows in columns east of it, which this same sweep has already
-/// fixed, all the way back to the roots' column, which never moves; and ties
-/// go to the gate index, not to the previous order. So the last backward sweep
-/// reaches the same order from any starting order, and the earlier sweeps were
-/// dead work.
+/// Why one backward sweep and not the alternating sweeps of the classic method:
+/// my first version alternated four of them, ending on a backward one, and
+/// while writing it up I worked out that the first three could never change the
+/// result. They can't, for a simple reason. A backward sweep keys column c only
+/// by rows in columns east of it, which this same sweep has already fixed, all
+/// the way back to the roots' column, which never moves; and ties go to the
+/// gate index, not to the previous order. So the last backward sweep reaches
+/// the same order from any starting order, and the earlier sweeps were dead
+/// work.
 ///
 /// Synthesis shares no gates, so outside the last column every gate drives
 /// exactly one input pin, and its mean is that one pin's row: the key is a

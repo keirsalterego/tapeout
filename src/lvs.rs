@@ -583,12 +583,12 @@ mod tests {
         assert!(msg.starts_with("structural: input b: "), "{msg}");
     }
 
-    /// With the `--break short` bridge, `signoff` reports DRC and
-    /// never gets to LVS. LVS alone would have objected too, but with a line
-    /// that says only that input `b` sits on `a`'s metal; DRC's SHORT names
-    /// both nets, at the bridge where they touch. That difference is why DRC goes
-    /// first. The functional check fails as well (`a` and `b` are one wire
-    /// now), so the line has no "functional check passes" suffix.
+    /// With the `--break short` bridge, `signoff` reports DRC and never gets to
+    /// LVS. LVS alone would have objected too, but with a line that says only
+    /// that input `b` sits on `a`'s metal; DRC's SHORT names both nets, at the
+    /// bridge where they touch. That difference is why DRC goes first. The
+    /// functional check fails as well (`a` and `b` are one wire now), so the
+    /// line has no "functional check passes" suffix.
     #[test]
     fn signoff_runs_drc_before_lvs() {
         let (d, n) = built("(a&b)|~c");
