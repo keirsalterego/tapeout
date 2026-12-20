@@ -89,6 +89,34 @@ pub struct Report {
     pub notes: Vec<String>,
 }
 
+// ANCHOR: blind
+/// The checker this build switches off on purpose, if any: the Cargo
+/// feature's name, then what it does.
+///
+/// A self-check that has only ever been seen passing proves little, so these
+/// switches are how anyone can break a checker and watch `tapeout verify`
+/// fail (README, "How it is tested"). `blind-lvs` lets every pin through
+/// LVS's structural half, `blind-rows` every row through its functional half,
+/// and `blind-drc` every layout through DRC, and a different attack in
+/// `verify` catches each. They're compile-time switches rather than flags
+/// because a flag would ship a way to turn a checker off in every binary; no
+/// release is built with one. A blind binary names its switch in `--version`
+/// and in its bug reports, so a copy of it can't pass for a real one. Two at
+/// once don't compile: each defines this constant.
+#[cfg(feature = "blind-lvs")]
+pub const BLIND: Option<(&str, &str)> = Some(("blind-lvs", "LVS skips its structural half"));
+/// See the `blind-lvs` case above.
+#[cfg(feature = "blind-rows")]
+pub const BLIND: Option<(&str, &str)> = Some(("blind-rows", "LVS skips its functional half"));
+/// See the `blind-lvs` case above.
+#[cfg(feature = "blind-drc")]
+pub const BLIND: Option<(&str, &str)> = Some(("blind-drc", "DRC reports no violations"));
+/// No checker is switched off: every release, and every build without a
+/// `blind-*` feature.
+#[cfg(not(any(feature = "blind-lvs", feature = "blind-rows", feature = "blind-drc")))]
+pub const BLIND: Option<(&str, &str)> = None;
+// ANCHOR_END: blind
+
 // ANCHOR: run
 /// Runs the whole pipeline on one formula: parse the text into a design,
 /// synthesise the design into gates, lay the gates out on a die, and check

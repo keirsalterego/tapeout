@@ -52,7 +52,7 @@ Each accepted design goes through these in order, and the first failure stops th
 
 1. **Synthesis matches the formula.** The gates compute the formula on every row of the formula's own inputs, every output.
 2. **Routed, DRC clean.** The layout has no wiring-rule violation.
-3. **LVS structural and functional.** The netlist rebuilt from the metal is the synthesised one, pin for pin, and computes the formula.
+3. **LVS structural and functional.** The netlist rebuilt from the metal is the synthesised one, pin for pin, and computes the formula. Then a chip that's wrong only in its rows, the formula's complement drawn exactly as wired, must be refused (see the `blind-rows` switch below).
 4. **ATPG sound and minimal.** The chosen rows catch every catchable stuck wire, and no set of one row fewer does.
 5. **Fault injection agrees with ATPG.** Forcing each stuck wire in the scalar simulator, row by row, gives exactly the detection sets the bit-parallel simulator computed.
 6. **Layout edits caught or harmless.** On 20 of the layouts, every corruption-sweep edit is caught by DRC or LVS, or proven harmless by the union-find referee, and every relabel-sweep swap of two pins' labels is caught.
@@ -60,10 +60,10 @@ Each accepted design goes through these in order, and the first failure stops th
 The relabel half of check 6 came from a review. An edit to the metal that gets past DRC can't change what LVS sees (the sweep chapter shows why), so the corruption sweep alone never reaches LVS, and a `verify` with a broken LVS would still have said PASS. The H25 code review, an agent reading the code the way a judge would, found that gap; commit `1c3c391` added the relabel sweep, whose swaps only LVS can catch. With the structural half of LVS replaced by one that always passes, `verify` now fails on its first swept design. I first checked that by hand at `1c3c391`, by editing the code, because I didn't want a switch for turning a checker off in the binary judges download. The H31 fresh-clone review pointed out the cost: the one idea a judge wouldn't expect, a program that checks its own checkers, was the one thing nobody could see happen. So now there is a switch, but at compile time, where no release can reach it:
 
 ```rust,noplayground
-{{#include ../../../src/lvs.rs:blind}}
+{{#include ../../../src/lib.rs:blind}}
 ```
 
-`lvs` keeps the structural half's failure only when `BLIND` is false. Build with the feature and run `verify`:
+`lvs` drops a half's failure only when the feature for that half is on, and `drc` drops every violation under `blind-drc`. Build with one and run `verify`:
 
 ```console
 $ cargo run --features blind-lvs --target-dir target/blind -- verify 20
@@ -80,7 +80,17 @@ On `c&b`, a NAND and an inverter, the relabel sweep swaps 6 pairs of pins: DRC c
 
 A switch like this must not be mistaken for the real thing, so the blind binary says what it is. Its `--version` and its repro line show `blind-lvs` where a real build shows a commit hash or `dev`, and the bug block's last line, which in a real build sends you to the issue tracker, says the bug was planted. The separate target directory keeps it from overwriting a real build in `target/debug` or `target/release`. What it doesn't change is the checker's own report: an `LVS pass` line in a blind build still says `pins + rows`, because a broken checker that claims more than it checked is exactly what `verify` is for.
 
-`verify_catches_a_blind_lvs` runs that build and expects all of it, and CI runs it with the feature on: `cargo test --features blind-lvs --target-dir target/blind --test cli blind`. It also checks `--break swap`. On the running example, the swap it plants, `a` and `c` crossed, changes the answer, so the functional half catches it alone and the report says `LVS (functional)`. On `a^b` the only swap crosses the XOR's own two inputs, which no row can see; the blind build lets it through, and `--break` says so: `caught: NO, the planted swap passed every check`, exit 2. The H48 code review found that `--break`'s choice of swap read only the default build's message shape, so in a blind build it ranked swaps wrongly and skipped ones that passed; it now reads both shapes and treats a pass as a site. The rest of the suite isn't written for a blind build, and 30 of its tests fail in one, each a check the planted bug breaks.
+`verify_catches_a_blind_lvs` runs that build and expects all of it, and CI runs it with the feature on: `cargo test --features blind-lvs --target-dir target/blind --test cli blind`. It also checks `--break swap`. On the running example, the swap it plants, `a` and `c` crossed, changes the answer, so the functional half catches it alone and the report says `LVS (functional)`. On `a^b` the only swap crosses the XOR's own two inputs, which no row can see; the blind build lets it through, and `--break` says so: `caught: NO, the planted swap passed every check`, exit 2. The H48 code review found that `--break`'s choice of swap read only the default build's message shape, so in a blind build it ranked swaps wrongly and skipped ones that passed; it now reads both shapes and treats a pass as a site. The rest of the suite isn't written for a blind build, and 30 of its tests fail in this one, each a check the planted bug breaks.
+
+There are three switches now, one per checker, and each is caught by a different attack:
+
+| Build with | What it switches off | `verify 20` fails at | What catches it |
+|---|---|---|---|
+| `blind-lvs` | LVS's structural half | case 0, check 6 | the relabel sweep: on `c&b`, the NAND's two inputs crossed |
+| `blind-rows` | LVS's functional half | case 0, check 3 | the netlist of the formula's complement, drawn exactly as wired |
+| `blind-drc` | DRC: it reports nothing | case 1, check 6 | the corruption sweep: on case 1, an edit LVS can't see changes which pins connect |
+
+The second row is the newest, and it closed a real gap. The H50 re-check asked what `verify` does with no functional check, and the answer was PASS. Every pin swap in the relabel sweep also breaks the structural half, which still ran; every metal edit DRC misses is one LVS can't see; and check 1 runs `functional` on synthesis's netlist, not on the one rebuilt from the metal. So nothing reached the functional half alone. Check 3 now attacks it directly: it takes the formula's complement, every output inverted, synthesises it, lays it out and signs it off against the real formula. That chip is drawn exactly as its own netlist says, so it passes the structural half pin for pin, and only the rows can say it's the wrong chip. If `signoff` accepts it, check 3 fails. It costs about a fifth of `verify`'s time, which went from 0.85 s to 1.0 s for the default 10,000 designs. `verify_catches_a_blind_lvs_rows_half` builds the blind binary and expects the failure; with `blind-drc`, `verify_catches_a_blind_drc` expects case 1's. Both need their feature, so CI runs each, and 30 and 36 of the other tests fail in those builds. Two switches at once don't compile: each one defines the constant that names the build.
 
 Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and LVS, and the two sweeps from two chapters back. Checks 1, 4 and 5 are new here, and they're all built the same way: the program's answer is checked by a second method that shares as little as possible with the first.
 

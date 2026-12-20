@@ -49,9 +49,9 @@ use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::sync::OnceLock;
+use tapeout::BLIND;
 use tapeout::error::{Error, VERIFY_FIRST};
 use tapeout::generate::parse_seed;
-use tapeout::lvs::BLIND;
 use tapeout::parse::parse;
 use tapeout::plant::{KINDS, Kind, kinds_list, plant};
 use tapeout::render::{render, render_break};
@@ -910,18 +910,19 @@ fn bug_tail(repro: Option<String>) -> String {
             std::env::consts::ARCH
         ));
     }
-    text.push_str(REPORT);
+    text.push_str(&report_line());
     text
 }
 
-/// The last line of every bug block: where to report it. A `blind-lvs`
-/// build's bug is the one I planted (`tapeout::lvs::BLIND`), so instead of
-/// sending anyone to the issue tracker, it says what was switched off.
-const REPORT: &str = if BLIND {
-    "  blind-lvs: this build's LVS skips its structural half on purpose\n"
-} else {
-    concat!("  report: ", env!("CARGO_PKG_REPOSITORY"), "/issues/new\n")
-};
+/// The last line of every bug block: where to report it. A blind build's
+/// bug is the one I planted (`tapeout::BLIND`), so instead of sending
+/// anyone to the issue tracker, it says what was switched off.
+fn report_line() -> String {
+    match BLIND {
+        Some((name, what)) => format!("  {name}: this build's {what} on purpose\n"),
+        None => concat!("  report: ", env!("CARGO_PKG_REPOSITORY"), "/issues/new\n").into(),
+    }
+}
 
 /// The repro command for a formula, `tapeout '<formula>'`, or `None`.
 ///
@@ -954,12 +955,13 @@ fn formula_repro(formula: Option<&str>) -> Option<String> {
 /// instead of slicing, so an oddly short value is printed whole rather than
 /// panicking.
 ///
-/// A `blind-lvs` build, whose LVS skips its structural half on purpose,
-/// says `blind-lvs` here instead of any hash, in `--version` and in every
-/// bug block, so it can't pass for a real binary once copied somewhere.
+/// A blind build, one with a checker switched off on purpose, names its
+/// switch here instead of any hash (`blind-lvs`, `blind-rows`, `blind-drc`),
+/// in `--version` and in every bug block, so it can't pass for a real binary
+/// once copied somewhere.
 fn commit() -> &'static str {
     let sha = option_env!("GITHUB_SHA").map_or("dev", |s| s.get(..7).unwrap_or(s));
-    if BLIND { "blind-lvs" } else { sha }
+    BLIND.map_or(sha, |(name, _)| name)
 }
 
 /// The one-line build identity: `tapeout 0.1.0 (abc1234, linux-x86_64)`.

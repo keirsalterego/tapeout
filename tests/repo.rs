@@ -55,7 +55,7 @@ fn release_builds_no_feature() {
         release.contains("cargo build --profile dist"),
         "release.yml builds differently now"
     );
-    for flag in ["--features", "--all-features", "-F ", "blind-lvs"] {
+    for flag in ["--features", "--all-features", "-F ", "blind-"] {
         assert!(!release.contains(flag), "release.yml mentions {flag}");
     }
     let manifest = repo_file("Cargo.toml");

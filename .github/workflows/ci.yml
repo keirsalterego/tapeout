@@ -48,7 +48,10 @@ jobs:
       # The blind-lvs build (README, "How it is tested") must stay clean too,
       # or the demo of a broken checker would open with warnings.
       - name: cargo clippy, blind-lvs build
-        run: cargo clippy --all-targets --features blind-lvs -- -D warnings
+        run: |
+          for f in blind-lvs blind-rows blind-drc; do
+            cargo clippy --all-targets --features $f --target-dir target/$f -- -D warnings
+          done
       - name: cargo doc
         run: cargo doc --no-deps
         env:
@@ -83,12 +86,15 @@ jobs:
       - name: Run the tests
         if: runner.os != 'Linux'
         run: cargo test
-      # The checkers are checked: with LVS's structural half blinded,
-      # `tapeout verify` has to fail. Its own target dir, so this build never
-      # replaces the binary the tests above used.
-      - name: A blind LVS fails verify
+      # The checkers are checked: with either half of LVS blinded, or DRC,
+      # `tapeout verify` has to fail. Each build gets its own target dir, so
+      # none replaces the binary the tests above used.
+      - name: Each blind checker fails verify
         if: runner.os == 'Linux'
-        run: cargo test --features blind-lvs --target-dir target/blind --test cli blind
+        run: |
+          for f in blind-lvs blind-rows blind-drc; do
+            cargo test --features $f --target-dir target/$f --test cli blind
+          done
 
   msrv:
     name: msrv (1.87)

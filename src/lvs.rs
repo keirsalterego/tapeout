@@ -151,19 +151,6 @@ use crate::parse::{Design, bit, eval, row_count};
 use crate::route::Layout;
 use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 
-// ANCHOR: blind
-/// True only in a tapeout built with `--features blind-lvs`: a checker
-/// broken on purpose, whose structural half lets every pin through.
-///
-/// A self-check that has only ever been seen passing proves little, so this
-/// is how anyone can break LVS and watch `tapeout verify` fail (README, "How
-/// it is tested"). It's a compile-time switch rather than a flag because a
-/// flag would ship a way to turn the checker off in every binary; no release
-/// is built with the feature. The binary names itself in `--version` and in
-/// its bug reports when it's set, so a copied blind binary can't pass for a
-/// real one.
-pub const BLIND: bool = cfg!(feature = "blind-lvs");
-
 /// How every functional failure opens, on its own or in brackets after a
 /// structural one. `--break` and the swap ranking read a verdict by it, so
 /// the words that write the message are the words they look for. (`--break`
@@ -212,17 +199,20 @@ pub(crate) const FUNCTIONAL: &str = "functional: ";
 /// `structural: ... found net b (functional: output out is 0 at ...)`.
 ///
 /// A tapeout built with `--features blind-lvs` ignores the structural half's
-/// verdict ([`BLIND`]), so only a functional failure gets reported, and a
-/// netlist it returns is only known to compute the formula, not to equal `n`.
+/// verdict ([`crate::BLIND`]), so only a functional failure gets reported,
+/// and a netlist it returns is only known to compute the formula, not to
+/// equal `n`. One built with `blind-rows` ignores the functional half's.
 pub fn lvs(d: &Design, n: &Netlist, l: &Layout, e: &Extraction) -> Result<Netlist, Error> {
     let ext = extracted(n, l, e);
-    // The structural half's failure, if any; a blind build drops it.
-    let pins = structural(n, &ext, l).err().filter(|_| !BLIND);
-    match (pins, functional(d, &ext)) {
-        (None, Ok(())) => Ok(ext),
-        (None, Err(f)) => Err(Error::Lvs(f)),
-        (Some(s), Err(f)) => Err(Error::Lvs(format!("{s} ({f})"))),
-        (Some(s), Ok(())) => Err(Error::Lvs(format!(
+    // Each half's failure, if any; a blind build drops the half it names.
+    let unless = |blind: bool, half: Result<(), String>| half.err().filter(|_| !blind);
+    let pins = unless(cfg!(feature = "blind-lvs"), structural(n, &ext, l));
+    let rows = unless(cfg!(feature = "blind-rows"), functional(d, &ext));
+    match (pins, rows) {
+        (None, None) => Ok(ext),
+        (None, Some(f)) => Err(Error::Lvs(f)),
+        (Some(s), Some(f)) => Err(Error::Lvs(format!("{s} ({f})"))),
+        (Some(s), None) => Err(Error::Lvs(format!(
             "{s} (functional check passes{})",
             symmetric(n, &ext)
         ))),

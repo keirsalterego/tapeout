@@ -32,7 +32,11 @@
 //!    every row of the formula's own inputs.
 //! 1. **Routed, DRC clean**: the layout has no wiring-rule violation.
 //! 2. **LVS structural and functional**: the netlist rebuilt from the metal
-//!    is the synthesised one, pin for pin, and computes the formula.
+//!    is the synthesised one, pin for pin, and computes the formula. Then
+//!    the same check from the other side: the netlist of the formula's
+//!    complement, drawn exactly as wired, must be refused. It matches its
+//!    own drawing pin for pin, so only the functional half can refuse it;
+//!    without this, a build with no functional half passed `verify`.
 //! 3. **ATPG sound and minimal**: the chosen rows catch every catchable stuck
 //!    wire, and no set of one row fewer does (a plain search over subsets,
 //!    independent of the cover table ATPG itself uses).
@@ -57,7 +61,7 @@ use std::time::Instant;
 use crate::atpg::{Atpg, Fault, FaultSite, atpg, simulate_with_fault};
 use crate::error::Error;
 use crate::generate::{DEFAULT_SEED, case_seed, case_size, fair_rejection, gen_design};
-use crate::parse::{Design, eval, parse};
+use crate::parse::{Design, Expr, eval, parse};
 use crate::rng::Rng;
 use crate::sweep::{SweepTally, relabel_sweep, sweep};
 use crate::synth::{NetId, Netlist, simulate, synth};
@@ -287,6 +291,16 @@ fn run_checks(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<
         Err(Error::Lvs(_)) => return Some(Err(2)),
         Err(_) => return Some(Err(1)),
     };
+    // Check 2 again, on LVS's functional half alone. The netlist of the
+    // formula's complement, drawn exactly as wired, matches its own drawing
+    // pin for pin, so only the rows can say it's the wrong chip.
+    let mut wrong = design.clone();
+    for (_, e) in &mut wrong.outputs {
+        *e = Expr::Not(Box::new(e.clone()));
+    }
+    if synth(&wrong).is_ok_and(|n| signoff(&design, &n, &layout(&n)).is_ok()) {
+        return Some(Err(2));
+    }
     if let Err(check) = atpg_checks(&extracted, &atpg(&extracted)) {
         return Some(Err(check));
     }

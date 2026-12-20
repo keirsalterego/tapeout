@@ -537,16 +537,12 @@ fn verify_small_n() {
 #[cfg(feature = "blind-lvs")]
 #[test]
 fn verify_catches_a_blind_lvs() {
-    let v = tapeout(["-V"]);
-    let name = format!("tapeout {} (blind-lvs, ", env!("CARGO_PKG_VERSION"));
-    assert!(v.stdout.starts_with(&name), "{}", v.stdout);
-    let r = tapeout(["verify", "20"]);
-    assert_eq!(r.code, 2, "{}", r.stderr);
-    let tail = "failed: case 0 'c&b': layout edits caught or harmless\nverify: FAIL\n";
-    assert!(r.stdout.ends_with(tail), "{}", r.stdout);
-    let blind = "  blind-lvs: this build's LVS skips its structural half on purpose\n";
-    assert!(r.stderr.ends_with(blind), "{}", r.stderr);
-    assert!(!r.stderr.contains("/issues/new"), "{}", r.stderr);
+    let what = "LVS skips its structural half";
+    blind_build_fails_verify(
+        "blind-lvs",
+        what,
+        "case 0 'c&b': layout edits caught or harmless",
+    );
     let r = tapeout(["--no-color", "(a&b)|~c", "--break", "swap"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     let lvs = "LVS   FAIL     functional: output out is 0 at a=1 b=0 c=0, should be 1\n";
@@ -557,6 +553,56 @@ fn verify_catches_a_blind_lvs() {
     assert_eq!(r.code, 2, "{}", r.stderr);
     let missed = "caught: NO, the planted swap passed every check\n";
     assert!(r.stdout.ends_with(missed), "{}", r.stdout);
+}
+
+/// Built with `--features blind-rows`, LVS skips its functional half, and
+/// `verify` must fail on its first design. No layout edit or pin swap can
+/// show it: each also breaks the structural half, which still runs. What
+/// catches it is check 2's second attack, the netlist of the formula's
+/// complement drawn exactly as wired, which only the rows can tell from the
+/// real chip. The H50 re-check found that before the attack, this build
+/// passed `verify`. CI runs it with `--features blind-rows`.
+#[cfg(feature = "blind-rows")]
+#[test]
+fn verify_catches_a_blind_lvs_rows_half() {
+    let what = "LVS skips its functional half";
+    blind_build_fails_verify(
+        "blind-rows",
+        what,
+        "case 0 'c&b': LVS structural and functional",
+    );
+}
+
+/// Built with `--features blind-drc`, DRC reports nothing, and `verify` must
+/// fail where the corruption sweep's metal edits start getting through: on
+/// case 0 every edit is still caught by LVS or proven harmless, on case 1
+/// one is neither. CI runs it with `--features blind-drc`.
+#[cfg(feature = "blind-drc")]
+#[test]
+fn verify_catches_a_blind_drc() {
+    let failed = "case 1 'p = ~(c); q = (d ^ c)': layout edits caught or harmless";
+    blind_build_fails_verify("blind-drc", "DRC reports no violations", failed);
+}
+
+/// What every blind build must do: name its switch in `-V`, fail `verify 20`
+/// with exit 2 on the `failed:` line given, and end the bug block by saying
+/// what was switched off, never with the issue tracker.
+#[cfg(any(feature = "blind-lvs", feature = "blind-rows", feature = "blind-drc"))]
+fn blind_build_fails_verify(name: &str, what: &str, failed: &str) {
+    let v = tapeout(["-V"]);
+    let label = format!("tapeout {} ({name}, ", env!("CARGO_PKG_VERSION"));
+    assert!(v.stdout.starts_with(&label), "{}", v.stdout);
+    let r = tapeout(["verify", "20"]);
+    assert_eq!(r.code, 2, "{}", r.stderr);
+    assert!(
+        r.stdout
+            .ends_with(&format!("failed: {failed}\nverify: FAIL\n")),
+        "{}",
+        r.stdout
+    );
+    let blind = format!("  {name}: this build's {what} on purpose\n");
+    assert!(r.stderr.ends_with(&blind), "{}", r.stderr);
+    assert!(!r.stderr.contains("/issues/new"), "{}", r.stderr);
 }
 
 /// A run long enough to move the progress line draws none when stderr isn't

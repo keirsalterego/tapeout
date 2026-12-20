@@ -165,6 +165,8 @@ pub fn drc(l: &Layout, n: &Netlist, e: &Extraction) -> Vec<Violation> {
     found.extend(obstructions(l));
     found.extend(edges(&l.grid));
     found.sort_by_key(|v| (v.y, v.x, v.rule));
+    // A `blind-drc` build reports nothing ([`crate::BLIND`]).
+    found.retain(|_| !cfg!(feature = "blind-drc"));
     found
 }
 // ANCHOR_END: drc

@@ -105,7 +105,15 @@ Both halves of LVS fail: the structural check names the first wrong pin, and the
 | The checker | DRC and LVS themselves | I change one wire or via at a time and require DRC to catch it or a second, independent extractor to prove it harmless, and I swap the wires of every pair of pins before routing, which only LVS can catch: 0 missed (counts under [Evidence](#evidence)) | `sweep_breakdown_has_no_misses`, `relabel_sweep_is_always_caught`, `prop_every_planted_fault_caught` |
 | tapeout | its own code | property tests on random designs, every formula up to 2 operators checked against a truth table worked out without the parser, fuzzing, and mutation testing (every code change that compiles caught; see [Evidence](#evidence)) | `prop_atpg_sound_and_minimal`, `all_exprs_up_to_2_ops`, `fuzz_mutated_valid_exprs` |
 
-A self-check you have only ever seen pass proves little, so you can break a checker and watch `tapeout verify` catch it. This builds a tapeout whose LVS ignores its structural half, the pin-by-pin comparison. It's a Cargo feature, off unless asked for, and no release is built with it (test: `release_builds_no_feature`):
+A self-check you have only ever seen pass proves little, so you can break a checker and watch `tapeout verify` catch it. Each checker has a Cargo feature that switches it off, one at a time; they're off unless asked for, and no release is built with one (test: `release_builds_no_feature`). Each is caught by a different attack:
+
+| Build with | What it switches off | `verify 20` fails at | The attack that catches it | Test |
+|---|---|---|---|---|
+| `blind-lvs` | LVS's structural half, the pin-by-pin comparison | case 0, `layout edits caught or harmless` | swapping two pins' wires before routing; on `c&b` the swap leaves the answer right, so only the pins could tell | `verify_catches_a_blind_lvs` |
+| `blind-rows` | LVS's functional half, the truth-table check | case 0, `LVS structural and functional` | the netlist of the formula's complement, drawn exactly as wired: every pin matches, only the rows differ | `verify_catches_a_blind_lvs_rows_half` |
+| `blind-drc` | DRC, which then reports nothing | case 1, `layout edits caught or harmless` | single edits to the metal: on case 1 one gets past LVS and changes which pins connect | `verify_catches_a_blind_drc` |
+
+The `blind-rows` row is the newest. Before it, a tapeout with no functional check passed `verify`: every pin swap also breaks the structural half, so no attack reached the rows alone. The H50 re-check found that by trying it, and the complement attack closed it.
 
 ```sh
 cargo run --features blind-lvs --target-dir target/blind -- verify 20   # exit 2
@@ -121,7 +129,7 @@ error: verify failed; the 'failed:' line above says where
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
-It fails on the first design it attacks: crossing that NAND's two inputs leaves the answer right, so only the blinded half could have seen it. The blind binary names itself in `--version` and in its last line, where a real build says where to report a bug; its `LVS pass` lines still claim `pins + rows`, the kind of lie `verify` exists to catch. `verify_catches_a_blind_lvs` checks all of this, and CI runs it: `cargo test --features blind-lvs --target-dir target/blind --test cli blind`. Built blind, 30 of the other tests fail too, as they should (`--no-fail-fast` to see all 30; without it cargo stops at the first failing test binary).
+A blind binary names its switch in `--version` and in its last line, where a real build says where to report a bug; its `LVS pass` lines still claim `pins + rows`, the kind of lie `verify` exists to catch. Two switches at once don't compile. Each test above checks all of this, and CI runs all three: `cargo test --features blind-rows --target-dir target/blind-rows --test cli blind`, and the same for the other two. The rest of the suite is written for a real build, so built blind, 30 other tests fail with `blind-lvs` or `blind-rows` and 36 with `blind-drc`, as they should (`--no-fail-fast` to see them all; without it cargo stops at the first failing test binary).
 
 Here you could test every input: 8 rows for `(a&b)|~c`. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
@@ -222,17 +230,17 @@ One module per stage, each a function from the last stage's output to its own:
 | place | `src/place.rs` | 189 | netlist → cells and pins on a grid |
 | route | `src/route.rs` | 215 | placement → two-layer metal, with no net names stored |
 | extract | `src/extract.rs` | 89 | metal → connected components and the pins on each |
-| drc | `src/drc.rs` | 242 | metal + pins → wiring-rule violations |
-| lvs | `src/lvs.rs` | 161 | metal + pins → the netlist drawn, checked against the formula |
+| drc | `src/drc.rs` | 243 | metal + pins → wiring-rule violations |
+| lvs | `src/lvs.rs` | 162 | metal + pins → the netlist drawn, checked against the formula |
 | atpg | `src/atpg.rs` | 169 | netlist → fault list, detection sets, minimum test set |
 | render | `src/render.rs` | 249 | report → the drawing and the lines under it |
 | plant | `src/plant.rs` | 232 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 370 | the edit injector, the union-find oracle, the corruption sweep |
-| verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 407 | `tapeout verify`: random designs and the self-checks, inside the binary |
-| CLI | `src/main.rs`, `src/error.rs` | 745 | arguments, errors, exit codes, output plumbing |
-| pipeline | `src/lib.rs` | 117 | formula → report: the stages above in order, and the checks between them |
+| verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 414 | `tapeout verify`: random designs and the self-checks, inside the binary |
+| CLI | `src/main.rs`, `src/error.rs` | 746 | arguments, errors, exit codes, output plumbing |
+| pipeline | `src/lib.rs` | 125 | formula → report: the stages above in order, and the checks between them |
 
-3,998 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
+4,016 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
 
 ## Design decisions
 
