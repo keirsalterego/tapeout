@@ -566,7 +566,8 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
                 .filter(|n| digits && (1..=MAX_N).contains(n));
             count = Some(n.ok_or_else(|| usage(msg, "tapeout verify 500"))?);
         } else {
-            let msg = format!("verify takes [N] [--seed S], got '{}'", echoed(arg));
+            let got = echoed(arg);
+            let msg = format!("verify takes [N] [--seed S] [--no-color], got '{got}'");
             return Err(usage(msg, HINT));
         }
     }

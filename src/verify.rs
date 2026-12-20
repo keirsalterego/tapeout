@@ -25,21 +25,21 @@
 //! rightly rejects as bad input (a constant, a bare wire, too many gates)
 //! is skipped and counted.
 //!
-//! Each accepted design must pass, in order (the code and the docs below
-//! number these checks 0 to 5, their indexes in [`CHECKS`]):
+//! Each accepted design must pass, in order, checks numbered from 0 as the
+//! code and the comments below count them, by their index in [`CHECKS`]:
 //!
-//! 1. **Synthesis matches the formula**: the gates compute the formula on
+//! 0. **Synthesis matches the formula**: the gates compute the formula on
 //!    every row of the formula's own inputs.
-//! 2. **Routed, DRC clean**: the layout has no wiring-rule violation.
-//! 3. **LVS structural and functional**: the netlist rebuilt from the metal
+//! 1. **Routed, DRC clean**: the layout has no wiring-rule violation.
+//! 2. **LVS structural and functional**: the netlist rebuilt from the metal
 //!    is the synthesised one, pin for pin, and computes the formula.
-//! 4. **ATPG sound and minimal**: the chosen rows catch every catchable stuck
+//! 3. **ATPG sound and minimal**: the chosen rows catch every catchable stuck
 //!    wire, and no set of one row fewer does (a plain search over subsets,
 //!    independent of the cover table ATPG itself uses).
-//! 5. **Fault injection agrees with ATPG**: forcing each stuck wire in the
+//! 4. **Fault injection agrees with ATPG**: forcing each stuck wire in the
 //!    scalar simulator, row by row, gives exactly the detection sets the fast
 //!    bit-parallel simulator computed.
-//! 6. **Layout edits caught or harmless**: on 20 of the layouts, spread
+//! 5. **Layout edits caught or harmless**: on 20 of the layouts, spread
 //!    across the sizes, every corruption-sweep edit is caught by DRC or LVS,
 //!    or proven harmless by the independent oracle. The same 20 also get the
 //!    relabel sweep: every pair of sink pins swaps nets before routing, and

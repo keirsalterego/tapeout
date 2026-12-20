@@ -219,3 +219,38 @@ fn bare_pins_are_separate_nets() {
     assert_ne!(pin_a, input_c);
     assert_eq!((uses(pin_a), uses(input_c)), (1, 1));
 }
+
+/// The functional check compares every output, not just the first. The half
+/// adder's layout is a faithful drawing of its netlist, so the structural
+/// half passes; checked against a design whose carry is `a|b` instead of
+/// `a&b`, the sum still agrees on every row and the carry is wrong at
+/// `a=1 b=0`. A check that looked only at the first output would pass it:
+/// every other two-output case here fails on `s`, the first.
+#[test]
+fn functional_checks_every_output() {
+    let (_, n) = built("s = a^b; co = a&b");
+    let wrong = parse("s = a^b; co = a|b").unwrap();
+    assert_eq!(
+        signoff(&wrong, &n, &layout(&n)),
+        Err(Error::Lvs(
+            "functional: output co is 0 at a=1 b=0, should be 1".into()
+        ))
+    );
+}
+
+/// The functional check starts at row 0, all inputs low. `a&~a&b` is a
+/// chip that is always 0, and `~(a|b)` is 1 only at row 0, so that's the
+/// one row where they differ. Every other functional failure here is on a
+/// later row, so a walk that began at row 1 would pass them all and pass
+/// this chip as well.
+#[test]
+fn functional_checks_row_zero() {
+    let (_, n) = built("a&~a&b");
+    let wrong = parse("~(a|b)").unwrap();
+    assert_eq!(
+        signoff(&wrong, &n, &layout(&n)),
+        Err(Error::Lvs(
+            "functional: output out is 0 at a=0 b=0, should be 1".into()
+        ))
+    );
+}

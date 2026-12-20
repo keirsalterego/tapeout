@@ -532,7 +532,7 @@ fn verify_bad_args_exit_1() {
         ),
         (
             vec!["verify", "5", "x"],
-            "error: verify takes [N] [--seed S], got 'x'",
+            "error: verify takes [N] [--seed S] [--no-color], got 'x'",
         ),
     ] {
         let r = tapeout(args.clone());

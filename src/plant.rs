@@ -198,13 +198,12 @@ fn checked(
             Some("DRC".to_owned())
         }
         Err(Error::Lvs(msg)) => {
-            // A swap that changes the answer fails both halves of LVS, and
-            // the message carries the functional half after the structural.
-            let how = if msg.contains("(functional: ") {
-                "structural and functional"
-            } else {
-                msg.split(':').next().unwrap_or("structural")
-            };
+            // Only a swap gets this far (DRC stops a short or an open first),
+            // and a swap always fails the structural half: two pins now carry
+            // each other's nets. One that also changes the answer fails the
+            // functional half, which the message carries after the first.
+            let both = msg.contains("(functional: ");
+            let also = if both { " and functional" } else { "" };
             lines.push(status_line("DRC", "pass", DRC_PASS));
             // The remark after the message goes on a line of its own, under
             // the message, so a swap's block with short names fits 80
@@ -212,7 +211,7 @@ fn checked(
             let msg = msg.replacen(" (functional", &format!("\n{:15}(functional", ""), 1);
             lines.push(status_line("LVS", "FAIL", &msg));
             lines.push(status_line("ATPG", "not run", "the layout failed LVS"));
-            Some(format!("LVS ({how})"))
+            Some(format!("LVS (structural{also})"))
         }
         // Passing every check is the one outcome `--break` must never see;
         // the CLI turns it into a bug report.
@@ -450,6 +449,24 @@ mod tests {
         );
         assert_eq!(p.marks, [(7, 10), (7, 16)]);
         assert!(p.caught);
+    }
+
+    /// A die output is a sink too, after every cell pin in checker order:
+    /// the half adder's last pin is the output `co`. `swap_site` prefers a
+    /// swap of two inputs, so a plant rarely if ever crosses an output pin,
+    /// and this is the test that walks the die's pins. An input pin is a
+    /// source, never a sink, so it names nothing, and neither does an index
+    /// past the last pin.
+    #[test]
+    fn sink_pin_names_a_die_output() {
+        let n = synth(&parse("s = a^b; co = a&b").unwrap()).unwrap();
+        let p = crate::place::place(&n);
+        let cell_pins: usize = p.cells.iter().map(|c| c.pins.len()).sum();
+        let last = cell_pins + p.io.len() - 1;
+        let co = ("output pin co".to_owned(), p.io[p.io.len() - 1]);
+        assert_eq!(sink_pin(&n, &p, last), Some(co));
+        assert_eq!(sink_pin(&n, &p, cell_pins), None);
+        assert_eq!(sink_pin(&n, &p, last + 1), None);
     }
 
     /// The block for a planted fault that every check passes. No real plant
