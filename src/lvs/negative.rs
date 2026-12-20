@@ -87,6 +87,26 @@ fn missing_live_input_caught() {
     );
 }
 
+/// A row names the die's inputs and any input that matters to the failing
+/// output there, but not one folding removed: `c` in `a&b | c&0` has no pin
+/// and changes nothing, so printing `c=0` would name a pin the die lacks.
+/// An input the chip lost by mistake does matter, so its row keeps it, in
+/// any position: `missing_live_input_caught` above loses the first input,
+/// and the second case here loses the last. Found by the H31 hostile review
+/// on `--break swap` of `y = a&b | c&0; z = a|b`.
+#[test]
+fn a_folded_input_stays_out_of_the_row() {
+    let n = crate::place::fixtures::netlist("a b", "XR2 0 1", "out 2");
+    for (src, row) in [("a&b | c&0", "a=1 b=0"), ("(a^b) & ~c", "a=1 b=0 c=1")] {
+        assert_eq!(
+            signoff(&parse(src).unwrap(), &n, &layout(&n)),
+            Err(Error::Lvs(format!(
+                "functional: output out is 1 at {row}, should be 0"
+            )))
+        );
+    }
+}
+
 /// The suffix names the swapped cell's kind for every two-input kind, not
 /// just NAND: NOR on `~(a|b)` and XOR on `a^b`.
 #[test]

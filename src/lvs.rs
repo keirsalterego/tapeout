@@ -301,14 +301,13 @@ fn structural(n: &Netlist, ext: &Netlist, l: &Layout) -> Result<(), String> {
                 Ok(())
             }
             // Either the net already lives on other metal, or this metal
-            // already belongs to another net. If another net owns it, name
-            // that net; if nobody does, the pin is simply not on its net.
+            // already belongs to another net. Name the net that owns it, or
+            // failing that the net whose driver sits on it; with neither,
+            // the pin is on metal nothing drives.
             _ => {
                 let driver = drivers.iter().find(|d| d.1 == got && d.0 != want);
-                let found = owner.or(driver.map(|d| d.0)).map_or_else(
-                    || "no connection to it".to_owned(),
-                    |m| format!("net {}", n.net_name(m)),
-                );
+                let net = owner.or(driver.map(|d| d.0)).map(|m| n.net_name(m));
+                let found = net.map_or("no connection to it".into(), |m| format!("net {m}"));
                 Err(format!("expected net {}, found {found}", n.net_name(want)))
             }
         }
@@ -356,6 +355,9 @@ fn pins(g: &Gate) -> impl Iterator<Item = NetId> {
 ///
 /// For each formula row, [`project_row`] builds the chip's row from it: the
 /// chip's input `i` takes the bit of the formula input with the same name.
+/// The message's row leaves out an input with no die pin that doesn't
+/// change the failing output on that row, a folded one, so it never names a
+/// pin the chip lacks; a dropped input that matters stays in.
 /// `verify`'s check 0 runs this same walk on the synthesised netlist.
 /// Outputs past the eighth have no bit in [`simulate`]'s `u8`, and
 /// synthesis never makes one.
@@ -370,7 +372,13 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
         for (j, (output, e)) in d.outputs.iter().enumerate().take(8) {
             let (layout, formula) = (drawn >> j & 1, u8::from(eval(e, &names, row)));
             if layout != formula {
+                // The row names the die's inputs and any input this output
+                // depends on here: one folding removed has no pin and
+                // changes nothing, but one the chip lost by mistake shows.
+                let pin = |name: &String| ext.inputs.iter().any(|(n, _)| n == name);
+                let live = |i| eval(e, &names, row ^ (1u32 << i)) != (formula == 1);
                 let at: Vec<String> = (names.iter().enumerate())
+                    .filter(|&(i, name)| pin(name) || live(i))
                     .map(|(i, name)| format!("{name}={}", u8::from(bit(row, i))))
                     .collect();
                 return Err(format!(
