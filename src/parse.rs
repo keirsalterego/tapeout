@@ -1220,7 +1220,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 46] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 47] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1241,6 +1241,8 @@ mod tests {
         ("nand(a & b)", 5, "expected an operator at column 5", "'nand' is a name here: for NAND write ~(a & b)"),
         ("nor(a | b)", 4, "expected an operator at column 4", "'nor' is a name here: for NOR write ~(a | b)"),
         ("y=a&b z=a|b", 7, "expected an operator at column 7", "separate outputs with ;, e.g. 's = a^b; co = a&b'"),
+        // Inside brackets `b=c` can't start an output, so it's a missing operator.
+        ("(a b=c)", 4, "expected an operator at column 4", "join signals with & | or ^, e.g. 'a & b'"),
         ("¬a", 1, "unexpected '¬' (U+00AC) at column 1", "'¬' is NOT in logic notation: write ~a"),
         ("a ∧ b", 3, "unexpected '∧' (U+2227) at column 3", "'∧' is AND in logic notation: write &"),
         ("a ∨ b", 3, "unexpected '∨' (U+2228) at column 3", "'∨' is OR in logic notation: write |"),
@@ -1592,6 +1594,7 @@ mod tests {
                 "names start with a letter: write 'abcdefg1', not '1abcdefg'",
             ),
             ("1n & b", 2, "names start with a letter, e.g. 'a1'"),
+            ("1x", 2, "names start with a letter: write 'x1', not '1x'"),
             // A digit-first output name, not a missing `;` (the H50 review).
             (
                 "1y = a&b",
