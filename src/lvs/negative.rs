@@ -87,6 +87,30 @@ fn missing_live_input_caught() {
     );
 }
 
+/// A loop through more than one gate is found too, not just a gate that
+/// reads its own output. `a^d|b` is built as `XR2(a, d)` into `n3`,
+/// `NR2(n3, b)` into `n4`, and `INV(n4)` into `out`. Trading cell 0's pin A
+/// (`a`) for cell 2's (`n4`) makes the XOR read the NOR's output while the
+/// NOR still reads the XOR's: a loop through two gates, neither ready
+/// first. A check that looked only for a gate reading itself would miss it
+/// (code panel H35, C35-2).
+#[test]
+fn a_loop_through_several_gates_is_found() {
+    let swap = |p: &mut Placement| {
+        let (a, n4) = (p.cells[0].pins[0].net, p.cells[2].pins[0].net);
+        p.cells[0].pins[0].net = n4;
+        p.cells[2].pins[0].net = a;
+    };
+    assert_eq!(
+        relabelled("a^d|b", swap),
+        Err(Error::Lvs(
+            "structural: cell 0 (XR2) pin A: expected net a, found net n4 \
+             (functional: the drawn gates form a loop)"
+                .into()
+        ))
+    );
+}
+
 /// A loop no output depends on is still reported, and that is all the
 /// message claims. In `a|(a^b)`, trading the XOR's pin B (`b`) for the
 /// NOR's pin B (`n2`, the XOR's output) makes the XOR read itself and drive

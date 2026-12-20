@@ -52,7 +52,7 @@ use crate::{layout, signoff};
 /// `--break` into one of these, so past the argument parser no code holds a
 /// kind that doesn't exist, and no `match` on a kind needs a fallback arm
 /// for one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// Two input wires bridged by a strip of metal; DRC catches it.
     Short,
@@ -64,17 +64,17 @@ pub enum Kind {
     Stuck,
 }
 
-/// Every kind, in the order the help lists them. Every `--break` error
-/// message is built from this list; the help text is a literal in
-/// `main.rs`, and the test `break_kinds_in_help` fails if it stops listing
-/// these kinds in this order.
+/// Every kind, in the order the help lists them. The argument parser reads
+/// a kind through this list; the help text and the per-kind error messages
+/// in `error.rs` are literals, and the test `break_kinds_in_help` fails if
+/// the help stops listing these kinds in this order.
 pub const KINDS: [Kind; 4] = [Kind::Short, Kind::Open, Kind::Swap, Kind::Stuck];
 
 /// A kind prints as the word the user types after `--break`, so error
 /// messages and repro lines can put it straight into a command.
 impl std::fmt::Display for Kind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
+        f.pad(match self {
             Kind::Short => "short",
             Kind::Open => "open",
             Kind::Swap => "swap",

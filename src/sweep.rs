@@ -119,8 +119,8 @@ pub fn sweep(d: &Design, n: &Netlist, l: &Layout, index: u64) -> SweepTally {
     t
 }
 
-// A second block on purpose: `count` sits next to `sweep`, its one caller,
-// so the two read together here and in the book's excerpt.
+// A second block on purpose: `count` sits next to `sweep`, its first
+// caller, so the two read together here and in the book's excerpt.
 impl SweepTally {
     /// Puts one edit's signoff result in its bucket. `same_pins` answers
     /// "does every pin still connect to the same pins as before?"; it's only

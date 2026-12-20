@@ -304,8 +304,9 @@ fn structural(n: &Netlist, ext: &Netlist, l: &Layout) -> Result<(), String> {
             }
             // Either the net already lives on other metal, or this metal
             // already belongs to another net. Name the net that owns it, or
-            // failing that the net whose driver sits on it; with neither,
-            // the pin is on metal nothing drives.
+            // failing that another net whose driver sits on it; with
+            // neither, nothing walked so far claims this metal and no other
+            // net drives it, and the message says the pin has no connection.
             _ => {
                 let driver = drivers.iter().find(|d| d.1 == got && d.0 != want);
                 let net = owner.or(driver.map(|d| d.0)).map(|m| n.net_name(m));
@@ -340,7 +341,7 @@ fn pins(g: &Gate) -> impl Iterator<Item = NetId> {
 /// The functional check: on every row of the formula's truth table, each
 /// output of the extracted netlist equals the formula's. `Err` holds the
 /// whole message, for the first row (in row order) and the first output that
-/// differ.
+/// differ, or the loop line from [`in_order`].
 ///
 /// The rows run over **every input the formula names**
 /// ([`Design::inputs`]), not over the chip's die pins, and that choice is
@@ -358,8 +359,9 @@ fn pins(g: &Gate) -> impl Iterator<Item = NetId> {
 /// For each formula row, [`project_row`] builds the chip's row from it: the
 /// chip's input `i` takes the bit of the formula input with the same name.
 /// The message's row leaves out an input with no die pin that doesn't
-/// change the failing output on that row, a folded one, so it never names a
-/// pin the chip lacks; a dropped input that matters stays in.
+/// change the failing output on that row, so it never names an input
+/// folding removed; an input the chip lost by mistake stays in when it
+/// matters on that row.
 /// `verify`'s check 0 runs this same walk on the synthesised netlist.
 /// Outputs past the eighth have no bit in [`simulate`]'s `u8`, and
 /// synthesis never makes one.
@@ -376,7 +378,8 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
             if layout != formula {
                 // The row names the die's inputs and any input this output
                 // depends on here: one folding removed has no pin and
-                // changes nothing, but one the chip lost by mistake shows.
+                // changes nothing, and one the chip lost by mistake shows
+                // when it changes this output on this row.
                 let pin = |name: &String| ext.inputs.iter().any(|(n, _)| n == name);
                 let live = |i| eval(e, &names, row ^ (1u32 << i)) != (formula == 1);
                 let at: Vec<String> = (names.iter().enumerate())
@@ -405,7 +408,7 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
 /// it: the drawing is no longer logic that settles to one value per row.
 /// (`a_dead_loop_is_reported_though_the_outputs_are_right` shows one that
 /// drives nothing.)
-fn in_order(ext: &Netlist) -> Result<Netlist, String> {
+pub(crate) fn in_order(ext: &Netlist) -> Result<Netlist, String> {
     let mut sorted = ext.clone();
     let mut left = std::mem::take(&mut sorted.gates);
     while !left.is_empty() {

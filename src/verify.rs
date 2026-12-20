@@ -321,9 +321,12 @@ fn skip_reason(d: &Design, e: &Error) -> Option<usize> {
 /// inputs (see [`crate::synth::project_row`] for why not the netlist's
 /// rows), every output. It's LVS's functional walk, run on synthesis's
 /// netlist instead of the one rebuilt from the metal: the same question,
-/// asked one stage earlier.
+/// asked one stage earlier. It also checks that every gate comes after the
+/// gates that drive it, the order `simulate`, ATPG and placement rely on:
+/// LVS's walk sorts the gates first, so it no longer enforces that order as
+/// a side effect, and a synthesis that broke it would otherwise pass here.
 fn matches_formula(d: &Design, n: &Netlist) -> bool {
-    crate::lvs::functional(d, n).is_ok()
+    crate::lvs::functional(d, n).is_ok() && crate::lvs::in_order(n).as_ref() == Ok(n)
 }
 
 /// Whether synthesis's refusal tells the truth, checked on the formula's
@@ -712,7 +715,13 @@ mod tests {
         let mut dropped = synth(&parse("b ^ c").unwrap()).unwrap();
         dropped.outputs[0].0 = "out".to_owned();
         assert!(!matches_formula(&d, &dropped));
-        let n = synth(&parse("(a&b)|~c").unwrap()).unwrap();
+        let hero = parse("(a&b)|~c").unwrap();
+        let n = synth(&hero).unwrap();
+        // The right gates in the wrong order: the NAND that reads `n3` now
+        // comes before the NAND that drives it (code panel H35, C35-1).
+        let mut misordered = n.clone();
+        misordered.gates.swap(0, 1);
+        assert!(matches_formula(&hero, &n) && !matches_formula(&hero, &misordered));
         let mut a = atpg(&n);
         assert!(sound_and_minimal(&a, 3) && injection_agrees(&n, &a));
         let mut padded = a.clone();

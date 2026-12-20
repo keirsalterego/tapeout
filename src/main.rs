@@ -602,7 +602,7 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
 }
 
 /// Turns the word after `--break` into a [`Kind`], with a usage error for a
-/// missing or unknown kind. This is the only place a kind is a string.
+/// missing or unknown kind. This is the only place a string becomes a kind.
 fn break_kind(value: Option<&str>) -> Result<Kind, Error> {
     const HINT: &str = "tapeout '(a&b)|~c' --break short";
     let Some(value) = value else {

@@ -286,11 +286,13 @@ fn no_args_usage_exit_1() {
     assert_eq!(r.stdout, "");
 }
 
-/// Every way to make output, the same four for the full-disk test below:
-/// the help, a chip, a planted fault and a `verify` run each write through
-/// their own call, so each one has to meet a dead stdout the same way.
-const EVERY_OUTPUT: [&[&str]; 4] = [
+/// Every way to make output, the same five for the full-disk test below:
+/// the help, the version, a chip, a planted fault and a `verify` run each
+/// write through their own call, so each one has to meet a dead stdout the
+/// same way.
+const EVERY_OUTPUT: [&[&str]; 5] = [
     &["--help"],
+    &["-V"],
     &["(a&b)|~c"],
     &["(a&b)|~c", "--break", "swap"],
     &["verify", "3"],
