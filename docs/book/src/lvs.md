@@ -34,6 +34,8 @@ Here's the entry point:
 
 It runs two checks, because each one misses something the other catches.
 
+`BLIND` is false in every build you can download; the [verify chapter](verify.md) explains the one build where it's true, made to show `verify` catching a broken LVS.
+
 ### Structural
 
 The structural check walks the pins and checks that the drawing connects them the way the netlist does:

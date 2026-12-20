@@ -31,6 +31,14 @@ too_many_lines = "warn"
 print_stdout = "deny"
 print_stderr = "deny"
 
+# A switch for breaking a checker on purpose, off unless asked for and never
+# in a release: `blind-lvs` makes LVS skip its structural half, so
+# `cargo run --features blind-lvs --target-dir target/blind -- verify 20`
+# shows `tapeout verify` failing (README, "How it is tested"). The separate
+# target dir keeps the blind binary away from target/debug and target/release.
+[features]
+blind-lvs = []
+
 # The property tests do real work per case; opt-level 1 keeps `cargo test`
 # fast without making the build itself slow.
 [profile.test]

@@ -57,7 +57,22 @@ Each accepted design goes through these in order, and the first failure stops th
 5. **Fault injection agrees with ATPG.** Forcing each stuck wire in the scalar simulator, row by row, gives exactly the detection sets the bit-parallel simulator computed.
 6. **Layout edits caught or harmless.** On 20 of the layouts, every corruption-sweep edit is caught by DRC or LVS, or proven harmless by the union-find referee, and every relabel-sweep swap of two pins' labels is caught.
 
-The relabel half of check 6 came from a review. An edit to the metal that gets past DRC can't change what LVS sees (the sweep chapter shows why), so the corruption sweep alone never reaches LVS, and a `verify` with a broken LVS would still have said PASS. The H25 code review, an agent reading the code the way a judge would, found that gap; commit `1c3c391` added the relabel sweep, whose swaps only LVS can catch. With the structural half of LVS replaced by one that always passes, `verify` now fails on its first swept design. I checked that by hand at `1c3c391`; no test repeats it, because `verify` has no switch for swapping in a broken checker, and I'd rather not ship one.
+The relabel half of check 6 came from a review. An edit to the metal that gets past DRC can't change what LVS sees (the sweep chapter shows why), so the corruption sweep alone never reaches LVS, and a `verify` with a broken LVS would still have said PASS. The H25 code review, an agent reading the code the way a judge would, found that gap; commit `1c3c391` added the relabel sweep, whose swaps only LVS can catch. With the structural half of LVS replaced by one that always passes, `verify` now fails on its first swept design. I first checked that by hand at `1c3c391`, by editing the code, because I didn't want a switch for turning a checker off in the binary judges download. The H31 fresh-clone review pointed out the cost: the one idea a judge wouldn't expect, a program that checks its own checkers, was the one thing nobody could see happen. So now there is a switch, but at compile time, where no release can reach it:
+
+```rust,noplayground
+{{#include ../../../src/lvs.rs:blind}}
+```
+
+`lvs` keeps the structural half's failure only when `BLIND` is false. Build with the feature and run `verify`:
+
+```console
+$ cargo run --features blind-lvs --target-dir target/blind -- verify 20
+verify  20 random designs from seed 0x5EED
+failed: case 0 'c&b': layout edits caught or harmless
+verify: FAIL
+```
+
+On `c&b`, a NAND and an inverter, the relabel sweep swaps 6 pairs of pins: DRC catches 3, the functional half catches 2, and the sixth, the NAND's two inputs crossed, leaves the answer right, so only the half I blinded could see it. `verify_catches_a_blind_lvs` runs that build and expects exactly this, and CI runs it with the feature on. The separate target directory keeps the blind binary out of `target/release`, where the README tells you to build the real one.
 
 Checks 2, 3 and 6 are the ones the earlier chapters built: `signoff` for DRC and LVS, and the two sweeps from two chapters back. Checks 1, 4 and 5 are new here, and they're all built the same way: the program's answer is checked by a second method that shares as little as possible with the first.
 

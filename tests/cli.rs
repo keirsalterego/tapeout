@@ -514,6 +514,29 @@ fn verify_small_n() {
     assert!(last.starts_with("verify: PASS  3 designs · "), "{last}");
 }
 
+/// The checkers are checked. Built with `--features blind-lvs`, LVS skips
+/// its structural half, so a swap of two pins that leaves the answer alone
+/// gets through it, and `verify` must fail on the first design it sweeps,
+/// exiting 2 as for any bug in tapeout. `--break swap` is still caught
+/// there, by the functional half alone, and must say so.
+///
+/// The default build isn't blind, so the default run leaves this test out;
+/// CI runs it with `cargo test --features blind-lvs --test cli blind`.
+#[cfg(feature = "blind-lvs")]
+#[test]
+fn verify_catches_a_blind_lvs() {
+    let r = tapeout(["verify", "20"]);
+    assert_eq!(r.code, 2, "{}", r.stderr);
+    let tail = "failed: case 0 'c&b': layout edits caught or harmless\nverify: FAIL\n";
+    assert!(r.stdout.ends_with(tail), "{}", r.stdout);
+    let r = tapeout(["--no-color", "(a&b)|~c", "--break", "swap"]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let lvs = "LVS   FAIL     functional: the drawn gates form a loop\n";
+    assert!(r.stdout.contains(lvs), "{}", r.stdout);
+    let caught = "caught: the planted swap was found by LVS (functional)\n";
+    assert!(r.stdout.ends_with(caught), "{}", r.stdout);
+}
+
 /// A run long enough to move the progress line draws none when stderr isn't
 /// a terminal: in a log file its `\r` frames would pile up as junk. Here
 /// stderr is a pipe, and 1,000 designs is one full interval.

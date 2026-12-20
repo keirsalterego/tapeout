@@ -198,12 +198,13 @@ fn checked(
             Some("DRC".to_owned())
         }
         Err(Error::Lvs(msg)) => {
-            // Only a swap gets this far (DRC stops a short or an open first),
-            // and a swap always fails the structural half: two pins now carry
-            // each other's nets. One that also changes the answer fails the
-            // functional half, which the message carries after the first.
-            let both = msg.contains("(functional: ");
-            let also = if both { " and functional" } else { "" };
+            // Only a swap gets this far (DRC stops a short or an open first).
+            // The message opens with the half that failed first: structural,
+            // since two pins now carry each other's nets, unless the build
+            // is blind to it (`lvs`'s docs). One that also changes the answer
+            // fails the functional half, which follows in brackets.
+            let first = msg.split(':').next().unwrap_or_default();
+            let also = msg.contains("(functional: ").then_some(" and functional");
             lines.push(status_line("DRC", "pass", DRC_PASS));
             // The remark after the message goes on a line of its own, under
             // the message, so a swap's block with short names fits 80
@@ -211,7 +212,7 @@ fn checked(
             let msg = msg.replacen(" (functional", &format!("\n{:15}(functional", ""), 1);
             lines.push(status_line("LVS", "FAIL", &msg));
             lines.push(status_line("ATPG", "not run", "the layout failed LVS"));
-            Some(format!("LVS (structural{also})"))
+            Some(format!("LVS ({first}{})", also.unwrap_or_default()))
         }
         // Passing every check is the one outcome `--break` must never see;
         // the CLI turns it into a bug report.
@@ -473,6 +474,35 @@ mod tests {
         assert_eq!(
             p.lines.last().map(String::as_str),
             Some("caught: the planted swap was found by LVS (structural)")
+        );
+    }
+
+    /// The `caught:` line names the LVS half the message opens with. A real
+    /// swap always opens with the structural half, so here I hand `checked`
+    /// a layout drawn exactly as its netlist says, for a formula that
+    /// netlist doesn't compute: the structural half passes, the functional
+    /// half fails, and the line must say functional. That's also what a
+    /// `blind-lvs` build prints for every swap that changes the answer.
+    #[test]
+    fn caught_line_names_the_half_that_failed() {
+        let n = synth(&parse("a&b").unwrap()).unwrap();
+        let l = layout(&n);
+        let p = checked(
+            &parse("a|b").unwrap(),
+            n,
+            l,
+            vec![],
+            String::new(),
+            Kind::Swap,
+        );
+        let p = p.unwrap();
+        assert_eq!(
+            p.lines[2],
+            "LVS   FAIL     functional: output out is 0 at a=1 b=0, should be 1"
+        );
+        assert_eq!(
+            p.lines.last().map(String::as_str),
+            Some("caught: the planted swap was found by LVS (functional)")
         );
     }
 

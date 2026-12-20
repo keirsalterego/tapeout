@@ -151,6 +151,18 @@ use crate::parse::{Design, bit, eval, row_count};
 use crate::route::Layout;
 use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 
+// ANCHOR: blind
+/// True only in a tapeout built with `--features blind-lvs`: a checker
+/// broken on purpose, whose structural half lets every pin through.
+///
+/// A self-check that has only ever been seen passing proves little, so this
+/// is how anyone can break LVS and watch `tapeout verify` fail (README, "How
+/// it is tested"). It's a compile-time switch rather than a flag because a
+/// flag would ship a way to turn the checker off in every binary; no release
+/// is built with the feature.
+const BLIND: bool = cfg!(feature = "blind-lvs");
+// ANCHOR_END: blind
+
 // ANCHOR: lvs
 /// Rebuilds the netlist from the layout's metal and checks it against the
 /// netlist synthesis built and the formula it came from.
@@ -187,13 +199,18 @@ use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 /// names a pin, which says where to look, and the functional one follows in
 /// brackets, because it names a row, which says the chip is really wrong:
 /// `structural: ... found net b (functional: output out is 0 at ...)`.
+///
+/// A tapeout built with `--features blind-lvs` ignores the structural half's
+/// verdict (`BLIND` above), so only a functional failure gets reported.
 pub fn lvs(d: &Design, n: &Netlist, l: &Layout, e: &Extraction) -> Result<Netlist, Error> {
     let ext = extracted(n, l, e);
-    match (structural(n, &ext, l), functional(d, &ext)) {
-        (Ok(()), Ok(())) => Ok(ext),
-        (Ok(()), Err(f)) => Err(Error::Lvs(f)),
-        (Err(s), Err(f)) => Err(Error::Lvs(format!("{s} ({f})"))),
-        (Err(s), Ok(())) => Err(Error::Lvs(format!(
+    // The structural half's failure, if any; a blind build drops it.
+    let pins = structural(n, &ext, l).err().filter(|_| !BLIND);
+    match (pins, functional(d, &ext)) {
+        (None, Ok(())) => Ok(ext),
+        (None, Err(f)) => Err(Error::Lvs(f)),
+        (Some(s), Err(f)) => Err(Error::Lvs(format!("{s} ({f})"))),
+        (Some(s), Ok(())) => Err(Error::Lvs(format!(
             "{s} (functional check passes{})",
             symmetric(n, &ext)
         ))),

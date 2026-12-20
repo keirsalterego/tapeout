@@ -264,8 +264,8 @@ fn with_comma(n: usize) -> String {
 }
 
 /// The code tour's line counts are measured, not remembered: each table row
-/// is the sum of the files it names, and the total in the prose and in the
-/// licence line is the sum over `src/*.rs` and `src/parse/*.rs`, the files
+/// is the sum of the files it names, and the total in the prose is the sum
+/// over `src/*.rs` and `src/parse/*.rs`, the files
 /// the README's own command counts, and the rows add up to that total. A
 /// count that goes stale when the code changes fails here, before a judge
 /// runs the command and gets a different number. And the command misses no
@@ -300,13 +300,8 @@ fn readme_line_counts_match_the_code() {
         row_sum, total,
         "the code tour's rows don't cover every file"
     );
-    let total = with_comma(total);
-    for claim in [
-        format!("{total} lines of code in `src/`"),
-        format!("{total} lines of Rust outside tests"),
-    ] {
-        assert!(readme.contains(&claim), "README lacks \"{claim}\"");
-    }
+    let claim = format!("{} lines of code in `src/`", with_comma(total));
+    assert!(readme.contains(&claim), "README lacks \"{claim}\"");
 }
 
 /// Every file in a subfolder of `src/` other than `src/parse` is test code:
