@@ -10,7 +10,7 @@ One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named 
 
 ![tapeout drawing a full adder, catching two swapped wires that only LVS can see, and running its self-checks](docs/demo.gif)
 
-Precision asks for three things, and each has its place here. The edge cases I handle are under [Try to break it](#try-to-break-it), one test per row. What I don't handle is under [Known limits](#known-limits). Every claim on this page names the test behind it, and the suite fails if a name is wrong or a command here stops exiting as its comment says; `verify` runs on 3 designs there, to stay fast (tests: `readme_claims_name_real_tests`, `claim_bullets_name_tests`, `readme_examples_run`, `verify_small_n`).
+Precision asks for three things, and each has its place here. The edge cases I handle are under [Try to break it](#try-to-break-it), one test per row. What I don't handle is under [Known limits](#known-limits). Every claim about what tapeout does names the test behind it, and every number under [Evidence](#evidence) names the command that reproduces it. The suite fails if a test name here is wrong or a command here stops exiting as its comment says (tests: `readme_claims_name_real_tests`, `claim_bullets_name_tests`, `readme_examples_run`).
 
 ## Quick start
 
@@ -40,7 +40,7 @@ On Windows, from a terminal (double-clicking a console app only flashes a window
 
 Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula. The router writes only metal, with no record of which wire is which, so the checkers work every connection out again from the drawing and compare the result with your formula on every input row (tests: `grid_has_no_net_ids`, `extracted_netlist_equals_the_netlist_laid_out`).
 
-Limits: 4 inputs, 8 gates, 256 bytes, names of up to 8 characters, nesting up to 32 deep (tests: `rejects_five_inputs`, `dp_gate_counts`, `len_256_accepted_257_rejected`, `ident_9_chars_rejected`, `rejects_too_deep`). See [Why the limits](#why-the-limits).
+tapeout takes at most 4 inputs, 8 gates, 256 bytes, names of up to 8 characters and nesting 32 deep (tests: `rejects_five_inputs`, `dp_gate_counts`, `len_256_accepted_257_rejected`, `ident_9_chars_rejected`, `rejects_too_deep`). See [Why the limits](#why-the-limits).
 
 | Check | In plain words |
 |---|---|
@@ -154,7 +154,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input; b
 | stdout on a full disk (`> /dev/full`) | exit 1 with the OS's reason, and a hint to check where the output goes | `stdout_full_errors_cleanly` |
 | stderr on a full disk | still exits 1, no panic | `stderr_full_still_exits_1` |
 | `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `color_enabled_truth_table`, `piped_output_has_no_color` |
-| **The one that needs both checks** | | |
+| **The one DRC can't see** | | |
 | `--break swap` | DRC passes, both halves of LVS catch it (output above) | `break_verdict_lines` |
 
 ## Known limits
@@ -177,7 +177,7 @@ Measured at commit `947fa49` on my laptop (Linux, x86-64, 16 threads), each with
 - **Mutation testing:** cargo-mutants made 1,343 small changes to the code at commit `947fa49`, and the tests caught all 1,271 that compile: 100% (3 of them by hanging in a loop, which counts as caught). Earlier runs left survivors: real gaps, each now tested, and mutants that computed the same thing as the code, which I rewrote away rather than tell the tool to skip (the book's properties chapter lists them). About 26 minutes, after `cargo install cargo-mutants`: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`.
 - **The corruption sweep:** 5,615 single edits on 8 layouts (the six examples, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by the union-find extractor, 0 missed (`cargo test sweep_breakdown -- --nocapture`). CI's tier 2: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of sink pins (cell inputs and die outputs) with different nets swaps labels before routing. 6,149 swaps on 179 designs: 3,322 caught by LVS, 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
-- **verify:** `tapeout verify` checks 10,000 random designs and 20,911 edits in 1.3 s with the static release binary (v0.0.6) (0.8 s built from source with `cargo build --release`): `tapeout verify`.
+- **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 20,911 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.3 s with the static release binary (v0.0.6), 0.8 s built from source with `cargo build --release`: `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored`.
 - **Routing can't fail:** every one of the 434 designs the property tests build (the regression file, with 1 to 8 outputs, then the generated cases) routes and passes, in 113 die sizes, from 11×6 up to 78 tiles wide (78×20) and 37 tiles tall (17×37): `cargo test --test properties prop_always -- --nocapture`.
 - **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, 31 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored`.
@@ -217,13 +217,13 @@ One module per stage, each a function from the last stage's output to its own:
 
 ## Design decisions
 
-The main choices, each with what it cost:
+Each choice, and what it cost:
 
-- **The standard library only.** A judge builds tapeout in seconds with nothing to download; the cost is that I wrote the parser, the random design generator and its random number generator myself (test: `no_dependencies_in_manifest`).
-- **The grid stores no net names.** The checkers must work out every connection from the metal, so a router bug can't hide behind the router's own bookkeeping (test: `grid_has_no_net_ids`).
-- **A router that can't fail.** Every wire gets private tracks: no search, no rip-up. The cost is larger dies (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
-- **Proof by exhaustion.** Every check runs on every input row, and the minimum factory test is found by trying every smaller set. The cost is the limits: 4 inputs and 8 gates (see [Why the limits](#why-the-limits); test: `minimum_cross_check`).
-- **The checkers are checked by something independent:** a union-find extractor written separately from the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, and textbook results: a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1 (tests: `nand2_textbook`, `atpg_textbook_and_or`).
+- No dependencies, so a judge builds tapeout in seconds with nothing to download. I paid for that by writing the parser, the random design generator and its random number generator myself (test: `no_dependencies_in_manifest`).
+- No net names in the grid, so a router bug can't hide behind the router's own bookkeeping. The checkers pay for it by rebuilding every connection from the metal (test: `grid_has_no_net_ids`).
+- Private tracks for every wire, so routing can't fail and needs no search or rip-up. The dies come out wider, up to 78 tiles (tests: `tracks_are_private`, `prop_always_routes_and_passes`).
+- Proof by exhaustion: every check runs on every input row, and the minimum factory test comes from trying every smaller set. That is where the limits of 4 inputs and 8 gates come from (see [Why the limits](#why-the-limits); test: `minimum_cross_check`).
+- A second method behind each checker, written separately from the first: a union-find extractor against the flood-fill one, a scalar fault simulator against the bit-parallel one, a brute-force subset search against the cover table, and textbook results (a 2-input NAND needs exactly 3 tests, an n-input AND or OR exactly n + 1; tests: `nand2_textbook`, `atpg_textbook_and_or`). Each of those checks is written twice.
 
 ## Why the limits
 
