@@ -78,7 +78,7 @@ impl<'s> Parser<'s> {
             (Tok::Eq, _) if then(b'>') => unexpected('=', col, IMPLIES),
             (Tok::Eq, _) => unexpected('=', col, "write one 'name = formula' per output"),
             (Tok::Not('!'), _) if then(b'=') => programmer_op('!', col),
-            (Tok::Bad(c), _) => bad_char(c, col, self.byte(t.at + c.len_utf8())),
+            (Tok::Bad(c), _) => bad_char(c, col, self.src.as_bytes().get(t.at + c.len_utf8()..)),
             (Tok::LongName(len), _) => Error::IdentTooLong { col, len },
             _ => self.missing_operator(t, col, open.is_none()),
         })
@@ -140,8 +140,9 @@ impl<'s> Parser<'s> {
     /// *before* the gap, because that token is what's missing its partner:
     ///
     /// - `&`, `|` or `^`: "needs a signal on each side", quoting
-    ///   whichever operator it was. The same goes for one of them opening
-    ///   an output (`&a`), which is missing its left side.
+    ///   whichever operator it was. The same goes for one of them where an
+    ///   operand should start (`&a`, `(|a)`, `y=^a`): it's missing its left
+    ///   side, whatever came before it.
     /// - `~` or `!`: "needs a signal after it", quoting whichever one was
     ///   typed.
     /// - `=`: "put a formula after '='".
@@ -165,7 +166,9 @@ impl<'s> Parser<'s> {
         let before = self.next.checked_sub(1).and_then(|i| self.toks.get(i));
         let starts_output = matches!(before.map(|t| t.tok), None | Some(Tok::Semi));
         match t.tok {
-            Tok::Bad(c) => return bad_char(c, col, self.byte(t.at + c.len_utf8())),
+            // `a => b` reads `a =` as an output name, so the `>` lands here.
+            Tok::Bad('>') if doubled(b'=') => return unexpected('>', col, IMPLIES),
+            Tok::Bad(c) => return bad_char(c, col, self.src.as_bytes().get(t.at + c.len_utf8()..)),
             Tok::LongName(len) => return Error::IdentTooLong { col, len },
             Tok::Op(op @ ('&' | '|')) if doubled(op as u8) => return programmer_op(op, col),
             Tok::Eq if doubled(b'=') => return programmer_op('=', col),
@@ -187,12 +190,13 @@ impl<'s> Parser<'s> {
             }
             _ => {}
         }
-        // An operator that opens an output (`&a`) is missing its left side.
+        // An operator where an operand should start (`&a`, `(|a)`, `y=^a`)
+        // is missing its left side, unless a `~` before it wants a signal.
         let hint = match (before.map(|t| t.tok), t.tok) {
-            (Some(Tok::Op(op)), _) | (None | Some(Tok::Semi), Tok::Op(op)) => {
+            (Some(Tok::Not(op)), _) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
+            (Some(Tok::Op(op)), _) | (_, Tok::Op(op)) => {
                 format!("'{op}' needs a signal on each side, e.g. 'a {op} b'")
             }
-            (Some(Tok::Not(op)), _) => format!("'{op}' needs a signal after it, e.g. '{op}a'"),
             (Some(Tok::Eq), _) => "put a formula after '=', e.g. 'y = a & b'".to_owned(),
             _ if t.tok == Tok::Semi => "remove this ';': there's no formula before it".to_owned(),
             (Some(Tok::LParen), _) => "put a formula inside the ( ), e.g. '(a & b)'".to_owned(),
@@ -288,9 +292,12 @@ fn programmer_op(op: char, col: usize) -> Error {
 }
 // ANCHOR_END: programmer_op
 
-/// The hint for an arrow (`->`, `=>`, `→`, `⇒`): there's no implication
-/// operator, so it names the formula that computes one.
+/// The hint for an arrow (`->`, `=>`, `<-`, `→`, `⇒`): there's no
+/// implication operator, so it names the formula that computes one.
 const IMPLIES: &str = "there's no implication operator: for a -> b write ~a | b";
+/// The hint for `<=` and `>=`: on one bit each is an implication, so it
+/// names the formula for both directions.
+const AT_MOST: &str = "there are no comparisons: a <= b is ~a | b, and a >= b is a | ~b";
 /// The hint for a double arrow (`<->`, `↔`, `⇔`), likewise.
 const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
 
@@ -309,10 +316,11 @@ const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
 /// - `+`, `*` and `'`: OR, AND and NOT in other notations, and `¬ ∧ ∨ ⊕ ⊻`,
 ///   the textbook symbols. The minus sign `−` (U+2212), which a document
 ///   puts where a `-` was typed, gets the hint the `-` gets. Arrows get the
-///   formula that computes them: `->`, `>`, `→` and `⇒` the implication,
-///   `<->`, `<`, `↔` and `⇔` the equivalence (`=>` never gets here: its `=`
-///   is a token, and `Parser::end_operand` catches it). `next` is the byte
-///   after `c`, which tells `->` from a lone `-`.
+///   formula that computes them: `->`, `<-`, `→` and `⇒` the implication,
+///   `<->`, `<=>`, `↔` and `⇔` the equivalence. Comparisons get theirs:
+///   `<`, `>`, `<=`, `>=`, and `<>` (not equal, which is XOR). `rest` is the
+///   input after `c`, which tells `->` from a lone `-` and `<=>` from `<=`.
+///   (`=>` never gets here: its `=` is a token, caught by the caller.)
 /// - A letter outside ASCII (`é`, or a Cyrillic `а` that looks exactly like
 ///   a Latin `a`): names use the plain letters a-z.
 /// - Typographic quotes and the non-breaking space: what copy-paste from a
@@ -321,14 +329,20 @@ const IFF: &str = "there's no equivalence operator: for a <-> b write ~(a ^ b)";
 ///   the reader less than "non-breaking space".
 /// - Anything else: the list of characters a formula can use.
 // ANCHOR: bad_char
-fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {
+fn bad_char(c: char, col: usize, rest: Option<&[u8]>) -> Error {
+    let rest = rest.unwrap_or_default();
     let hint = match c {
         'A'..='Z' | '_' => "names are lowercase: a-z, then a-z 0-9 _ (max 8 chars)",
         '2'..='9' => "the constants are 0 and 1, and a name starts with a-z",
         '+' => "'+' is not an operator here: use | for OR",
         '*' => "'*' is not an operator here: use & for AND",
-        '-' if next == Some(b'>') => IMPLIES,
-        '<' if matches!(next, Some(b'-' | b'=')) => IFF,
+        '-' if matches!(rest, [b'>', ..]) => IMPLIES,
+        // Only the whole arrow is an equivalence: `<-` alone is an
+        // implication written backwards, and `<=` a comparison.
+        '<' if matches!(rest, [b'-' | b'=', b'>', ..]) => IFF,
+        '<' if matches!(rest, [b'-', ..]) => IMPLIES,
+        '<' if matches!(rest, [b'>', ..]) => "there's no not-equal operator: a <> b is a ^ b",
+        '<' | '>' if matches!(rest, [b'=', ..]) => AT_MOST,
         '<' | '>' => "there are no comparisons: a < b is ~a & b, and a > b is a & ~b",
         '\u{2192}' | '\u{21d2}' => IMPLIES,
         '\u{2194}' | '\u{21d4}' => IFF,
@@ -358,9 +372,9 @@ fn bad_char(c: char, col: usize, next: Option<u8>) -> Error {
                 "retype the spaces; copy-paste brought in a non-breaking space",
             );
         }
-        // The fullwidth forms of ASCII (`＆`, `ａ`), from an East Asian input
-        // method: the fix is the same for every one of them.
-        '\u{ff01}'..='\u{ff5e}' => "that's a fullwidth character: type it in half-width (ASCII)",
+        // The fullwidth forms of ASCII (`＆`, `ａ`) and the ideographic space,
+        // from an East Asian input method: the fix is the same for each.
+        '\u{3000}' | '\u{ff01}'..='\u{ff5e}' => "that's a fullwidth character: retype it in ASCII",
         _ if c.is_alphabetic() => "names use the plain letters a-z: retype this one",
         _ => "formulas use a-z 0-9 _ ~ ! & ^ | ( ) = ; and spaces",
     };

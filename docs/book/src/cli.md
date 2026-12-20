@@ -176,7 +176,7 @@ That took three reviews to get right. At first the message named invisible chara
 {{#include ../../../src/error.rs:shown_as_itself}}
 ```
 
-`quote_char_follows_its_rule` checks both edges of every gap in those ranges and the marks and letters the old list let through, `printable_keeps_only_printable_ascii` does the same for the echo, and `invisible_chars_escaped_in_error_echo` sends fourteen characters through the real binary, from U+202E and a zero-width space to a variation selector and one from each combining-mark block. `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
+`shown_as_itself_pins_every_edge` checks both edges of every range, from inside and outside (the re-check after H50 found 13 of the 20 edges could move by one with every test still passing, before it was written), `quote_char_follows_its_rule` checks the marks and letters the old list let through, `printable_keeps_only_printable_ascii` does the same for the echo, and `invisible_chars_escaped_in_error_echo` sends fourteen characters through the real binary, from U+202E and a zero-width space to a variation selector and one from each combining-mark block. `control_chars_escaped_in_error_echo` checks that no ESC byte reaches stderr at all.
 
 ## Hints that blame the right thing
 

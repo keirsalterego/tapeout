@@ -1220,7 +1220,7 @@ mod tests {
     // One row per line reads as the table it is; rustfmt would split every
     // long row over six lines.
     #[rustfmt::skip]
-    const NOTATIONS: [(&str, usize, &str, &str); 47] = [
+    const NOTATIONS: [(&str, usize, &str, &str); 53] = [
         ("a + b", 3, "unexpected '+' at column 3", "'+' is not an operator here: use | for OR"),
         ("a * b", 3, "unexpected '*' at column 3", "'*' is not an operator here: use & for AND"),
         ("a'", 2, "unexpected \"'\" at column 2", "use ~a for NOT"),
@@ -1241,7 +1241,7 @@ mod tests {
         ("nand(a & b)", 5, "expected an operator at column 5", "'nand' is a name here: for NAND write ~(a & b)"),
         ("nor(a | b)", 4, "expected an operator at column 4", "'nor' is a name here: for NOR write ~(a | b)"),
         ("y=a&b z=a|b", 7, "expected an operator at column 7", "separate outputs with ;, e.g. 's = a^b; co = a&b'"),
-        // Inside brackets `b=c` can't start an output, so it's a missing operator.
+        // In brackets `b=c` can't start an output: it's a missing operator.
         ("(a b=c)", 4, "expected an operator at column 4", "join signals with & | or ^, e.g. 'a & b'"),
         ("¬a", 1, "unexpected '¬' (U+00AC) at column 1", "'¬' is NOT in logic notation: write ~a"),
         ("a ∧ b", 3, "unexpected '∧' (U+2227) at column 3", "'∧' is AND in logic notation: write &"),
@@ -1260,11 +1260,18 @@ mod tests {
         ("a <-> b", 3, "unexpected '<' at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
         ("a ⇔ b", 3, "unexpected '⇔' (U+21D4) at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
         ("a <=> b", 3, "unexpected '<' at column 3", "there's no equivalence operator: for a <-> b write ~(a ^ b)"),
+        // `a =` reads as an output name, so `a => b` fails at the `>`.
+        ("a => b", 4, "unexpected '>' at column 4", "there's no implication operator: for a -> b write ~a | b"),
+        ("a<-b", 2, "unexpected '<' at column 2", "there's no implication operator: for a -> b write ~a | b"),
+        ("a<=b", 2, "unexpected '<' at column 2", "there are no comparisons: a <= b is ~a | b, and a >= b is a | ~b"),
+        ("a >= b", 3, "unexpected '>' at column 3", "there are no comparisons: a <= b is ~a | b, and a >= b is a | ~b"),
+        ("a<>b", 2, "unexpected '<' at column 2", "there's no not-equal operator: a <> b is a ^ b"),
+        ("a\u{3000}b", 2, "unexpected U+3000 at column 2", "that's a fullwidth character: retype it in ASCII"),
         ("a<b", 2, "unexpected '<' at column 2", "there are no comparisons: a < b is ~a & b, and a > b is a & ~b"),
         ("a > b", 3, "unexpected '>' at column 3", "there are no comparisons: a < b is ~a & b, and a > b is a & ~b"),
-        ("a ＆ b", 3, "unexpected '＆' (U+FF06) at column 3", "that's a fullwidth character: type it in half-width (ASCII)"),
-        ("～a", 1, "unexpected '～' (U+FF5E) at column 1", "that's a fullwidth character: type it in half-width (ASCII)"),
-        ("ａ", 1, "unexpected 'ａ' (U+FF41) at column 1", "that's a fullwidth character: type it in half-width (ASCII)"),
+        ("a ＆ b", 3, "unexpected '＆' (U+FF06) at column 3", "that's a fullwidth character: retype it in ASCII"),
+        ("～a", 1, "unexpected '～' (U+FF5E) at column 1", "that's a fullwidth character: retype it in ASCII"),
+        ("ａ", 1, "unexpected 'ａ' (U+FF41) at column 1", "that's a fullwidth character: retype it in ASCII"),
         ("a & 10", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1"),
         ("a ^ 0x1", 6, "expected an operator at column 6", "the constants are the single digits 0 and 1; there's no hex"),
         ("\u{430}&b", 1, "unexpected '\u{430}' (U+0430) at column 1", "names use the plain letters a-z: retype this one"),
@@ -1409,6 +1416,10 @@ mod tests {
                 6,
                 "'^' needs a signal on each side, e.g. 'a ^ b'",
             ),
+            ("(|a)", 2, "'|' needs a signal on each side, e.g. 'a | b'"),
+            ("y=&a", 3, "'&' needs a signal on each side, e.g. 'a & b'"),
+            // A `~` before it wants its own signal first.
+            ("~&a", 2, "'~' needs a signal after it, e.g. '~a'"),
             // Two different operators, or a stray `=`, aren't a doubled
             // `&&` or a missing output name: the gap is still an operand.
             (
@@ -1512,7 +1523,7 @@ mod tests {
             ("a\u{202e}b", "unexpected U+202E at column 2"),
             ("\0", "unexpected U+0000 at column 1"),
             ("a\u{b}& b", "unexpected U+000B at column 2"),
-            ("a\u{3000}& b", "unexpected U+3000 at column 2"),
+            ("a\u{205f}& b", "unexpected U+205F at column 2"),
             ("a & 😀", "unexpected '😀' (U+1F600) at column 5"),
         ];
         for (src, msg) in cases {

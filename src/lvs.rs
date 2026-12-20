@@ -166,7 +166,10 @@ pub const BLIND: bool = cfg!(feature = "blind-lvs");
 
 /// How every functional failure opens, on its own or in brackets after a
 /// structural one. `--break` and the swap ranking read a verdict by it, so
-/// the words that write the message are the words they look for.
+/// the words that write the message are the words they look for. (`--break`
+/// also starts a new line at ` (functional`, for any remark in brackets, and
+/// names the half that failed by the word before the first `:`; the
+/// word-for-word `--break` tests pin both.)
 pub(crate) const FUNCTIONAL: &str = "functional: ";
 // ANCHOR_END: blind
 

@@ -845,6 +845,30 @@ mod tests {
         }
     }
 
+    /// Both edges of every range in `shown_as_itself`, from both sides: the
+    /// first and last code point inside, and the one just outside. Moving
+    /// any edge by one fails here. The re-check after H50 moved each edge in
+    /// turn and 13 of 20 passed the whole suite, among them U+200F (a
+    /// right-to-left mark), U+036F and U+0489 (combining marks) and U+202F (a
+    /// narrow no-break space). U+00AD sits between two ranges, outside both.
+    #[test]
+    fn shown_as_itself_pins_every_edge() {
+        let inside = [
+            0xa1, 0xac, 0xae, 0x24f, 0x370, 0x482, 0x48a, 0x4ff, 0x2010, 0x2027, 0x2030, 0x205e,
+            0x2190, 0x23ff, 0x2500, 0x27bf, 0xff01, 0xff5e, 0x1f300, 0x1faff,
+        ];
+        let outside = [
+            0xa0, 0xad, 0x250, 0x36f, 0x483, 0x489, 0x500, 0x200f, 0x2028, 0x202f, 0x205f, 0x218f,
+            0x2400, 0x24ff, 0x27c0, 0xff00, 0xff5f, 0x1f2ff, 0x1fb00,
+        ];
+        for (codes, shown) in [(&inside[..], true), (&outside[..], false)] {
+            for &code in codes {
+                let c = char::from_u32(code).unwrap();
+                assert_eq!(shown_as_itself(c), shown, "U+{code:04X}");
+            }
+        }
+    }
+
     /// The rule for characters in messages: printable ASCII in single
     /// quotes, `'` itself in double quotes, a character from a safe block in
     /// quotes with its code point, and anything else as its code point

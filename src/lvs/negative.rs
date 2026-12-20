@@ -334,9 +334,9 @@ fn functional_checks_row_zero() {
 /// cell 0's pin A trades its `a` for cell 1's `n3`, which is cell 0's own
 /// output, so cell 0 now reads itself: a loop, which no order of the gates
 /// evaluates. The functional half says so rather than simulate the loop
-/// once and report whatever value fell out. The structural half names the net the pin landed on, `n3`,
-/// even though cell 0's output pin, the driver of that metal, comes later
-/// in the walk than pin A.
+/// once and report whatever value fell out. The structural half names the
+/// net the pin landed on, `n3`, even though cell 0's output pin, the driver
+/// of that metal, comes later in the walk than pin A.
 #[test]
 fn a_loop_is_its_own_functional_failure() {
     let swap = |p: &mut Placement| {

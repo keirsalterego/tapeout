@@ -217,7 +217,7 @@ One module per stage, each a function from the last stage's output to its own:
 
 | Stage | File | Code lines | Contract |
 |---|---|---|---|
-| parse | `src/parse.rs`, `src/parse/hints.rs` | 556 | formula text → named outputs, or an error with a column and a hint |
+| parse | `src/parse.rs`, `src/parse/hints.rs` | 562 | formula text → named outputs, or an error with a column and a hint |
 | synth | `src/synth.rs` | 251 | design → netlist of INV, ND2, NR2, XR2 gates; `simulate` |
 | place | `src/place.rs` | 189 | netlist → cells and pins on a grid |
 | route | `src/route.rs` | 215 | placement → two-layer metal, with no net names stored |
@@ -232,7 +232,7 @@ One module per stage, each a function from the last stage's output to its own:
 | CLI | `src/main.rs`, `src/error.rs` | 745 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 117 | formula → report: the stages above in order, and the checks between them |
 
-3,992 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
+3,998 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms. The [book](docs/book/src/SUMMARY.md) walks through each stage in more detail; `mdbook serve docs/book` shows it with its code samples, which GitHub's Markdown view leaves as `{{#include}}` lines.
 
 ## Design decisions
 

@@ -515,10 +515,11 @@ fn prop_always_routes_and_passes() {
     let (smallest, widest) = (sizes.keys().next(), sizes.keys().next_back());
     let tallest = sizes.keys().max_by_key(|&&(w, h)| (h, w));
     let layouts = sizes.values().sum::<usize>();
-    eprintln!(
-        "{layouts} layouts, {} die sizes, widest {widest:?}, tallest {tallest:?}: {sizes:?}",
-        sizes.len()
-    );
+    // In the README's words: `78×20`, not `Some((78, 20))`.
+    let size = |s: Option<&(usize, usize)>| s.map_or("none".into(), |(w, h)| format!("{w}×{h}"));
+    let (from, wide, tall) = (size(smallest), size(widest), size(tallest));
+    let n = sizes.len();
+    eprintln!("{layouts} layouts in {n} die sizes, from {from} up to {wide} wide and {tall} tall");
     if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
         assert_eq!(
             (layouts, sizes.len(), smallest, widest, tallest),
