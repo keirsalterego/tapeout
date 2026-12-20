@@ -4,7 +4,7 @@ Placement left every cell in a fixed spot and every gap exactly as wide as neede
 
 Routers in production tools search: they try paths, hit congestion, rip wires up and try again, and sometimes give up with "unroutable". Mine doesn't search. It's a construction that gives every wire its own private tracks, and it can be argued, in five short steps, that it never fails. The price is area, and I'll be plain about that too.
 
-The code is in `src/route.rs` and the layout functions in `src/lib.rs`, as of commit `947fa49`. As with placement, I wrote the router before synthesis existed, so most of its tests run on netlists built by hand from my synthesis rules; synthesis now builds exactly the same ones, and `routes_examples` runs on the six example formulas as synthesis builds them.
+The code is in `src/route.rs` and the layout functions in `src/lib.rs`, as of commit `5ac1963`. As with placement, I wrote the router before synthesis existed, so most of its tests run on netlists built by hand from my synthesis rules; synthesis now builds exactly the same ones, and `routes_examples` runs on the six example formulas as synthesis builds them.
 
 ## Two layers of metal
 
@@ -93,7 +93,7 @@ It sorts the pins, gives each top-routed net its row, assigns the tracks, draws 
 
 ## The running example, tile by tile
 
-Here is the grid the router draws for `(a&b)|~c`. This is **not** tapeout's terminal drawing; the rendering chapter shows that. It's a dump of the routed grid, which I printed through the crate's public API at commit `fa5693e`, before the renderer had merged, using the symbols from the router's module docs; it matches the grid printed in those docs tile for tile, and the wires in the terminal drawing a build of commit `947fa49` prints for the same formula are the same. `─` is M1, `│` is M2, `┼` is M1 crossing M2 with no connection, `●` is a via, `▒` is a cell body with its label in the middle row, rows run down the left, and the last digit of each column runs across the top.
+Here is the grid the router draws for `(a&b)|~c`. This is **not** tapeout's terminal drawing; the rendering chapter shows that. It's a dump of the routed grid, which I printed through the crate's public API at commit `fa5693e`, before the renderer had merged, using the symbols from the router's module docs; it matches the grid printed in those docs tile for tile, and the wires in the terminal drawing a build of commit `5ac1963` prints for the same formula are the same. `─` is M1, `│` is M2, `┼` is M1 crossing M2 with no connection, `●` is a via, `▒` is a cell body with its label in the middle row, rows run down the left, and the last digit of each column runs across the top.
 
 ```text
     01234567890123456789012
@@ -146,7 +146,7 @@ The test `router_follows_pin_labels` checks it on the running example: with the 
 
 ## How it's tested
 
-The router module has 12 tests at commit `947fa49`, and all of them pass. Besides the checks named above, `random_netlists_route_cleanly` runs one more, `gaps_are_compact`, which checks that placement and routing agree: the column next to a gap's west pins holds no track, and every other column of the gap holds exactly one.
+The router module has 12 tests at commit `5ac1963`, and all of them pass. Besides the checks named above, `random_netlists_route_cleanly` runs one more, `gaps_are_compact`, which checks that placement and routing agree: the column next to a gap's west pins holds no track, and every other column of the gap holds exactly one.
 
 A few small tests pin the grid itself. `side_bits_are_distinct_and_paired` checks that E, W, N and S are four separate bits, and that the masks built from them, `M1_SIDES`, `M2_SIDES` and `SIDES`, hold exactly the bits their names say. `at_is_none_one_past_each_edge` covers the edges of the die, down to a row so far south that `y * w` would overflow. The tiles sit in one flat vector, row after row, so a column one past the east edge would land on the first tile of the next row if nothing stopped it. `Grid::at` checks the column for that reason; a row past the south edge runs off the end of the vector, which already answers `None`.
 

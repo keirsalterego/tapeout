@@ -4,7 +4,7 @@ The pipeline is a library. A judge never sees it. What a judge sees is a process
 
 This chapter builds that layer. It's small, and almost all of it is about the cases where something is wrong.
 
-The code is in `src/main.rs` and `src/error.rs`, with the end-to-end tests in `tests/cli.rs`, as of commit `947fa49`. Every output block below was pasted from a build of that commit.
+The code is in `src/main.rs` and `src/error.rs`, with the end-to-end tests in `tests/cli.rs`, as of commit `5ac1963`. Every output block below was pasted from a build of that commit.
 
 ## A thin binary
 
@@ -284,7 +284,7 @@ Every run must end the way the exit-code table says a user can make it end: 0, o
 
 ## How it's tested
 
-At commit `947fa49` there are 15 unit tests in `src/main.rs`, 8 in `src/error.rs`, and 49 tests in `tests/cli.rs` that run the real binary. All of them pass at that commit, on my Linux machine and in CI on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
+At commit `5ac1963` there are 15 unit tests in `src/main.rs`, 8 in `src/error.rs`, and 49 tests in `tests/cli.rs` that run the real binary. All of them pass at that commit, on my Linux machine and in CI on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
 
 ## What's next
 

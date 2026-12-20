@@ -2,7 +2,7 @@
 
 Every chapter in this part has ended with a check that says pass. In the Precision lane that word has to be read exactly, and a check is only as precise as the statement of what it checked. So this chapter is the other half of every pass line: what each one actually claims, and what tapeout never looked at.
 
-Nothing here is a bug. Each is a line I drew on purpose, and most of them are in the README's "Known limits" too. The facts are as of commit `947fa49`, and the output blocks are from a build of it.
+Nothing here is a bug. Each is a line I drew on purpose, and most of them are in the README's "Known limits" too. The facts are as of commit `5ac1963`, and the output blocks are from a build of it.
 
 ## What the three lines claim
 

@@ -2,7 +2,7 @@
 
 DRC and LVS prove that the drawing is right. They say nothing about any one chip that comes out of the factory. This chapter builds the last stage that decides anything: the factory test. It lists every way a single wire can be stuck, finds every input row that would expose each one, and then picks the fewest rows that expose them all, proving no smaller set does.
 
-The crash course did all of this by hand for `(a&b)|~c` and got 10 faults and 4 tests. Here's the program agreeing. These are the lines under the drawing and its key, from a build of commit `947fa49`; the first and the last are this chapter's:
+The crash course did all of this by hand for `(a&b)|~c` and got 10 faults and 4 tests. Here's the program agreeing. These are the lines under the drawing and its key, from a build of commit `5ac1963`; the first and the last are this chapter's:
 
 ```text
 tests (a b c): 000 101 011 111
@@ -11,7 +11,7 @@ LVS   pass  the drawn chip computes your formula (pins + 8/8 rows)
 ATPG  pass  factory test: 4 tests catch all 10 catchable stuck wires; no 3 can
 ```
 
-The code is in `src/atpg.rs`, as of commit `947fa49`. ATPG stands for automatic test pattern generation; in tapeout it means exhaustive fault simulation plus an exact minimum test set, and the rest of this chapter is what that phrase means.
+The code is in `src/atpg.rs`, as of commit `5ac1963`. ATPG stands for automatic test pattern generation; in tapeout it means exhaustive fault simulation plus an exact minimum test set, and the rest of this chapter is what that phrase means.
 
 ## The fault list
 
@@ -51,7 +51,7 @@ A second simulator, `simulate_with_fault`, does the same job the slow way, one r
 
 ## Faults no test can catch
 
-Some faults change nothing an output can show. Here's `a | ~a`, which synthesis builds as `NAND(INV(a), a)` and whose output is always 1 (commit `947fa49`, the drawing and the key line left out):
+Some faults change nothing an output can show. Here's `a | ~a`, which synthesis builds as `NAND(INV(a), a)` and whose output is always 1 (commit `5ac1963`, the drawing and the key line left out):
 
 ```text
 $ tapeout --no-color 'a | ~a'
@@ -130,9 +130,9 @@ LVS   pass  the drawn chip computes your formula (pins + 16/16 rows)
 ATPG  pass  factory test: 5 tests catch all 18 catchable stuck wires; no 4 can
 ```
 
-Each row with a single 0, plus all ones: the textbook answer, from a program that was never told it. (Those are the lines under the key, from commit `947fa49`; the drawing is left out.)
+Each row with a single 0, plus all ones: the textbook answer, from a program that was never told it. (Those are the lines under the key, from commit `5ac1963`; the drawing is left out.)
 
-`hero_atpg_vectors` pins the running example's four rows, `atpg_minimum_sizes` pins the 2-bit equality comparator from the README (4 of its 16 rows for 14 faults), and `two_output_any_bit_detects` checks the adders, where a fault in the carry logic must count as caught on the carry pin even when the sum is fine. At commit `947fa49` the module has 16 tests, and all of them pass, and CI passed on that commit on Linux, macOS and Windows.
+`hero_atpg_vectors` pins the running example's four rows, `atpg_minimum_sizes` pins the 2-bit equality comparator from the README (4 of its 16 rows for 14 faults), and `two_output_any_bit_detects` checks the adders, where a fault in the carry logic must count as caught on the carry pin even when the sum is fine. At commit `5ac1963` the module has 16 tests, and all of them pass, and CI passed on that commit on Linux, macOS and Windows.
 
 ## What's next
 

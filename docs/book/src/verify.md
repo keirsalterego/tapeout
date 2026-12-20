@@ -8,7 +8,7 @@ tapeout verify
 
 It draws 10,000 random designs, puts every one through five checks, puts 20 of the layouts through a sixth, the corruption sweep and LVS's own relabel sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
-The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `947fa49`. Every output block below was pasted from a build of that commit.
+The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `5ac1963`. Every output block below was pasted from a build of that commit.
 
 ## What a run prints
 
@@ -26,7 +26,7 @@ verify  10000 random designs from seed 0x5EED
 verify: PASS  10000 designs · 20911 edits · seed 0x5EED · 0.8 s
 ```
 
-That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 1.3 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
+That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 1.4 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
 
 The skipped count's reasons sit on a line of their own, so at the largest count a run takes, 100,000, every line still fits 80 columns (`the_report_fits_80_columns_at_the_largest_count`).
 
@@ -133,11 +133,11 @@ The cap is 100,000 so that a typo like `verify 3000000000` is refused instead of
 
 ## Why 10,000
 
-I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s whatever the count, and each design adds well under a tenth of a millisecond. So 10,000 designs take 0.8 s from a source build, and 1.3 s with the static release binary; the older laptop I started on takes about twice as long. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000` takes about 6 s from a source build on my laptop, and up to 20 s on a slower one. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks` checks the drawing and blanking, and `verify_draws_no_progress_into_a_pipe` checks, through the real binary, that a pipe gets none).
+I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s whatever the count, and each design adds well under a tenth of a millisecond. So 10,000 designs take 0.8 to 0.9 s from a source build, and 1.4 s with the static release binary; the older laptop I started on takes about twice as long. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000` takes about 6 s from a source build on my laptop, and up to 20 s on a slower one. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks` checks the drawing and blanking, and `verify_draws_no_progress_into_a_pipe` checks, through the real binary, that a pipe gets none).
 
 ## How it's tested
 
-At commit `947fa49`, `src/verify.rs` has 10 tests, among them `a_failing_design_and_a_starved_run_end_the_loop`, which runs the real loop on a generator I hand it, so a failing design and a starved run both stop it the way the report says. `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_draws_no_progress_into_a_pipe`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`, and CI passed on that commit on Linux, macOS and Windows. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it.
+At commit `5ac1963`, `src/verify.rs` has 10 tests, among them `a_failing_design_and_a_starved_run_end_the_loop`, which runs the real loop on a generator I hand it, so a failing design and a starved run both stop it the way the report says. `src/main.rs`'s `verify_arguments` checks the argument rules, and `tests/cli.rs` runs the real binary in `verify_small_n`, `verify_draws_no_progress_into_a_pipe`, `verify_bad_args_exit_1` and `verify_same_seed_same_output`, and CI passed on that commit on Linux, macOS and Windows. For a full release, the release workflow's smoke test downloads the published binary on each platform and runs `verify 20` with it.
 
 ## What's next
 
