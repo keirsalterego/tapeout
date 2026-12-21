@@ -688,7 +688,7 @@ fn unknown_option(arg: &str) -> Error {
 /// ```text
 /// error: tapeout rejected its own layout: DRC found 2 violations; first: SHORT at x=2 y=0: ...
 ///   this is a bug in tapeout, not in your formula; no layout was accepted
-///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.3 abc1234 linux-x86_64)
+///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.4 abc1234 linux-x86_64)
 ///   report: https://github.com/keirsalterego/tapeout/issues/new
 /// ```
 ///
@@ -883,7 +883,7 @@ const ECHO_MAX: usize = 20;
 /// ```text
 /// internal error: tapeout crashed (a bug in tapeout, not in your formula)
 ///   at src/route.rs:123: index out of bounds
-///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.3 abc1234 linux-x86_64)
+///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.4 abc1234 linux-x86_64)
 ///   report: https://github.com/keirsalterego/tapeout/issues/new
 /// ```
 ///
@@ -971,7 +971,7 @@ fn commit() -> &'static str {
     BLIND.map_or(sha, |(name, _)| name)
 }
 
-/// The one-line build identity: `tapeout 0.1.3 (abc1234, linux-x86_64)`.
+/// The one-line build identity: `tapeout 0.1.4 (abc1234, linux-x86_64)`.
 ///
 /// A judge (or me, reading a bug report) sees three things at a glance:
 /// the crate version, the exact commit (see [`commit`]) and the platform.

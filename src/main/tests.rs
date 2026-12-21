@@ -32,12 +32,12 @@ fn reported(err: &Error, formula: Option<&str>) -> (i32, String) {
     (code, String::from_utf8(buf).unwrap())
 }
 
-/// The smoke job in `release.yml` matches the prefix `tapeout 0.1.3 (`,
+/// The smoke job in `release.yml` matches the prefix `tapeout 0.1.4 (`,
 /// so this pins the exact shape it relies on.
 #[test]
 fn version_line_shape() {
     let line = version_line();
-    assert!(line.starts_with("tapeout 0.1.3 ("), "{line}");
+    assert!(line.starts_with("tapeout 0.1.4 ("), "{line}");
     assert!(line.ends_with(')'), "{line}");
 }
 
@@ -412,7 +412,7 @@ fn report_exit_2_has_repro_line() {
     ]);
     let lvs = Error::Lvs("structural: cell 0 (ND2) pin A: expected net a, found net b".into());
     let build = format!(
-        "(tapeout 0.1.3 {} {}-{})",
+        "(tapeout 0.1.4 {} {}-{})",
         commit(),
         std::env::consts::OS,
         std::env::consts::ARCH
@@ -449,7 +449,7 @@ fn report_exit_2_has_repro_line() {
 #[test]
 fn internal_error_lines_format() {
     let build = format!(
-        "(tapeout 0.1.3 {} {}-{})",
+        "(tapeout 0.1.4 {} {}-{})",
         commit(),
         std::env::consts::OS,
         std::env::consts::ARCH

@@ -135,7 +135,7 @@ failed: case 0 'c&b': layout edits caught or harmless
 verify: FAIL
 error: verify failed; the 'failed:' line above says where
   this is a bug in tapeout, not in anything you typed
-  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.3 blind-lvs linux-x86_64)
+  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.4 blind-lvs linux-x86_64)
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
@@ -205,7 +205,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input, a
 
 ## Evidence
 
-Measured at commit `d281a31` on my laptop (Linux, x86-64, 16 threads), each with the command that reproduces it, after the gate limit went from 8 to 15; the mutation score is one run at `48fd302`, whose code is the same (the commit after it changed only documentation, the version number and one regression-file formula with the counts it moves). Release v0.1.3 is built from the commit that restamped this section, which changes only documentation. On the older laptop I started on, every time below is about twice as long.
+Measured at commit `d281a31` on my laptop (Linux, x86-64, 16 threads), each with the command that reproduces it, after the gate limit went from 8 to 15; the mutation score is one run at `48fd302`, whose code is the same (the commit after it changed only documentation, the version number and one regression-file formula with the counts it moves). Release v0.1.4 is built from a later commit: since the restamp, only documentation, the version number and verify's time in `--help` (about 4 s, not 1) have changed. On the older laptop I started on, every time below is about twice as long.
 
 - **Tests:** 364 in the default run, 6.4 s after the build: 263 unit tests, 50 CLI tests that run the binary, 14 property and fuzz tests, 10 oracle tests (checks against answers worked out independently), 1 snapshot test, 6 tests of this README and the manifest, and 20 doc tests: `cargo test`. Three more CLI tests need a blind build, one per switch, and CI runs each with its feature.
 - **Coverage:** 98.9% of lines, 98.7% of regions: `cargo llvm-cov --summary-only` (after `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`). CI fails below 97%.
