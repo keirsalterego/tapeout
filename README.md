@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/banner.png" alt="tapeout: formula in, chip out, proof attached. One binary, zero dependencies, Linux, macOS and Windows; beside it, the full adder tapeout drew in the terminal, with DRC, LVS and the factory test all passing." width="100%"></p>
 
+<p align="center"><a href="https://youtu.be/viHqRptGBK4"><b>▶ Watch the 2-minute launch video</b></a></p>
+
 # tapeout
 
 *Code Olympics Winter 2026, Precision lane.* A chip can't be patched after it's made, so chip design checks every layout twice: against its wiring rules and against its schematic. tapeout does both, then checks the checkers.
@@ -290,6 +292,7 @@ I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 
 - **In the two hours after kickoff**, Claude Code agents wrote the stages in parallel from that plan, each in its own git branch, and I reviewed and merged them. That's why the history shows the pipeline working about 90 minutes after kickoff. Every commit is timestamped inside the window.
 - **After that**, the code and tests were written in a single session, and independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each in its own commit, and every finding about what tapeout does got a test (for example `invisible_chars_escaped_in_error_echo`); a finding about wording was fixed in the text it was about.
 - The [book](https://keir.is-a.dev/tapeout/) (source in `docs/book/`) was drafted by an agent from the code and checked against it; its code samples are included from `src/`, so they can't drift.
+- The [launch video](https://youtu.be/viHqRptGBK4) was made with AI tools too. Its voice is AI-generated with Kokoro (the `af_heart` voice, run locally), and I composed it with HyperFrames from vhs recordings of tapeout itself. Every claim it makes is one this README makes.
 
 ## Licence
 
