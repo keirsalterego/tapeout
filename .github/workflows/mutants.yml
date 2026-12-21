@@ -11,6 +11,9 @@ name: mutants
 on:
   push:
     branches: [main]
+    # Only the code or its tests can change a mutant's fate, so a docs-only
+    # push leaves the last run as the answer.
+    paths: ["src/**", "tests/**", "Cargo.toml", "Cargo.lock", ".github/workflows/mutants.yml"]
   workflow_dispatch:
 
 # A newer push makes an older run's numbers stale, so it cancels it.
