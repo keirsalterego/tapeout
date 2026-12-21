@@ -11,7 +11,7 @@ The README is ordered by what a judge does, not by how the code is organised. Co
 The top is the part most judges will read, so it carries the most weight:
 
 - **One paragraph on why this is the Precision lane**, first: a chip can't be patched after it's made, so chip design checks every layout twice, against its wiring rules and against its schematic, and tapeout does both and then checks the checkers.
-- **What a proof means here**: every proof is by exhaustion, at most 16 input rows and every smaller test set tried, and that's why the limits are 4 inputs and 8 gates. I put the limits next to the claim because the limits are what make it true.
+- **What a proof means here**: every proof is by exhaustion, at most 16 input rows and every smaller test set tried, and that's why a design has at most 4 inputs (and up to 15 gates). I put the limits next to the claim because the limits are what make it true.
 - **The quick start**: a `git clone`, one `curl` line that downloads the binary for the judge's machine into the clone, then the running example, `--break swap`, the full adder, `verify`, `cargo test`, and six commands that try to break it, each with a comment saying what it should do.
 
 The six attack commands are there because the Precision lane's judges will try to break the program anyway, and I'd rather they start from the inputs I already know are handled: an empty formula, five inputs, a typographic quote pasted from a document, `-a`, an unclosed bracket, and a constant. Each one exits 1 with an error and a hint, and the three that point at a place in the formula, the empty one, the quote and the bracket, give its column with a caret under it.
@@ -36,7 +36,7 @@ The README's line above the quick start was itself corrected by a review. The fr
 
 ## Evidence, with the commit it was measured at
 
-The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score (all 1,315 mutants that compile caught, in the run at `30e1a03`), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 113 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
+The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score (all 1,315 mutants that compile caught, in the run at `30e1a03`), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 221 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
 
 The numbers carry the commit they were measured at, `30e1a03` for all of them, the mutation score included, one 28-minute run, because the code kept moving between measurements. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
 

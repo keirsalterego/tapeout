@@ -17,9 +17,13 @@ a & (b | ~b)
 ~(a&a)^b
 # XOR's tie rule inverts the right operand
 ~(a^b)
-# the widest and deepest single-output design in 8 gates: 8 XORs in a
-# chain, 78 tiles wide
+# the widest and deepest single-output design the old 8-gate limit
+# allowed: 8 XORs in a chain, 78 tiles wide
 a^b^c^d^a^b^c^d^a
+# and the widest and deepest the 15-gate limit allows: 15 XORs in a chain,
+# the four-input parity (each input an odd number of times, so it isn't a
+# constant or a wire)
+a^b^c^d^a^b^c^d^a^b^c^d^a^b^a^b
 # majority: 6 gates on a 43×21 die, one row taller than the chain's
 y = a&b | a&c | b&c
 # digits and underscores in names

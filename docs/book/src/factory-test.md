@@ -33,7 +33,7 @@ A stem by its net (`a/0`, `n3/1`, `out/0`), a branch by its cell and pin (`c1.A/
 
 The list is built on the netlist LVS rebuilt from the metal, not the one synthesis meant, so the test is for the chip as drawn. LVS has already proved the two are equal, so nothing changes except where the trust comes from.
 
-The limits bound the list. At most 4 inputs and 8 gates make at most 12 nets, so 24 stem faults, and at most 16 gate inputs, so 32 branch faults: 56 at most, which is why one row's caught faults fit in a 64-bit word.
+The limits bound the list. At most 4 inputs and 15 gates make at most 19 nets, so 38 stem faults, and at most 30 gate inputs, so 60 branch faults: 98 at most, which is why one row's caught faults fit in a 128-bit word.
 
 ## All 16 rows at once
 
@@ -79,7 +79,7 @@ cov[0] = no faults
 cov[m] = cov[m without its lowest row] | row_cov[lowest row of m]
 ```
 
-Clearing the lowest set bit, `m & (m - 1)`, always gives a smaller number, so each entry is one OR with an entry already filled in. The table is at most 65,536 `u64`s, 512 KiB. Then it takes the mask with the fewest rows that catches every catchable fault, and among equals the smallest mask, so the answer is the same on every run. The `unwrap_or(usize::MAX)` at the end of the search is never used: the set of every row always catches everything catchable, so the search can't come back empty. I still had to give it a value, and I chose every bit set, which reads as "every row", a test set that is too big but never wrong. For the running example that rule picks `000` as the fourth test, out of the three the crash course found.
+Clearing the lowest set bit, `m & (m - 1)`, always gives a smaller number, so each entry is one OR with an entry already filled in. The table is at most 65,536 `u128`s, 1 MiB. Then it takes the mask with the fewest rows that catches every catchable fault, and among equals the smallest mask, so the answer is the same on every run. The `unwrap_or(usize::MAX)` at the end of the search is never used: the set of every row always catches everything catchable, so the search can't come back empty. I still had to give it a value, and I chose every bit set, which reads as "every row", a test set that is too big but never wrong. For the running example that rule picks `000` as the fourth test, out of the three the crash course found.
 
 The `tests` line prints the rows in ascending order, each written with the inputs in their listed order, leftmost. Row numbers put `a` in the lowest bit, so `101` (a = 1, b = 0, c = 1) is row 5 and comes before `011`, row 6. `atpg_rows_use_input_a_as_bit_0` pins the bit order: the one row that catches `a & ~b` stuck at 0 is row 1, a = 1 b = 0, so it prints as `10`, never `01`.
 

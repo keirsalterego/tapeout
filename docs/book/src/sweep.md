@@ -76,7 +76,7 @@ DANGLING is the biggest bucket. DRC uses that rule for two things: a side bit th
 You don't need Rust to run a sweep. `tapeout verify`, two chapters on, sweeps 20 of its random layouts, spread across the sizes, with this sweep and with LVS's own, below. The count is both together:
 
 ```text
-  layout edits caught or harmless    20911/20911 on 20 layouts
+  layout edits caught or harmless    36011/36011 on 20 layouts
 ```
 
 ## Why the LVS bucket is always zero
@@ -91,7 +91,7 @@ That's good news about DRC and bad news about the sweep: it can't tell a working
 
 For every pair of sink pins (each cell's inputs and the die's output pins) that carry different nets, it swaps their labels, routes the placement as if it were true, and signs the result off against the real design and netlist. `swaps` lists the pairs, each sink with the sinks listed before it, so every pair comes up once. The drivers keep their labels: crossed inputs are the mistake that happens in practice, and the one `--break swap` plants. `--break swap` takes its swap from the same list (`swap_site`, in the `--break` chapter), so the one fault a user sees planted is one this sweep shows is always caught. Every swap must be caught. DRC catching one is fine, because a label moved somewhere the router has no track for can leave metal DRC objects to. A swap that passes every check is a miss: there's no harmless bucket here, which is why the loop hands `count` a closure that always answers `false`.
 
-`relabel_sweep_is_always_caught` runs it on the six examples, the full adder and 200 generated designs, and requires 0 missed, more than 150 designs actually run, and more than half the catches made by LVS, so the sweep really does exercise it. It also pins the tally the README quotes: 6,149 swaps on 179 designs, 3,322 caught by LVS and 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed. When I added it in commit `06d1c6f` it was 6,090 swaps, also with none missed. Most of the LVS catches land on the structural check, which refuses a chip wired to the wrong labels even when its truth table still matches. Swap a NAND's two inputs and the function is the same; LVS still names the pin and adds that the functional check passes. Where the swap does change the function, LVS names the pin and then the wrong row.
+`relabel_sweep_is_always_caught` runs it on the six examples, the full adder and 200 generated designs, and requires 0 missed, more than 150 designs actually run, and more than half the catches made by LVS, so the sweep really does exercise it. It also pins the tally the README quotes: 15,404 swaps on 184 designs, 8,845 caught by LVS and 6,559 by DRC (1,007 SHORT, 717 OPEN, 4,835 OBSTRUCTION), 0 missed. When I added it in commit `06d1c6f` it was 6,090 swaps, and 6,149 before the gate limit went from 8 to 15, both with none missed. Most of the LVS catches land on the structural check, which refuses a chip wired to the wrong labels even when its truth table still matches. Swap a NAND's two inputs and the function is the same; LVS still names the pin and adds that the functional check passes. Where the swap does change the function, LVS names the pin and then the wrong row.
 
 ## What the sweep doesn't cover
 

@@ -150,7 +150,7 @@ jobs:
         run: |
           out=$("$BIN" --version)
           echo "$out"
-          case "$out" in "tapeout 0.1.2 ("*) ;; *) echo "unexpected --version output"; exit 1 ;; esac
+          case "$out" in "tapeout 0.1.3 ("*) ;; *) echo "unexpected --version output"; exit 1 ;; esac
       - name: The hero formula (full releases)
         if: ${{ !contains(github.ref_name, '-rc') }}
         run: |

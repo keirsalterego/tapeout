@@ -21,17 +21,21 @@ These are the limits a user meets. tapeout checks the length before anything els
 
 Everything tapeout says about a design is proved by exhaustion. Not "I sampled some inputs and they looked fine", but "I tried every input". With n inputs there are 2^n input patterns, so 4 inputs means 16. LVS compares the layout with the formula on every pattern. Fault simulation runs every stuck wire against every one of them. (A stuck wire, or stuck-at fault, is a wire that's permanently 0 or permanently 1; the crash course explains them properly.)
 
-The hardest exhaustive job is the factory test: find the fewest input patterns that catch every stuck wire that can be caught, and prove that no smaller set does it. My plan for that is direct. For every subset of the input patterns, work out which faults it catches, then take the smallest subset that catches them all. With 16 patterns there are 2^16 = 65,536 subsets. Storing one 64-bit word per subset takes 512 KiB, which is small and quick to fill. With a fifth input there would be 32 patterns and 2^32 = 4,294,967,296 subsets, and the same table would need 32 GiB. This exact search stops being quick as soon as a fifth input arrives, so the limit is 4.
+The hardest exhaustive job is the factory test: find the fewest input patterns that catch every stuck wire that can be caught, and prove that no smaller set does it. My plan for that is direct. For every subset of the input patterns, work out which faults it catches, then take the smallest subset that catches them all. With 16 patterns there are 2^16 = 65,536 subsets. Storing one 64-bit word per subset takes 512 KiB, which is small and quick to fill (128-bit words since the gate limit went to 15, so 1 MiB). With a fifth input there would be 32 patterns and 2^32 = 4,294,967,296 subsets, and the same table would need 32 GiB. This exact search stops being quick as soon as a fifth input arrives, so the limit is 4.
 
-### Why 8 gates
+### Why 8 gates, and then 15
+
+This is the limit I planned, and it held until the review panel after submission named it as the entry's main weakness: one reviewer's first formula needed 11 gates. Nothing that makes a pass a proof needed 8, so the limit is now 15, for the reason at the end of this section. The plan said:
 
 Eight gates buys a similar guarantee for the fault list. Each gate has at most two inputs. With 4 input wires and 8 gate outputs, a design has at most 12 nets (a net is one connected wire), and each net can be stuck at 0 or at 1, so there are at most 24 faults on whole nets. Where a net feeds more than one place, each branch can be stuck on its own as well, and 8 gates have at most 16 input pins, which adds at most 32 branch faults. That's 56 faults at most, so the set of faults one input pattern catches fits in a single 64-bit word. It's also why the subset table above needs only one word per entry.
+
+At 15 gates the same count gives at most 19 nets and 30 input pins, so 98 faults, which fit one 128-bit word. 15 is the most that keeps the factory test's verdict line within 80 columns: `ATPG  pass  factory test: 16 tests catch all 98 catchable stuck wires; no 15 can` is exactly 80, and 16 gates could make 104 faults, one column more. Each output still needs a gate of its own, so a design can have 15 outputs, and the simulators' output words went from 8 bits to 16 (`fifteen_outputs_each_keep_their_bit`).
 
 ### Why the length and depth limits
 
 These two protect the program from hostile input rather than from big designs.
 
-Length is checked before anything else, so a 30,000-byte argument is turned away without being parsed. 256 bytes is plenty for 4 inputs and 8 gates. The limit counts bytes, not characters: `é` takes two bytes in UTF-8, so 129 of them already come to 258 bytes, over the limit.
+Length is checked before anything else, so a 30,000-byte argument is turned away without being parsed. 256 bytes is plenty for 4 inputs and 8 gates, and still fits 15 one-gate outputs with 8-character names written without spaces. The limit counts bytes, not characters: `é` takes two bytes in UTF-8, so 129 of them already come to 258 bytes, over the limit.
 
 Depth is about the stack. The parser I'm planning is recursive descent, which means each `(`, `~` or `!` is one function call deeper than the last. The parser counts its depth and stops at 32 before it recurses any further, so the recursion never goes deeper than 32 levels, whatever the input. One planned test feeds it 255 `~` in a row, the deepest nesting a 256-byte formula can hold, and that test has to pass on Windows, which gives the main thread a smaller stack (1 MB by default) than Linux and macOS usually do.
 

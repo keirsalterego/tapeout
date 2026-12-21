@@ -26,7 +26,7 @@ formula → parse → synth → place → route → extract → drc → lvs → 
 
 Each stage is one Rust module, and the program uses nothing outside the Rust standard library.
 
-The name comes from the last step of chip design, tape-out, when a finished design is handed over to be made. tapeout stops well short of that: it ends at a checked layout on a grid, not a file a factory could use. It is also small on purpose, at most 4 inputs and 8 gates, so that every check can try every case. The chapter on my rules explains why I chose those limits.
+The name comes from the last step of chip design, tape-out, when a finished design is handed over to be made. tapeout stops well short of that: it ends at a checked layout on a grid, not a file a factory could use. It is also small on purpose, at most 4 inputs and 15 gates, so that every check can try every case. The chapter on my rules explains why I chose those limits.
 
 ## The running example
 

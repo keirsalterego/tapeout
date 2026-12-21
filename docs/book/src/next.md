@@ -12,7 +12,7 @@ That gives up "the fewest gates for this tree", which the program can claim toda
 
 ## 2. Smaller dies
 
-The router gives every wire private tracks, so it can't fail, and the cost is width: up to 78 tiles for a deep design. The routing chapter rejected a maze router and the left-edge channel router because each brings a way to fail. I'd keep the private-track router as the fallback that always works, and add a pass after it that only ever makes the layout smaller: try to merge two tracks whose nets never overlap vertically into one, and keep the merge only if the result still passes DRC and LVS. Every merged layout would still be checked by the same independent checkers, so a compaction bug would be caught the same way a router bug is. Routing still couldn't fail, because the uncompacted layout is always there to fall back on.
+The router gives every wire private tracks, so it can't fail, and the cost is width: up to 141 tiles for a deep design. The routing chapter rejected a maze router and the left-edge channel router because each brings a way to fail. I'd keep the private-track router as the fallback that always works, and add a pass after it that only ever makes the layout smaller: try to merge two tracks whose nets never overlap vertically into one, and keep the merge only if the result still passes DRC and LVS. Every merged layout would still be checked by the same independent checkers, so a compaction bug would be caught the same way a router bug is. Routing still couldn't fail, because the uncompacted layout is always there to fall back on.
 
 ## 3. More fault models
 

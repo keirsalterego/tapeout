@@ -112,7 +112,7 @@
 //!
 //! The hero fits a classic 80 × 24 terminal, and every design the README
 //! shows fits 80 × 40. A deep random design can be wider than 80 columns
-//! (a die reaches 78 tiles, plus the labels); I don't shrink or fold the
+//! (a die reaches 141 tiles, plus the labels); I don't shrink or fold the
 //! drawing to hide that, it's one of the README's known limits.
 //!
 //! # What the rest of the crate can rely on
@@ -384,7 +384,7 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 /// trailing spaces into a README or a snapshot file.
 ///
 /// Each tile looks through the cells once, so the time is O(w · h · cells):
-/// the widest die the property tests build is 78 tiles and the tallest 37,
+/// the widest die the property tests build is 141 tiles and the tallest 43,
 /// with at most 15 cells, so a drawing takes well under a millisecond.
 #[must_use]
 pub fn die(n: &Netlist, l: &Layout, marks: &[(usize, usize)], color: bool) -> String {

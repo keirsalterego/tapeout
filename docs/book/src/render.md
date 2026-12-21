@@ -96,7 +96,7 @@ The input names stand to the left, right-aligned so each ends one space from its
 
 The outline came late. In the first version the wires floated in the terminal with nothing to say where the die ended, and a review agent read the drawing as a wiring diagram rather than a chip. Commit `34c769d` added the double-line outline. It uses `╔═╗║╚╝` because single lines already mean metal, it's dimmed in colour so it frames the wires without competing with them, and it isn't part of the grid: no tile lies under it. With it, the input and output pins sit on the die's edge the way pads do on a real die.
 
-The cost is O(w · h · cells), since each tile looks through the cells once. The widest die the property tests build is 78 tiles and the tallest 37, with at most 8 cells, so that's a few thousand checks and well under a millisecond. I didn't build an index of which tile belongs to which cell, because there's nothing to save.
+The cost is O(w · h · cells), since each tile looks through the cells once. The widest die the property tests build is 141 tiles and the tallest 43, with at most 15 cells, so that's a few thousand checks and well under a millisecond. I didn't build an index of which tile belongs to which cell, because there's nothing to save.
 
 ## Colour that can't leak
 
@@ -127,7 +127,7 @@ Each line's wording lives in one small function with a test that compares it cha
 - **The verdict is a word, never a `✓`.** A word survives every font, a pipe into a file and a screen reader, and `grep pass` finds it. `verdict` pads the check name to 6 columns, so the three messages start in the same column.
 - **The test patterns read left to right in input order.** The tests line prints `011` for row 6, a = 0, b = 1, c = 1. That's the reverse of how 6 is written in binary, `110`, on purpose: each pattern lines up under `tests (a b c):`, so a reader can read each column as one input. `tests_line` also sorts the rows it's given, so the line is the same however the set was found. `tests_line_orders_rows_and_bits` pins both: it hands the rows over out of order and expects `000 101 011 111`.
 - **Long lines wrap at 80 columns.** The tests line and the redundant line can grow: all 16 patterns of a 4-input design take 96 columns. `wrap` breaks before any word that would end past column 80 and indents the rest by two spaces. Greedy filling is enough, because the words are short and all the same kind. `long_lines_wrap_at_80_columns` checks both lines, including the redundant line you saw in the factory-test chapter for `a | ~a`.
-- **The verdict lines never wrap.** The longest possible ATPG line, 16 tests and 56 stuck wires, is exactly 80 columns with its `ATPG  pass  ` prefix (`atpg_verdict_word_for_word`), and the full adder's is 78. The property `verdict_lines_fit_80_cols` checks every accepted random design too.
+- **The verdict lines never wrap.** The longest possible ATPG line, 16 tests and 98 stuck wires, is exactly 80 columns with its `ATPG  pass  ` prefix (`atpg_verdict_word_for_word`), and the full adder's is 78. The property `verdict_lines_fit_80_cols` checks every accepted random design too.
 - **`--break` lines fold.** Its lines name nets, and with 8-character names a short's DRC line, a swap's LVS line and its `planted:` line run to 86, 88 and 88 columns on the design the test below uses. `render_break` sends every one through the same `wrap`, indented 15 so the rest sits under the message column, where the swap's functional failure, in brackets, already goes. A line that fits comes back unchanged, so with short names nothing moves. `break_verdict_lines` runs all four kinds on such a design and checks where the swap's LVS line folds.
 
 The test `key_line_under_die` checks the order from the other end: the line right after the die's last row is the exact key line, 75 columns, and nothing above it contains a `:`. Every note, tests line and verdict has a colon, so none of them can have crept above the key.
@@ -146,7 +146,7 @@ It's the same `die` with a list of `marks`: one tile for a short, an open or a s
 
 The README says the picture is drawn from the same grid the checkers read, tile for tile. That's a strong claim about a picture, and one test holds it, `render_matches_grid`:
 
-- It renders the die for the fixtures and 300 random netlists shaped like synthesis's output: 1 to 4 inputs, 1 to 8 gates of every kind, and one or two outputs.
+- It renders the die for the fixtures and 300 random netlists shaped like synthesis's output: 1 to 4 inputs, 1 to 15 gates of every kind, and one or two outputs.
 - It reads every character over the die back into (M1, M2, via) with a decoding table of its own, written in the test, not with the renderer's `glyph`. A via decodes as both layers too, since the router only drills a via where its net has metal on both.
 - It compares the result with the grid, tile by tile. A cell-body tile with no metal must hold art, which decodes to nothing; every other tile must decode to exactly its own occupancy.
 - It checks the outline sits outside every tile, and that each label column holds exactly its pin's net name.
@@ -159,7 +159,7 @@ If the renderer ever drew a wire where there's no metal, or skipped one where th
 
 A drawing that wraps is useless, so the sizes are tested too. `hero_fits_one_screen` checks that the running example's whole output fits a classic 80 × 24 terminal: 11 rows of die, the 2 outline rows, and 5 lines under it, 18 lines in all. `showcase_fits_80x40` checks the six examples and every design the README builds, eleven of them, the full adder included, against 80 × 40.
 
-Not every design fits 80 columns. The private-track router pays for its guarantee in area, and a deep random design can be 78 tiles wide, which is past 80 columns once the labels and the outline are added. I don't shrink or fold the drawing to hide that: it's one of the README's known limits, and the property test that routes every generated design prints the widest die it saw.
+Not every design fits 80 columns. The private-track router pays for its guarantee in area, and a deep design can be 141 tiles wide, which is past 80 columns once the labels and the outline are added. I don't shrink or fold the drawing to hide that: it's one of the README's known limits, and the property test that routes every generated design prints the widest die it saw.
 
 ## Snapshots, and what they're for
 

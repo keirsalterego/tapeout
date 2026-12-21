@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/banner.png" alt="tapeout: formula in, chip out, proof attached. One binary, zero dependencies, Linux, macOS and Windows; beside it, the full adder tapeout drew in the terminal, with DRC, LVS and the factory test all passing." width="100%"></p>
 
-<p align="center"><a href="https://youtu.be/viHqRptGBK4"><b>▶ Watch the 2-minute launch video</b></a><br><sub>recorded at v0.1.1; its numbers (357 tests, 1,297 mutants) are older than the re-measured ones under <a href="#evidence">Evidence</a></sub></p>
+<p align="center"><a href="https://youtu.be/viHqRptGBK4"><b>▶ Watch the 2-minute launch video</b></a><br><sub>recorded at v0.1.1, when the gate limit was 8; its numbers (357 tests, 1,297 mutants) are older than the re-measured ones under <a href="#evidence">Evidence</a></sub></p>
 
 # tapeout
 
@@ -8,7 +8,7 @@
 
 Type a logic formula. Get a chip layout, a machine-checked proof that the wiring computes your formula, and the smallest factory test that catches every stuck wire that can change the answer.
 
-Every proof here is by exhaustion: I check every input row, 16 at most, and try every smaller test set. That's why the limits are 4 inputs and 8 gates.
+Every proof here is by exhaustion: I check every input row, 16 at most, and try every smaller test set. That's why a design has at most 4 inputs; it can have up to 15 gates.
 
 One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use. How each stage works, with its code, is in [the book](https://keir.is-a.dev/tapeout/).
 
@@ -48,7 +48,7 @@ On Windows, from a terminal (double-clicking a console app only flashes a window
 
 Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula, and its checkers work every connection out again from the drawn metal alone (test: `extracted_netlist_equals_the_netlist_laid_out`).
 
-tapeout takes at most 4 inputs, 8 gates, 256 bytes, names of up to 8 characters and nesting 32 deep (tests: `rejects_five_inputs`, `dp_gate_counts`, `len_256_accepted_257_rejected`, `ident_9_chars_rejected`, `rejects_too_deep`). See [Why the limits](#why-the-limits).
+tapeout takes at most 4 inputs, 15 gates, 256 bytes, names of up to 8 characters and nesting 32 deep (tests: `rejects_five_inputs`, `gate_limit_is_fifteen`, `len_256_accepted_257_rejected`, `ident_9_chars_rejected`, `rejects_too_deep`). See [Why the limits](#why-the-limits).
 
 | Check | In plain words |
 |---|---|
@@ -135,7 +135,7 @@ failed: case 0 'c&b': layout edits caught or harmless
 verify: FAIL
 error: verify failed; the 'failed:' line above says where
   this is a bug in tapeout, not in anything you typed
-  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.2 blind-lvs linux-x86_64)
+  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.3 blind-lvs linux-x86_64)
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
@@ -173,7 +173,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input, a
 | 30,000 bytes | formula is 30000 bytes; the limit is 256 | `huge_arg` |
 | 257 bytes; 128 `é` (256 bytes) | too long; within the byte limit, then refused at column 1, since `é` isn't a name character | `len_256_accepted_257_rejected`, `len_counts_bytes_not_chars` |
 | 33 nested `(`, 255 `~` | nesting deeper than 32, no stack overflow (Windows too) | `rejects_too_deep`, `deep_unary_chain` |
-| 5 inputs; 13 gates | the limit is 4; too large: 13 gates (max 8) | `rejects_five_inputs`, `dp_gate_counts` |
+| 5 inputs; 16 gates | the limit is 4; too large: 16 gates (max 15) | `rejects_five_inputs`, `gate_limit_is_fifteen` |
 | **Ambiguous** | | |
 | `a \| b & c` | `a \| (b & c)`: `~` binds tightest, then `&`, `^`, `\|` | `parses_precedence` |
 | `tapeout verify` vs `tapeout -- verify`, `tapeout --no-color verify 20` | the command vs. the formula `verify`; after a flag, a hint to put it first | `verify_word_after_double_dash_is_expression` |
@@ -197,7 +197,7 @@ Every row below is a test. A user error exits 1 and says how to fix the input, a
 - No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice (test: `no_gate_sharing`).
 - The truth-table refusal is the command line's. Synthesis refuses only what folding finds, so the library's `run` still builds `a | ~a` as two gates and `a & a` as one, with a note that the output never changes or always equals input a: those chips are where ATPG's redundant faults get tested (tests: `rejects_constant`, `constant_output_note`, `wire_by_logic_note`).
 - Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (stuck at 0 and stuck at 1 on every net, and on every fan-out branch, each extra place a net is read) on this netlist, not for the formula in general (test: `fanout_branches_listed`).
-- Dies are larger than a search router's, because every wire gets private tracks: a deep random design can be 78 tiles wide and an 8-output one 37 tall, more than a terminal's 80 × 40. The designs on this page fit (test: `showcase_fits_80x40`).
+- Dies are larger than a search router's, because every wire gets private tracks: a deep design can be 141 tiles wide (15 XORs in a chain) or a random one 43 tall, more than a terminal's 80 × 40. The designs on this page fit (test: `showcase_fits_80x40`).
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency (test: `half_links_and_wrong_way_bits_never_connect`).
 - A closed stdout (`>&-`) behaves like `> /dev/null`: Rust's runtime reopens a closed standard stream on `/dev/null` before `main` runs, so there's no error to report (test: `closed_stdout_behaves_like_dev_null`).
 
@@ -210,11 +210,11 @@ Measured at commit `30e1a03` on my laptop (Linux, x86-64, 16 threads), each with
 - **Tests:** 363 in the default run, 1.8 s after the build: 262 unit tests, 50 CLI tests that run the binary, 14 property and fuzz tests, 10 oracle tests (checks against answers worked out independently), 1 snapshot test, 6 tests of this README and the manifest, and 20 doc tests: `cargo test`. Three more CLI tests need a blind build, one per switch, and CI runs each with its feature.
 - **Coverage:** 98.9% of lines, 98.8% of regions: `cargo llvm-cov --summary-only` (after `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`). CI fails below 97%.
 - **Mutation testing:** cargo-mutants made 1,390 small changes to the code at commit `30e1a03`, and the tests caught all 1,315 that compile: 100% (3 of them by hanging in a loop, which counts as caught). Earlier runs left survivors: real gaps, each now tested, and mutants that computed the same thing as the code, which I rewrote away rather than tell the tool to skip (the book's properties chapter lists them). About 28 minutes, after `cargo install cargo-mutants`: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`. Every mutant of that run and what happened to it: [`docs/evidence/mutants-30e1a03.txt`](docs/evidence/mutants-30e1a03.txt).
-- **The corruption sweep:** 5,615 single edits on 8 layouts (the six example formulas in `src/generate.rs`, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by a second extractor, written separately with union-find, 0 missed (`cargo test sweep_breakdown -- --nocapture`). The larger run CI makes on every push: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
-- **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of sink pins (cell inputs and die outputs) with different nets swaps labels before routing. 6,149 swaps on 179 designs: 3,322 caught by LVS, 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
-- **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 20,911 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.6 s with the static release binary (v0.1.2), 1.0 s built from source with `cargo build --release`: `tapeout verify`.
+- **The corruption sweep:** 5,615 single edits on 8 layouts (the six example formulas in `src/generate.rs`, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by a second extractor, written separately with union-find, 0 missed (`cargo test sweep_breakdown -- --nocapture`). The larger run CI makes on every push: 377,877 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
+- **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of sink pins (cell inputs and die outputs) with different nets swaps labels before routing. 15,404 swaps on 184 designs: 8,845 caught by LVS, 6,559 by DRC (1,007 SHORT, 717 OPEN, 4,835 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
+- **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 36,011 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.6 s with the static release binary (v0.1.2), 1.0 s built from source with `cargo build --release`: `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused. The command line also refuses by truth table: of the 2,565 it refuses 1,524, exactly those whose table is all 0s, all 1s or one input's (`refuse_trivial_is_exactly_the_trivial_tables`). All three run with `cargo test --release --test oracles -- --include-ignored --nocapture`.
-- **Routing can't fail:** every one of the 434 designs the property tests build (`tests/regressions.txt`, designs with 1 to 8 outputs that once broke something, then the generated cases) routes and passes, in 113 die sizes, from 11×6 up to 78 tiles wide (78×20) and 37 tiles tall (17×37): `cargo test --test properties prop_always -- --nocapture`.
+- **Routing can't fail:** every one of the 467 designs the property tests build (`tests/regressions.txt`, designs with 1 to 8 outputs that once broke something, then the generated cases) routes and passes, in 221 die sizes, from 11×6 up to 141 tiles wide (141×27) and 43 tiles tall (72×43): `cargo test --test properties prop_always -- --nocapture`.
 - **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, 32 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored --nocapture`.
 - **Same output on every OS:** the output of this page's designs is byte-identical on Linux, macOS and Windows (test: `snapshots_match`, run on all three in CI).
 
@@ -262,7 +262,7 @@ Each choice, and what it cost:
 
 ## Why the limits
 
-At most 4 inputs keep every proof exhaustive: 2^4 = 16 rows, so LVS checks every row of every output, and the minimum factory test is found by trying every subset of rows (2^16 of them) rather than by a heuristic. Above 4 inputs that search stops being instant. The 8-gate limit keeps every fault list within one 64-bit word (56 faults at most) and every die small enough to draw in a terminal. The 256-byte limit is far above what 4 inputs and 8 gates need with short names (8 one-gate outputs with 8-character names come to 239 bytes, so write those without spaces), and it turns away a 30 KB argument before reading a character. (tests: `rejects_five_inputs`, `huge_arg`, `len_256_accepted_257_rejected`, `eight_outputs_with_long_names_fit`)
+At most 4 inputs keep every proof exhaustive: 2^4 = 16 rows, so LVS checks every row of every output, and the minimum factory test is found by trying every subset of rows (2^16 of them) rather than by a heuristic. Above 4 inputs that search stops being instant: 5 inputs make 2^32 subsets. The gate limit was 8 until the review panel after submission called it the entry's main weakness; 15 is the most that keeps the factory test's verdict within 80 columns, since 15 gates make at most 98 stuck wires and 16 could make 104, and the fault list fits one 128-bit word. The 256-byte limit fits 15 one-gate outputs with 8-character names written without spaces (239 bytes), and it turns away a 30 KB argument before reading a character. (tests: `rejects_five_inputs`, `gate_limit_is_fifteen`, `huge_arg`, `len_256_accepted_257_rejected`, `eight_outputs_with_long_names_fit`)
 
 ## What already exists
 

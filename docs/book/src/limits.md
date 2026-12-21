@@ -92,11 +92,11 @@ A wire by logic goes the same way: `a & a` gets the error `a & 1` gets. Until th
 
 ## Big dies
 
-The router gives every wire private tracks, which is why it can't fail, and the cost is area. The running example is 23 tiles wide for two gates. A deep random design can be up to 78 tiles wide, which with the frame and pin names is wider than an 80-column terminal: the README's Evidence puts the 434 designs the property tests build, the regression file's and then the generated ones, in 113 die sizes, from 11×6 up to 78 tiles wide and 37 tiles tall. The designs the README and this book show all fit 80 × 40 (`showcase_fits_80x40`), but a judge who types a deep formula will get a picture wider than some terminals.
+The router gives every wire private tracks, which is why it can't fail, and the cost is area. The running example is 23 tiles wide for two gates. A deep design can be up to 141 tiles wide, which with the frame and pin names is wider than an 80-column terminal: the README's Evidence puts the 467 designs the property tests build, the regression file's and then the generated ones, in 221 die sizes, from 11×6 up to 141 tiles wide and 43 tiles tall. The designs the README and this book show all fit 80 × 40 (`showcase_fits_80x40`), but a judge who types a deep formula will get a picture wider than some terminals.
 
 ## The limits, and why they are where they are
 
-At most 4 inputs, 8 gates and 256 bytes. These aren't arbitrary. 4 inputs means at most 16 rows, so LVS checks every row and ATPG tries every one of the 2^16 subsets of rows; at 5 inputs that's 2^32 subsets, too many to try, and "minimal" would need a different exact method to stay a proof (the last chapter says which). 8 gates keeps every fault list inside one 64-bit word and almost every die within a terminal's width. 256 bytes is far above what 4 inputs and 8 gates need, and turns away a 30 KB argument before reading a character.
+At most 4 inputs, 15 gates and 256 bytes. These aren't arbitrary. 4 inputs means at most 16 rows, so LVS checks every row and ATPG tries every one of the 2^16 subsets of rows; at 5 inputs that's 2^32 subsets, too many to try, and "minimal" would need a different exact method to stay a proof (the last chapter says which). 15 gates keeps every fault list inside one 128-bit word (98 faults at most) and the factory test's verdict within 80 columns; the limit was 8 until the review panel after submission named it as the entry's main weakness. 256 bytes fits 15 one-gate outputs with 8-character names written without spaces, and turns away a 30 KB argument before reading a character.
 
 So a pass covers formulas of that size and nothing bigger. The limits are what make each pass a proof rather than an estimate.
 

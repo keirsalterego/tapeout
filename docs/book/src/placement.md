@@ -2,7 +2,7 @@
 
 Synthesis hands over a netlist: a list of gates and the nets that join them. Before a single wire can be drawn, every gate needs a fixed spot on the die. This chapter builds the stage that chooses those spots, `place`, and sizes the die around them.
 
-On a commercial chip, placement is an optimisation over millions of cells, trading wire length against crowding and timing. I have at most 8 cells, so I can use rules simple enough to check by hand. They have one overriding goal: the router that comes next must never fail. Placement makes sure every routing gap is exactly as wide as the router needs, and no wider.
+On a commercial chip, placement is an optimisation over millions of cells, trading wire length against crowding and timing. I have at most 15 cells, so I can use rules simple enough to check by hand. They have one overriding goal: the router that comes next must never fail. Placement makes sure every routing gap is exactly as wide as the router needs, and no wider.
 
 All the code here is in `src/place.rs`, as of commit `9c5f9d5`. One thing to know before we start: I wrote placement before synthesis existed. So this chapter's tests run on netlists built by hand, following my synthesis rules, the way the crash course built the running example. Synthesis has since merged, and its test `synth_matches_hand_fixtures` checks that it builds every one of those netlists exactly. For `(a&b)|~c` that's two NANDs: `ND2(a, b) → n3`, then `ND2(n3, c) → n4`, where n4 drives the output.
 

@@ -8,7 +8,7 @@ tapeout verify
 
 It draws 10,000 random designs, puts every one through five checks, puts 20 of the layouts through a sixth, the corruption sweep and LVS's own relabel sweep, and prints one verdict. This chapter is about what those six checks are, how the designs are drawn, and why a run can be reproduced from two numbers.
 
-The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `9c5f9d5`. Every output block below was pasted from a build of that commit, except the `blind-lvs` one, which needs the switch added after it; that block is from the build its own test runs.
+The code is in `src/verify.rs`, with the design generator in `src/generate.rs`, as of commit `9c5f9d5`. Every output block below was pasted from a build of commit `48fd302`, which raised the gate limit to 15, except the `blind-lvs` one, which needs the switch added after it; that block is from the build its own test runs.
 
 ## What a run prints
 
@@ -20,10 +20,10 @@ verify  10000 random designs from seed 0x5EED
   LVS structural and functional      10000/10000
   ATPG sound and minimal             10000/10000
   fault injection agrees with ATPG   10000/10000
-  layout edits caught or harmless    20911/20911 on 20 layouts
-  skipped as bad input               1686
-    (851 constant, 553 just a wire, 282 too large)
-verify: PASS  10000 designs · 20911 edits · seed 0x5EED · 1.0 s
+  layout edits caught or harmless    36011/36011 on 20 layouts
+  skipped as bad input               1118
+    (685 constant, 370 just a wire, 63 too large)
+verify: PASS  10000 designs · 36011 edits · seed 0x5EED · TIME_FULL s
 ```
 
 That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 1.6 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
@@ -40,10 +40,10 @@ verify  12 random designs from seed 0x1
   LVS structural and functional      12/12
   ATPG sound and minimal             12/12
   fault injection agrees with ATPG   12/12
-  layout edits caught or harmless    13232/13232 on 12 layouts
-  skipped as bad input               1
-    (1 constant, 0 just a wire, 0 too large)
-verify: PASS  12 designs · 13232 edits · seed 0x1 · 0.2 s
+  layout edits caught or harmless    19623/19623 on 12 layouts
+  skipped as bad input               2
+    (2 constant, 0 just a wire, 0 too large)
+verify: PASS  12 designs · 19623 edits · seed 0x1 · TIME_12 s
 ```
 
 ## The six checks
@@ -72,7 +72,7 @@ failed: case 0 'c&b': layout edits caught or harmless
 verify: FAIL
 error: verify failed; the 'failed:' line above says where
   this is a bug in tapeout, not in anything you typed
-  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.2 blind-lvs linux-x86_64)
+  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.3 blind-lvs linux-x86_64)
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
@@ -120,9 +120,9 @@ The designs come from the same generator the property tests use:
 
 The generator writes text, not syntax trees, so every design goes through the parser exactly as a typed formula would. Three times in four it's one formula of a given size; one time in four it's two named outputs, `p` and `q`, which share input pins, columns and routing gaps, and make LVS and the factory test compare more than one output bit.
 
-Sizes grow across the run, from 1 operator to 8: draw sizes are `1 + accepted · 8 / count`, so in the first eighth of the run every single-output design has one operator and in the last eighth eight, while the two-output designs, a quarter of the draws, get 1 to 4 operators per output wherever they fall. Small first, so if anything is wrong with the simplest cases, the run stops on a design small enough to read.
+Sizes grow across the run, from 1 operator to 15: draw sizes are `1 + accepted · 15 / count`, so in the first fifteenth of the run every single-output design has one operator and in the last fifteenth fifteen, while the two-output designs, a quarter of the draws, get 1 to 7 operators per output wherever they fall. Synthesis makes about one gate per operator, so the last fifteenth reaches the gate limit. Small first, so if anything is wrong with the simplest cases, the run stops on a design small enough to read.
 
-Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; eight operators with XORs can need more than 8 gates. Those are skipped and counted by reason, 1,686 of the 11,686 draws in the default run: 851 constants, 553 bare wires and 282 too large. But only those, and only when the refusal is true. `refusal_holds` checks each one on the formula's own truth table: a constant must hold on every row, a wire must equal its input on every row. A synthesis bug that folded real logic away would fail check 1, not hide in the count. (Too large can't be checked without building the design, so the draw budget below is what catches a flood of those.) `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
+Some draws are refused, and that's correct: `a & 0` folds to a constant and `~~a` to a bare wire, and neither is a chip; fifteen operators with XORs can need more than 15 gates. Those are skipped and counted by reason, 1,118 of the 11,118 draws in the default run: 685 constants, 370 bare wires and 63 too large. But only those, and only when the refusal is true. `refusal_holds` checks each one on the formula's own truth table: a constant must hold on every row, a wire must equal its input on every row. A synthesis bug that folded real logic away would fail check 1, not hide in the count. (Too large can't be checked without building the design, so the draw budget below is what catches a flood of those.) `fair_rejection` is the one definition of a fair refusal, shared with the property tests, and anything else the front end refuses from a generated formula fails check 1. The generator only writes valid syntax over `a` to `d` with names that can't clash, so a parse error from one of its formulas means the parser is wrong.
 
 That rule came out of a review. A review agent I ran to look for silent failures, alongside the three the AI-tools chapter lists, found that `verify` used to skip *every* error as bad input. A parser that started refusing valid formulas would then have shown up only as a slightly larger skipped count, under a PASS. Commit `4103066` narrowed it, and `only_fair_rejections_are_skipped` checks that a parse error, a name clash and a fifth input each fail check 1 rather than being skipped.
 

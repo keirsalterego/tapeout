@@ -161,18 +161,18 @@ One shared inverter would save a gate. I don't share, on purpose, and the README
 Three reasons not to share:
 
 - **The dynamic program is exact because the formula is a tree.** A node's cost is its own gate plus its children's costs, and no two subtrees compete for a gate. Once one gate may feed two places, the best choice at one node depends on choices elsewhere, and covering a graph with shared nodes optimally is NP-hard in general. Classic technology mappers (the programs that choose library cells for a circuit), from Kurt Keutzer's DAGON (1987) on, cut the graph into trees and map each tree with a dynamic program like this one.
-- **The cost is the true size.** The cost computed for a root is exactly the number of gates emitted for it, so the 8-gate limit is checked against the real gate count. `generated_formulas_keep_their_function` compares the two on every random formula synthesis accepts.
+- **The cost is the true size.** The cost computed for a root is exactly the number of gates emitted for it, so the gate limit is checked against the real gate count. `generated_formulas_keep_their_function` compares the two on every random formula synthesis accepts.
 - **Every gate output drives exactly one place.** Only inputs fan out, that is, feed more than one pin. That keeps the circuits simple to test, which matters for the factory-test chapter.
 
 Outputs don't share either: each one is synthesised on its own, over the same input nets.
 
 ## The size limit
 
-After emission, a design that needs more than 8 gates in total is refused. The limit counts the gates synthesis actually emits, after folding and after the cheapest form has been picked, so a formula that looks big but simplifies is fine. `gate_limit_is_eight` checks the edge: `a&b|c&d|a&c|b&d` is exactly 8 gates and accepted, and its complement is 9 and refused. From commit `9c5f9d5`, exit code 1:
+After emission, a design that needs more than 15 gates in total is refused. The limit counts the gates synthesis actually emits, after folding and after the cheapest form has been picked, so a formula that looks big but simplifies is fine. `gate_limit_is_fifteen` checks the edge: `~(a&b|c&d|a&c|b&d|a&d|b&c|a^d)` is exactly 15 gates and accepted, and without its outer NOT it is 16 and refused. The limit was 8 until the review panel after submission; "at least two of a, b, c, d", `a&b|c&d|a&c|b&d|a&d|b&c`, was refused at 13 gates then and builds now. From commit `48fd302`, exit code 1:
 
 ```text
-$ tapeout 'a&b|c&d|a&c|b&d|a&d|b&c'
-error: too large: 13 gates (max 8)
+$ tapeout 'a&b|c&d|a&c|b&d|a&d|b&c|a^d'
+error: too large: 16 gates (max 15)
 hint: drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates
 ```
 
@@ -198,9 +198,9 @@ Synthesis is the stage where a mistake changes what the chip computes, so its te
 
 **A second reading of the spec.** Placement and routing were written before synthesis existed, so their tests needed netlists from somewhere: nine of them, derived by hand from my synthesis rules, gate by gate (the six example formulas, a half adder and the two full adders). Once synthesis merged, `synth_matches_hand_fixtures` required it to build every one of those nine exactly: every gate, every pin order, every net number. They agree on all nine. If a tie rule ever changes, this is where two readings of the spec will disagree.
 
-Two more tables pin specific answers. `dp_gate_counts` lists the gate counts the program must reach: 2 for the running example, 4 for the two-way switch, 6 for majority, 5 for `a&~b|c^d`, and `TooLarge` with 13 gates for the formula above. `preserves_function_examples` compares `simulate` with `eval` on an XOR, a NOR, a four-input mix of NAND, XOR and INV, and the six examples.
+Two more tables pin specific answers. `dp_gate_counts` lists the gate counts the program must reach: 2 for the running example, 4 for the two-way switch, 6 for majority, 5 for `a&~b|c^d`, 13 for "at least two of four", and `TooLarge` with 16 gates for the formula above. `preserves_function_examples` compares `simulate` with `eval` on an XOR, a NOR, a four-input mix of NAND, XOR and INV, and the six examples.
 
-The commit that added synthesis records one more check on the tests themselves: a bug planted in each rule made a test fail, and two rules, the XOR side choice and the exact 8-gate limit, needed one more test each before that was true.
+The commit that added synthesis records one more check on the tests themselves: a bug planted in each rule made a test fail, and two rules, the XOR side choice and the exact gate limit (8 then), needed one more test each before that was true.
 
 At commit `9c5f9d5`, the synthesis module has 22 tests, and all of them pass.
 
