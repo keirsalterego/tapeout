@@ -134,7 +134,7 @@ failed: case 0 'c&b': layout edits caught or harmless
 verify: FAIL
 error: verify failed; the 'failed:' line above says where
   this is a bug in tapeout, not in anything you typed
-  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.1 blind-lvs linux-x86_64)
+  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.2 blind-lvs linux-x86_64)
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
