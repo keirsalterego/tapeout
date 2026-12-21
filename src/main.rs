@@ -1,49 +1,7 @@
 //! The `tapeout` command line: arguments in, bytes and an exit code out.
 //!
-//! I keep this file thin on purpose. The library does all the chip work:
-//! [`tapeout::run`] takes the formula through every stage and hands back a
-//! report or an [`Error`], and [`render`] turns the report into text. The
-//! binary does the four jobs that only a process can do: read the command
-//! line, decide on colour, write to stdout and stderr, and pick the exit
-//! code. Keeping that split means nearly every behaviour here is a plain
-//! function I can unit-test without spawning anything; `tests/cli.rs` only
-//! has to check the plumbing from the outside.
-//!
-//! # Where this sits
-//!
-//! The pipeline, from parsing to rendering, lives in the library (the crate
-//! docs draw it). This file wraps the whole thing: the formula it builds from
-//! the arguments goes into the front of the pipeline, and whatever comes out
-//! the back (a drawing, or an error) leaves through here.
-//!
-//! # The three promises this file keeps
-//!
-//! The Precision lane's judges try hard to break the program, and a command
-//! line is where most of those attempts land. So I hold this file to three
-//! rules, and each has a test:
-//!
-//! 1. **Every mistake gets its exact text, a hint and exit code 1.** The
-//!    one exit 1 without a hint is a bare `tapeout`, which prints the usage
-//!    instead. The texts are fixed and quoted in the README, so the tests
-//!    compare them byte for byte.
-//! 2. **No Rust panic message ever reaches the user.** A `panicked at` line
-//!    and a backtrace hint tell a judge "this program fell over". A panic
-//!    would be a bug in my code, so if one ever happens, my own hook prints
-//!    a short report with a line to reproduce it, and the process exits 2
-//!    (see [`main`]).
-//! 3. **Output problems are handled, not ignored.** A closed pipe
-//!    (`tapeout ... | head -1`) is a normal way for a reader to say "enough",
-//!    so it exits 0. A full disk is a real failure, so it exits 1 with the
-//!    operating system's reason. Nothing is written with `println!`, which
-//!    panics in both cases (see [`emit`]).
-//!
-//! # Two more commands
-//!
-//! `tapeout verify` runs the self-checks built into the binary (see
-//! `tapeout::verify`); it's a command only as the very first word, so no
-//! formula is ever shadowed. `--break KIND` plants a fault and shows which
-//! check catches it (see `tapeout::plant`). A lone `help` or `version` is
-//! read as `--help` or `--version`.
+//! I keep it thin: the library does the chip work, and this file reads the
+//! arguments, picks colour, writes output and chooses the exit code.
 
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Write};
@@ -57,13 +15,8 @@ use tapeout::plant::{KINDS, Kind, kinds_list, plant};
 use tapeout::render::{render, render_break};
 use tapeout::verify::{self, DEFAULT_N, MAX_N, SEED, verify_with};
 
-/// The help text, printed to stdout by `-h`, `--help` or a lone `help`.
-///
-/// I keep it as one literal rather than building it line by line: every
-/// character is fixed, including the column the example descriptions start
-/// at, and a literal is the only form where what I read in the source
-/// is exactly what the user gets. `tests/cli.rs` holds an independent copy
-/// and compares the two.
+/// The help text for `-h`, `--help` or a lone `help`. One literal, so the
+/// source reads exactly as printed; `tests/cli.rs` compares its own copy.
 // ANCHOR: help
 const HELP: &str = concat!(
     "tapeout ",
@@ -101,47 +54,27 @@ examples:
 );
 // ANCHOR_END: help
 
-/// The short usage, printed to stderr when there's no formula and after an
-/// unknown option.
-///
-/// No trailing newline: it's used both as a whole message and in the middle
-/// of one.
+/// The short usage, for a missing formula or an unknown option. No trailing
+/// newline: it's also used in the middle of a message.
 const USAGE: &str = "usage: tapeout '<formula>'      e.g. tapeout '(a&b)|~c'
        tapeout verify  ·  tapeout --help";
 
-/// The first line of the block my panic hook prints.
-///
-/// It says plainly whose fault it is. Someone who just watched a tool fall
-/// over usually assumes they typed something wrong; this line tells them
-/// they didn't, and the lines under it tell them how to report it.
+/// The first line of my panic hook's block: the crash is my bug, not a typo.
 const CRASHED: &str = "internal error: tapeout crashed (a bug in tapeout, not in your formula)";
 
-/// The second line of the block for an error with exit code 2, when tapeout
-/// refused a layout it drew itself.
-///
-/// The first line (from the error's own `Display`) says what the check
-/// found, in chip terms a user may not know. This one says what it means
-/// for them: their formula is fine, the bug is mine, and nothing they could
-/// use came out of the run.
+/// The bug block's second line for a refused layout: the formula is fine.
 const NOT_YOURS: &str = "  this is a bug in tapeout, not in your formula; no layout was accepted";
 
-/// The second line for a failed `verify`, which has no formula of the
-/// user's to absolve: the designs were tapeout's own.
+/// The second line for a failed `verify`, whose designs were tapeout's own.
 const NOT_YOURS_VERIFY: &str = "  this is a bug in tapeout, not in anything you typed";
 
-/// The second line for a planted fault nothing caught. A layout *was*
-/// printed, the damaged one, so [`NOT_YOURS`] would be false here.
+/// The second line for a planted fault nothing caught: a layout *was*
+/// printed, the damaged one, so [`NOT_YOURS`] would be false.
 const NOT_YOURS_BREAK: &str =
     "  this is a bug in tapeout: the fault drawn above got past every check";
 
-/// The formula being run, kept where the panic hook can find it.
-///
-/// A panic hook is a plain function with no access to `main`'s variables,
-/// so anything it wants to print has to sit in a global. I set this once,
-/// right before the pipeline starts, and only read it afterwards; a
-/// `OnceLock` is exactly that shape (set once, read from anywhere) with no
-/// `unsafe` and no mutex to poison. Before it's set, a panic simply has no
-/// formula to show, and the hook leaves the repro line out.
+/// The formula being run, global because a panic hook can't see locals. It's
+/// set once and then only read, so a `OnceLock`: no `unsafe`, no mutex.
 static FORMULA: OnceLock<String> = OnceLock::new();
 
 /// What the command line asked for, once the arguments are read.
@@ -164,37 +97,18 @@ enum Cmd {
         formula: String,
         /// `--no-color` was given at least once.
         no_color: bool,
-        /// A `--` ended the flags, so every word after it is formula text.
-        /// Only the hint for a flag inside the formula reads it.
+        /// A `--` ended the flags; only the flag-in-formula hint reads this.
         dashes: bool,
-        /// `--break KIND`: the kind of fault to plant, or `None` for a
-        /// normal run.
+        /// `--break KIND`: the fault to plant, or `None` for a normal run.
         brk: Option<Kind>,
     },
 }
 
 /// Runs tapeout and turns any panic into exit code 2.
 ///
-/// The real work is in [`cli`]. Around it sit two pieces of safety netting
-/// that do different jobs, and I need both:
-///
-/// - **The panic hook** decides what a panic *prints*. Rust's default hook
-///   writes `thread 'main' panicked at src/route.rs:123:9:` plus a note
-///   about `RUST_BACKTRACE`, which is noise to a user and looks like a
-///   crash, because it is one. Mine prints the bug block instead: what
-///   happened, where in my code, a command that reproduces it and where to
-///   report it. The hook runs at the moment of the panic, before anything
-///   unwinds, which is the only time the panic's location is still known.
-/// - **`catch_unwind`** decides how the process *ends*. Without it, a panic
-///   in `main` exits with code 101, which nobody's script expects. With it,
-///   the unwinding stops here and I return 2, the code the help reserves for
-///   "tapeout rejected its own work".
-///
-/// Neither can catch everything. A stack overflow or an out-of-memory abort
-/// ends the process without unwinding. The one of those an input could
-/// cause, a stack overflow from deep nesting, the parser prevents by
-/// refusing nesting past its limit before it recurses. This also relies on
-/// `panic = "unwind"`, Rust's default, which `Cargo.toml` keeps.
+/// My hook prints the bug block, not Rust's `panicked at` noise, and
+/// `catch_unwind` exits 2, not 101 (it needs the default `panic = "unwind"`).
+/// A stack overflow can't be caught, so the parser caps nesting instead.
 // ANCHOR: main
 fn main() -> ExitCode {
     std::panic::set_hook(Box::new(|info| {
@@ -202,9 +116,7 @@ fn main() -> ExitCode {
             || "an unknown place".to_owned(),
             |l| format!("{}:{}", l.file(), l.line()),
         );
-        // A panic's payload is whatever was passed to `panic!`: a `&str`
-        // for a literal message, a `String` for a formatted one. Anything
-        // else (from `panic_any`) has no text I can show.
+        // `panic!` gives a `&str` or a `String`; `panic_any` may give neither.
         let payload = info.payload();
         let msg = payload
             .downcast_ref::<&str>()
@@ -212,26 +124,17 @@ fn main() -> ExitCode {
             .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
             .unwrap_or("no message");
         let block = internal_error_lines(&at, msg, FORMULA.get().map(String::as_str));
-        // If stderr is gone too, there's nowhere left to say anything; the
-        // exit code 2 from `main` still tells the caller what happened.
+        // If stderr is gone too, the exit code 2 still tells the caller.
         let _ = io::stderr().write_all(block.as_bytes());
     }));
     let code = std::panic::catch_unwind(cli).unwrap_or(2);
-    // `cli` only ever returns 0, 1 or 2, so the fallback can't happen; if a
-    // future code didn't fit a byte, 2 ("a bug in tapeout") would be honest.
+    // `cli` returns 0, 1 or 2; if that ever changed, 2 (a bug) is honest.
     ExitCode::from(u8::try_from(code).unwrap_or(2))
 }
 // ANCHOR_END: main
 
-/// Reads the arguments, does what they ask, and returns the exit code.
-///
-/// All output but the `verify` progress line goes through two functions:
-/// [`emit`] for stdout and [`report`] for stderr. That's what makes the
-/// output rules (closed pipe, full disk, failing stderr) hold everywhere
-/// without being repeated.
-///
-/// The formula goes into [`FORMULA`] before [`tapeout::run`] starts, so a
-/// panic anywhere in the pipeline can name it.
+/// Reads the arguments, does what they ask, and returns the exit code. All
+/// output but `verify`'s progress line goes through [`emit`] or [`report`].
 fn cli() -> i32 {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let run = match parse_args(&args) {
@@ -248,12 +151,8 @@ fn cli() -> i32 {
     };
     let (formula, no_color, brk, dashes) = run;
     let formula = FORMULA.get_or_init(move || formula);
-    // Nothing a user can type makes tapeout panic, so without this switch
-    // the hook and `catch_unwind` in `main` would only ever be read, never
-    // run. `a_panic_prints_the_bug_block_and_exits_2` sets it to watch a
-    // real panic come out as the bug block and exit 2. It's here, after the
-    // formula is stored, so the block can name the formula. Debug builds
-    // only: a release build, the one anybody runs, has no such switch.
+    // No input makes tapeout panic, so this debug-only switch lets a test watch
+    // the hook work. It comes after `FORMULA` is set so the block can name it.
     #[cfg(debug_assertions)]
     if std::env::var_os("TAPEOUT_TEST_PANIC").is_some() {
         panic!("TAPEOUT_TEST_PANIC is set");
@@ -266,13 +165,8 @@ fn cli() -> i32 {
         std::env::var_os("WT_SESSION").is_some(),
         cfg!(windows),
     );
-    // A plain run and a `--break` run fail the same way, so one error path
-    // serves both. Both start with the truth-table refusal: the library
-    // builds `a | ~a` as two gates (see `tapeout::refuse_trivial` for why),
-    // but here it's the same request as `1` and gets the same answer. That
-    // parses the formula twice, here and again in `run` or `plant`; at 256
-    // bytes at most it costs microseconds, and it leaves `run` exactly the
-    // pipeline the oracles test.
+    // `a | ~a` is the same request as `1` and gets the same refusal. Doing it
+    // here costs a second parse but keeps `run` the pipeline the oracles test.
     let done = tapeout::parse::parse(formula)
         .and_then(|d| tapeout::refuse_trivial(&d))
         .and_then(|()| match brk {
@@ -288,23 +182,9 @@ fn cli() -> i32 {
     })
 }
 
-/// `tapeout verify`: runs the designs, prints the report, and returns the
-/// exit code.
-///
-/// At the maximum count a run can take 20 s on a slower laptop, and a
-/// terminal that shows nothing for that long looks hung. So when stderr is
-/// a terminal, I keep one line there that says how far it has got,
-/// rewritten in place with `\r` every [`PROGRESS_EVERY`] designs, and blank
-/// it out before the report prints. Only then: in a pipe or a file the
-/// `\r`s would pile up as junk, and stdout carries the report, which has to
-/// stay exactly what the tests and the README pin. A run shorter than one
-/// interval never draws the line.
-///
-/// This is the one write in `cli` that skips [`emit`] and [`report`] (the
-/// panic hook in `main` is the other, outside it). It's cosmetic: a
-/// progress line that can't be written must not change the exit code, so
-/// its write errors are dropped, and the report after it still goes through
-/// [`emit`] as usual.
+/// `tapeout verify`: runs it, prints the report, returns the exit code. On a
+/// terminal, stderr gets a progress line so a long run doesn't look hung (in
+/// a pipe its `\r`s would be junk). It's cosmetic, so write errors are dropped.
 fn run_verify(count: u64, seed: u64) -> i32 {
     let mut err = io::stderr();
     let every = if err.is_terminal() { PROGRESS_EVERY } else { 0 };
@@ -314,16 +194,11 @@ fn run_verify(count: u64, seed: u64) -> i32 {
 }
 
 /// How often the progress line moves, in designs: about a tenth of a second
-/// of work at release speed, so the line visibly moves and redrawing it
-/// costs nothing. A run shorter than this never draws it.
+/// at release speed, so it visibly moves and redrawing costs nothing.
 const PROGRESS_EVERY: u64 = 1000;
 
 /// Runs the designs, drawing the progress line into `err` every `every`
-/// designs (0: never), and blanks it out at the end if it drew one.
-///
-/// It's apart from [`run_verify`] so a test can hand it a buffer and a short
-/// interval: the real interval only fires on a run too slow for a unit test,
-/// and the real stderr is only a terminal when nobody is testing.
+/// designs (0: never); apart from [`run_verify`] so a test can pass a buffer.
 fn verify_drawing(count: u64, seed: u64, every: u64, err: &mut impl Write) -> verify::Verification {
     let mut drew = false;
     let v = verify_with(count, seed, every, |done| {
@@ -331,29 +206,20 @@ fn verify_drawing(count: u64, seed: u64, every: u64, err: &mut impl Write) -> ve
         err.write_all(progress_line(done, count).as_bytes()).ok();
     });
     if drew {
-        // Spaces over the longest line this run can draw, then back to the
-        // start, so the report begins on a clean line. Spaces rather than
-        // the erase-line escape, which a few Windows consoles print as text.
+        // Spaces, not the erase-line escape: some Windows consoles print it.
         let blank = " ".repeat(progress_line(count, count).len() - 1);
         err.write_all(format!("\r{blank}\r").as_bytes()).ok();
     }
     v
 }
 
-/// The progress line [`run_verify`] draws, `\r` first so each one
-/// overwrites the last.
+/// One progress line, `\r` first so each overwrites the last.
 fn progress_line(done: u64, count: u64) -> String {
     format!("\rverify  {done} of {count} designs")
 }
 
-/// The exit code after a `verify` report reached stdout (`printed` is
-/// what writing it returned). The report names the failing case; if there
-/// is one, stderr gets the bug block saying how to rerun it, exit 2, even if
-/// stdout failed too: a retry can fix a full disk, not the bug, so the bug
-/// is what the exit code reports.
-///
-/// It's a function of its own so a test can hand it the failure that sound
-/// checkers never produce, and see the bug block it prints.
+/// The exit code after a `verify` report: a failure is exit 2 with the bug
+/// block even if stdout failed too, as a retry can fix a disk but not a bug.
 fn verify_exit(v: &tapeout::verify::Verification, printed: i32, w: &mut impl Write) -> i32 {
     if v.failure.is_none() {
         return printed;
@@ -365,10 +231,8 @@ fn verify_exit(v: &tapeout::verify::Verification, printed: i32, w: &mut impl Wri
     report(&err, None, w)
 }
 
-/// The exit code after a `--break` report reached stdout. A planted fault
-/// that no check caught is a bug in tapeout: the report's last line says
-/// so, and stderr gets the bug block with a repro ending in `--break KIND`,
-/// exit 2 whatever happened to stdout, as in [`verify_exit`].
+/// The exit code after a `--break` report: a fault no check caught is my
+/// bug, so as in [`verify_exit`] it gets the bug block and exit 2.
 fn break_exit(
     p: &tapeout::plant::Planted,
     kind: Kind,
@@ -389,38 +253,13 @@ fn non_empty(v: Option<OsString>) -> bool {
     v.is_some_and(|v| !v.is_empty())
 }
 
-/// Turns the raw arguments into a [`Cmd`].
+/// Turns the raw arguments into a [`Cmd`]; every error is an [`Error::Usage`].
 ///
-/// The rules, in the order I apply them:
-///
-/// 1. `-h`/`--help` anywhere before `--` wins over everything else on the
-///    line, then `-V`/`--version`. Someone who typed `--help` wants the
-///    help, even if the rest of the line has a typo in it. I check these on
-///    the raw `OsString`s, before any UTF-8 check, so even a line holding
-///    bytes that aren't text still gets its help.
-/// 2. Each argument must be valid UTF-8. I read them with
-///    [`std::env::args_os`] because [`std::env::args`] panics on the first
-///    one that isn't, and a panic is the one outcome this file never allows.
-///    The error names the argument's position, not its content, since the
-///    content is exactly what can't be printed.
-/// 3. A first word `verify` hands the rest to [`parse_verify`], and `help`
-///    or `version` as the only word means the flag. Anywhere else these
-///    words are formula text, so no formula is ever shadowed.
-/// 4. Until `--`, an argument starting with `-` is a flag. `--no-color` may
-///    repeat (an alias plus a typed flag is common), `--no-color=…` gets its
-///    own message, `--break KIND` (or `--break=KIND`) may come once, and
-///    anything else is an unknown option. `--` itself ends the flags, so
-///    `tapeout -- -a` passes `-a` to the parser.
-/// 5. Everything else is formula text. The words are joined with single
-///    spaces, so `tapeout y = a ^ b` works without quotes. An empty argument
-///    (`tapeout ''`) counts as a word: the user did give a formula, an empty
-///    one, and the parser explains what's wrong with it.
-///
-/// # Errors
-///
-/// [`Error::Usage`] for a non-UTF-8 argument, a bad flag, a bad `verify`
-/// argument, flags with no formula, or no arguments at all. The last one
-/// has no hint: the usage it prints already says what to type.
+/// `--help`, then `--version`, before any `--` beat the rest of the line, even
+/// a typo or non-UTF-8: whoever typed them wants that. `--no-color` may repeat,
+/// since an alias plus a typed flag is common. Other words are joined with
+/// spaces, so `tapeout y = a ^ b` works unquoted; an empty one counts, so the
+/// parser can explain `tapeout ''`.
 // ANCHOR: parse_args
 fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
     let before_dashes = || args.iter().take_while(|a| *a != "--");
@@ -431,10 +270,8 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
         return Ok(Cmd::Version);
     }
     let text = utf8_args(args)?;
-    // `verify` is a command only as the very first word: `tapeout -- verify`
-    // and `tapeout a verify` stay formulas, so no formula is ever shadowed.
-    // A lone `help` or `version` means the flag people meant: as a formula
-    // it would be one input wired to the output, an error anyway.
+    // `verify` is a command only as the first word, so no formula is ever
+    // shadowed. A lone `help` or `version` would be a bad formula anyway.
     match text.split_first() {
         Some((&"verify", rest)) => return parse_verify(rest),
         Some((&"help", [])) => return Ok(Cmd::Help),
@@ -468,11 +305,9 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
             return Err(unknown_option(arg));
         }
     }
-    // Flags with no formula (`tapeout --break short`) is a mistake worth
-    // naming; only an empty command line gets the bare usage.
+    // Flags alone get named; only an empty command line gets the bare usage.
     if words.is_empty() && !args.is_empty() {
         let msg = format!("no formula given\n{USAGE}");
-        // The example carries `--break` only if the command line did.
         let eg = if brk.is_some() { " --break short" } else { "" };
         return Err(usage(msg, &format!("add one, e.g. tapeout '(a&b)|~c'{eg}")));
     }
@@ -494,21 +329,17 @@ fn parse_args(args: &[OsString]) -> Result<Cmd, Error> {
 /// Every flag the main command knows, for spotting one in the formula.
 const FLAGS: [&str; 6] = ["--break", "--no-color", "--help", "-h", "--version", "-V"];
 
-/// A flag typed after `--`, or inside the formula's quotes, is formula text
-/// by the rules, and the parser stops at its first `-` with the hint for a
-/// `-` that meant NOT. When the word there is one of my flags, the useful
-/// hint is where flags go, so I swap it in. The same goes for `verify`
-/// followed by a count: the hint says where the command goes. The error
-/// itself, its column and the caret stay as the parser made them.
+/// Swaps in a better hint when the parser stopped at one of my flags, or at a
+/// count after `verify`, typed inside the formula: there the parser's hint
+/// (about NOT, or names) would mislead. The error and caret stay as they were.
 fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
     let Error::Parse { col, msg, hint } = e else {
         return e;
     };
     let rest: String = formula.chars().skip(col.saturating_sub(1)).collect();
     let word = rest.split(' ').next().unwrap_or("");
-    // Without a `--` the flag can only have got in inside the quotes, so
-    // that's all the hint mentions; telling someone who never typed `--`
-    // to put the flag before it would send them looking for it.
+    // Without `--`, the flag can only be inside the quotes; I don't send
+    // someone who never typed `--` looking for one.
     let place = if dashes {
         "before -- and outside the quotes"
     } else {
@@ -517,10 +348,7 @@ fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
     let hint = if FLAGS.contains(&word) || word.starts_with("--break=") {
         Some(format!("'{}' is a flag: put it {place}", echoed(word)))
     } else if col == 8 && formula.starts_with("verify ") {
-        // `tapeout --no-color verify 2000`: the parser stops at the count,
-        // and its hint about names would send someone hunting for a typo.
-        // Stopping at the word right after a leading `verify` means the
-        // command was meant, so that's what the hint says.
+        // Column 8 is right after a leading `verify `: the command was meant.
         Some(VERIFY_FIRST.to_owned())
     } else {
         hint
@@ -528,15 +356,9 @@ fn flag_in_formula(e: Error, formula: &str, dashes: bool) -> Error {
     Error::Parse { col, msg, hint }
 }
 
-/// Reads the arguments after `verify`: `[N] [--seed S] [--no-color]`, in
-/// any order.
-///
-/// `N` is a whole number from 1 to [`MAX_N`]; the seed is decimal or `0x`
-/// hex, as the reports print it, so a seed copied from a failure message
-/// works as is. `--no-color` is accepted for symmetry with the main command
-/// and changes nothing: the report has no colour. Anything else, including
-/// a second count, is refused, quoting the word that didn't fit (cut to
-/// [`ECHO_MAX`] characters by [`echoed`]).
+/// Reads the arguments after `verify`: `[N] [--seed S] [--no-color]`, in any
+/// order. The seed is decimal or `0x` hex, as the reports print it, so one
+/// copied from a failure works as is. `--no-color` is there for symmetry.
 fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     const HINT: &str = "tapeout verify 500 --seed 0x5EED";
     let mut count = None;
@@ -553,9 +375,7 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
         if let Some(text) = seed_text {
             let got = echoed(text);
             let msg = format!("--seed takes a number from 0 to 2^64 - 1, got '{got}'");
-            // A second `--seed` is refused like a second `--break`: one of
-            // the two would be ignored, and the run wouldn't be the one the
-            // command line seems to ask for.
+            // A second `--seed` is refused: one of the two would be ignored.
             if seed.is_some() {
                 return Err(usage("--seed given twice".to_owned(), HINT));
             }
@@ -581,16 +401,14 @@ fn parse_verify(args: &[&str]) -> Result<Cmd, Error> {
     })
 }
 
-/// Every argument as text, or the error for the first one that isn't valid
-/// UTF-8. The error names the argument's position, not its content, since
-/// the content is exactly what can't be printed.
+/// Every argument as text, or an error naming the first non-UTF-8 one by
+/// position, as its content can't be printed. `std::env::args` would panic
+/// instead, which is why [`cli`] reads `args_os`.
 fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     let mut text = Vec::with_capacity(args.len());
     for (i, arg) in args.iter().enumerate() {
         let Some(arg) = arg.to_str() else {
             let msg = format!("argument {} is not valid UTF-8", i + 1);
-            // After `verify`, the arguments are a count and a seed, so the
-            // formula alphabet would be the wrong advice.
             let hint = if args.first().is_some_and(|a| a == "verify") {
                 "a count and a seed are plain digits, e.g. tapeout verify 500 --seed 0x5EED"
             } else if i > 0 && args.get(i - 1).is_some_and(|a| a == "--break") {
@@ -605,8 +423,8 @@ fn utf8_args(args: &[OsString]) -> Result<Vec<&str>, Error> {
     Ok(text)
 }
 
-/// Turns the word after `--break` into a [`Kind`], with a usage error for a
-/// missing or unknown kind. This is the only place a string becomes a kind.
+/// Turns the word after `--break` into a [`Kind`], or a usage error for a
+/// missing or unknown kind.
 fn break_kind(value: Option<&str>) -> Result<Kind, Error> {
     const HINT: &str = "tapeout '(a&b)|~c' --break short";
     let Some(value) = value else {
@@ -620,8 +438,7 @@ fn break_kind(value: Option<&str>) -> Result<Kind, Error> {
     })
 }
 
-/// Builds an [`Error::Usage`] with a hint; every usage error but the bare
-/// no-formula one has one.
+/// Builds an [`Error::Usage`] with a hint.
 fn usage(msg: String, hint: &str) -> Error {
     Error::Usage {
         msg,
@@ -630,24 +447,10 @@ fn usage(msg: String, hint: &str) -> Error {
 }
 
 /// The error for an argument that looks like a flag but isn't one of mine.
-///
-/// Three kinds of mistake land here, and they need different advice:
-///
-/// - `--frobnicate` looks like an option, so the hint points at `--help`.
-/// - `-a` (or `-` alone, or `-(a&b)`) is far more likely a formula: people
-///   write `-a` for "not a" in maths. The hint says how to write NOT.
-/// - `--seed` is a real option, but `verify`'s, so the hint says so.
-///
-/// The usage goes between the error and the hint. I put it in the message
-/// itself, after a newline, so [`report`] needs no special case: it prints
-/// the message, then the hint, as for every other error.
-///
-/// The argument is echoed back, so it goes through [`printable`] like any
-/// other text the user typed: `--\x1b[2J` must not clear the screen.
+/// `-a` is more likely NOT and `--seed` is `verify`'s, so each gets its own
+/// hint. The usage rides in the message, so [`report`] needs no special case.
 fn unknown_option(arg: &str) -> Error {
-    // `-a` and `-(a&b)` are formulas with a `-` for NOT; `-hV` can't be one
-    // (no capitals in formulas), so it's a mistyped flag after all. So are
-    // `-v`, `-help` and `-version`, though they parse: nobody means NOT v.
+    // `-v`, `-help` and `-version` parse as formulas, but nobody means NOT v.
     let typo = matches!(arg, "-v" | "-help" | "-version");
     let formula = arg == "-" || (!arg.starts_with("--") && !typo && parse(&arg[1..]).is_ok());
     let hint = if formula {
@@ -660,58 +463,20 @@ fn unknown_option(arg: &str) -> Error {
     usage(format!("unknown option '{}'\n{USAGE}", echoed(arg)), hint)
 }
 
-/// Prints an error to `w` in the standard layout, and returns its
-/// exit code.
+/// Prints an error to `w` and returns its exit code.
 ///
-/// The layout is:
-///
-/// ```text
-/// error: expected operand at column 4
-/// a &
-///    ^
-/// hint: '&' needs a signal on each side, e.g. 'a & b'
-/// ```
-///
-/// The middle two lines appear only for errors that point at a column
-/// (`Parse`, `IdentTooLong` and `NameClash`), and only when there's a formula
-/// to echo. The caret line is (column − 1) spaces and a `^`: the parser counts
-/// columns in characters, and [`printable`] turns every character into exactly
-/// one character, so the caret lands under the right one whatever the formula
-/// holds. The bare no-formula usage is the one exception to the layout: it's
-/// printed as is, with no `error:` and no hint, because the usage already says
-/// everything.
-///
-/// An error with exit code 2 is a bug in my code (a layout I refused, a
-/// failed `verify`, a `--break` fault that got through or a site it lost),
-/// and gets the bug block instead:
-///
-/// ```text
-/// error: tapeout rejected its own layout: DRC found 2 violations; first: SHORT at x=2 y=0: ...
-///   this is a bug in tapeout, not in your formula; no layout was accepted
-///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.4 abc1234 linux-x86_64)
-///   report: https://github.com/keirsalterego/tapeout/issues/new
-/// ```
-///
-/// No caret and no hint: the formula is fine, so there is nothing in it to
-/// point at or to change. The repro line follows [`bug_tail`]'s rule.
-///
-/// I build the whole text first and write it with one call. stderr isn't
-/// buffered, so line-by-line writes would be one system call each, and a
-/// write that fails halfway would leave half a message.
-///
-/// A failed write to stderr is ignored on purpose: there's nowhere left to
-/// report it, and the exit code I return still tells the caller what
-/// happened (`tapeout '' 2>/dev/full` still exits 1).
+/// A user error gets `error:`, the formula with a caret under the column, and
+/// a `hint:`; an exit-2 error is my bug and gets the bug block instead. It's
+/// one write, as stderr is unbuffered and a write failing halfway would leave
+/// half a message. If that fails there's nowhere left to say so, so I don't.
 // ANCHOR: report
 fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
     let text = match err {
         Error::Usage { msg, hint: None } => format!("{msg}\n"),
-        // A failed `verify` reproduces with its own arguments, not a formula.
         Error::VerifyFailed { count, seed } => format!(
             "error: {err}\n{NOT_YOURS_VERIFY}\n{}",
             bug_tail(Some(format!("tapeout verify {count} --seed {seed:#X}")))
         ),
-        // A `--break` bug reproduces with the same flag.
         Error::BreakNotCaught { kind } | Error::BreakSiteLost { kind } => format!(
             "error: {err}\n{}\n{}",
             if matches!(err, Error::BreakNotCaught { .. }) {
@@ -721,9 +486,8 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
             },
             bug_tail(formula_repro(formula).map(|r| format!("{r} --break {kind}")))
         ),
-        // Keyed on the exit code rather than on `Drc | Lvs` by name, so any
-        // later exit-2 variant gets the bug block too, not the user-error
-        // layout with its promise of a hint.
+        // Keyed on the exit code, not `Drc | Lvs`, so a new exit-2 variant
+        // gets the bug block too.
         _ if err.exit_code() == 2 => format!(
             "error: {err}\n{NOT_YOURS}\n{}",
             bug_tail(formula_repro(formula))
@@ -737,8 +501,8 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
                 | Error::NameClash { col: Some(col), .. },
             ) = (formula, err)
             {
-                // Columns start at 1; `saturating_sub` keeps a column of 0,
-                // which the parser never produces, from panicking.
+                // The caret lines up because `printable` maps each character
+                // to one; `saturating_sub` just stops a column 0 panicking.
                 let pad = " ".repeat(col.saturating_sub(1));
                 text.push_str(&format!("{}\n{pad}^\n", printable(f)));
             }
@@ -753,28 +517,12 @@ fn report(err: &Error, formula: Option<&str>, w: &mut impl Write) -> i32 {
 }
 // ANCHOR_END: report
 
-/// Writes `text` to stdout and returns the exit code that goes with how it
-/// went.
+/// Writes `text` to stdout and returns the exit code for how it went.
 ///
-/// I write through a locked handle with `write_all`, never `println!`.
-/// `println!` panics when the write fails, and two failures are ordinary
-/// here:
-///
-/// - **A closed pipe.** `tapeout ... | head -1` closes the pipe once `head`
-///   has its line. Rust ignores the SIGPIPE signal that would otherwise kill
-///   the process on Unix, so the write returns a `BrokenPipe` error instead.
-///   The reader has everything it wanted; that's success, exit 0, silently.
-/// - **A full disk**, or any other failing device (`> /dev/full`). That's a
-///   real failure: the user asked for output and didn't get it. It becomes
-///   [`Error::Io`] with the OS's own reason, exit 1.
-///
-/// The explicit `flush` matters. Rust buffers stdout, and the flush it does
-/// at process exit ignores errors, so without mine a failure on the last
-/// line would vanish and tapeout would exit 0 with output missing.
-///
-/// `text` goes out exactly as given, so each caller ends its own lines with
-/// `\n`: the help and the version line in [`cli`], and every line of the
-/// report [`render`] draws.
+/// Not `println!`, which panics when a write fails. A closed pipe (`| head`)
+/// is the reader saying "enough", so exit 0; Rust ignores SIGPIPE, so it
+/// arrives as `BrokenPipe`. Anything else, like a full disk, is exit 1. I
+/// flush myself because the flush at exit ignores errors.
 // ANCHOR: emit
 fn emit(text: &str) -> i32 {
     let mut out = io::stdout().lock();
@@ -786,27 +534,10 @@ fn emit(text: &str) -> i32 {
 }
 // ANCHOR_END: emit
 
-/// Decides whether to colour the output, from everything that has a say.
-///
-/// Colour is on only when all of these hold:
-///
-/// - **stdout is a terminal** (`is_tty`). Escape codes in a pipe or a file
-///   are garbage to the program or person reading them later.
-/// - **`NO_COLOR` is unset or empty** (`no_color_set` is false). That's the
-///   convention from no-color.org: any non-empty value turns colour off.
-/// - **`--no-color` wasn't given** (`flag` is false).
-/// - **`TERM` isn't `dumb`** (`term`). A dumb terminal, such as Emacs'
-///   shell buffer, prints escape codes as text.
-/// - **On Windows, `WT_SESSION` or `TERM` is set** (`wt_session`,
-///   `windows`). The classic Windows console shows escape codes as junk
-///   unless a program switches it into a special mode, and tapeout doesn't.
-///   Windows Terminal sets `WT_SESSION` and understands them; Git Bash and
-///   other Unix-style terminals set `TERM`. Anywhere else on Windows I stay
-///   plain.
-///
-/// It's a pure function of its six inputs, which `cli` gathers from the
-/// process, so every combination can be tested without a terminal (a test
-/// can't fake one with std alone).
+/// Decides whether to colour the output, as a pure function so tests can
+/// cover every case without a terminal. `TERM=dumb` (Emacs' shell buffer)
+/// prints escapes as text, and on Windows only Windows Terminal (`WT_SESSION`)
+/// or a Unix-style terminal (`TERM`) shows them, not the classic console.
 // ANCHOR: color_enabled
 fn color_enabled(
     is_tty: bool,
@@ -824,34 +555,13 @@ fn color_enabled(
 }
 // ANCHOR_END: color_enabled
 
-/// Makes user text safe to echo on a terminal: every character but printable
-/// ASCII (a space through `~`) becomes one `?`.
+/// Makes user text safe to echo on a terminal: every character outside
+/// printable ASCII (space to `~`) becomes one `?`.
 ///
-/// Outside that range only a tab, CR or LF is ever valid (as space in a
-/// formula), and the error message above the echo already names an offending
-/// character by code point, so the echo loses nothing by hiding the rest. I
-/// used to hide only a hand-picked list of the characters that mislead, and the
-/// H48 review found what such a list misses: hundreds of combining marks that
-/// attach to the character before them, Hebrew and Arabic letters that turn the
-/// line right to left, and wide characters that take two columns. Echoed raw,
-/// characters like these do damage on a terminal:
-///
-/// - ESC starts a sequence the terminal acts on: `ESC [2J` clears the
-///   screen, others recolour the rest of the output or retitle the window.
-/// - CR jumps back to the start of the line, so the text after it
-///   overwrites the error message the user is trying to read.
-/// - Tab and LF break the caret: a tab can be up to 8 columns wide and an
-///   LF starts a new line, so a caret counted in characters would point at
-///   the wrong place.
-/// - A right-to-left override (U+202E) reverses the rest of the line on
-///   screen, and a zero-width space shifts every glyph after it by nothing,
-///   so the caret lands under the wrong character.
-///
-/// Mapping each one to exactly one character keeps the echo exactly as many
-/// characters long as the input, so a caret computed from the parser's
-/// character column still lines up. Every echo of user text in this file
-/// goes through here: the formula under an error, an unknown option, a
-/// panic message.
+/// Raw, ESC can clear the screen, CR overwrites the error, tab and LF throw
+/// the caret off, and combining marks, right-to-left text and wide characters
+/// move glyphs. The error names a bad character by code point anyway, and
+/// one `?` each keeps the caret lined up. Every echo of user text goes here.
 // ANCHOR: printable
 fn printable(s: &str) -> String {
     s.chars()
@@ -860,11 +570,9 @@ fn printable(s: &str) -> String {
 }
 // ANCHOR_END: printable
 
-/// A flag value or stray word, echoed back in an error: [`printable`], cut
-/// to its first [`ECHO_MAX`] characters with `...` after, so a 100 KB
-/// argument gets a one-line error instead of 100 KB of terminal. A formula
-/// can't get this long (the 256-byte limit refuses it unread); these values
-/// had no limit. No caret points into them, so cutting one moves nothing.
+/// A flag value or stray word for an error, [`printable`] and cut to
+/// [`ECHO_MAX`] characters so a huge argument still gets a one-line error.
+/// No caret points into these, so cutting one moves nothing.
 fn echoed(s: &str) -> String {
     match s.char_indices().nth(ECHO_MAX) {
         Some((cut, _)) => format!("{}...", printable(&s[..cut])),
@@ -872,25 +580,12 @@ fn echoed(s: &str) -> String {
     }
 }
 
-/// How many characters of a value [`echoed`] keeps: room for any real flag,
-/// kind or number (the longest valid seed is 20 digits), and short enough
-/// that every error that echoes one fits 80 columns.
+/// How many characters [`echoed`] keeps: enough for any real flag, kind or
+/// number (a seed has at most 20 digits), and short enough for 80 columns.
 const ECHO_MAX: usize = 20;
 
-/// The block my panic hook prints, built as a pure function so a test can
-/// check it without a real panic.
-///
-/// ```text
-/// internal error: tapeout crashed (a bug in tapeout, not in your formula)
-///   at src/route.rs:123: index out of bounds
-///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.4 abc1234 linux-x86_64)
-///   report: https://github.com/keirsalterego/tapeout/issues/new
-/// ```
-///
-/// `at` is the file and line from the panic's location, `msg` is the panic
-/// message (through [`printable`], since it could quote user text and must
-/// stay on one line), and `formula` is what was being run, if anything. The
-/// last lines are [`bug_tail`]'s, shared with the exit-2 errors.
+/// The block my panic hook prints, pure so a test can check it without a
+/// panic. `msg` goes through [`printable`], as it may quote user text.
 // ANCHOR: internal_error_lines
 fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
     format!(
@@ -901,10 +596,8 @@ fn internal_error_lines(at: &str, msg: &str, formula: Option<&str>) -> String {
 }
 // ANCHOR_END: internal_error_lines
 
-/// The last lines of every bug block (a crash, a refused layout, a failed
-/// `verify`, a `--break` fault that got through or lost its site): the
-/// repro command, when there is a safe one, and where to report the bug.
-/// The build identity in brackets pins the exact binary.
+/// The last lines of every bug block: the repro command, if there's a safe
+/// one, and where to report it. The build identity pins the exact binary.
 // ANCHOR: bug_tail
 fn bug_tail(repro: Option<String>) -> String {
     let mut text = String::new();
@@ -921,9 +614,8 @@ fn bug_tail(repro: Option<String>) -> String {
     text
 }
 
-/// The last line of every bug block: where to report it. A blind build's
-/// bug is the one I planted (`tapeout::BLIND`), so instead of sending
-/// anyone to the issue tracker, it says what was switched off.
+/// Where to report a bug. A blind build's bug is the one I planted
+/// (`tapeout::BLIND`), so it says what was switched off instead.
 fn report_line() -> String {
     match BLIND {
         Some((name, what)) => format!("  {name}: this build's {what} on purpose\n"),
@@ -931,16 +623,9 @@ fn report_line() -> String {
     }
 }
 
-/// The repro command for a formula, `tapeout '<formula>'`, or `None`.
-///
-/// The repro line is the one a user pastes into a bug report, and into
-/// their own shell to try again, so I build it only when the formula
-/// matches `[a-z0-9_ ~!&^|()=;\t]*`. Inside single quotes, sh-style shells
-/// and PowerShell take every one of those characters literally, and none
-/// of them is a `'` that would end the quoting early. A formula outside that
-/// set (with a quote, a `$`, a newline, a control character), or no formula
-/// at all, gets no repro line, rather than a command that would do something
-/// other than reproduce the bug.
+/// The repro command `tapeout '<formula>'`, only for a formula within
+/// `[a-z0-9_ ~!&^|()=;\t]`, which single quotes keep literal in sh-style
+/// shells and PowerShell; anything else would do more than reproduce the bug.
 fn formula_repro(formula: Option<&str>) -> Option<String> {
     formula
         .filter(|f| {
@@ -952,30 +637,16 @@ fn formula_repro(formula: Option<&str>) -> Option<String> {
 }
 // ANCHOR_END: bug_tail
 
-/// The short commit hash this binary was built from, or `dev`.
-///
-/// GitHub Actions sets `GITHUB_SHA` in every step, so a CI or release build
-/// bakes the commit in at compile time with `option_env!`. A local build has
-/// no such variable, and I print `dev` instead of guessing, so a hand-built
-/// binary can never pass itself off as a release. I take the first 7
-/// characters, the same short hash `git log --oneline` prints; `get(..7)`
-/// instead of slicing, so an oddly short value is printed whole rather than
-/// panicking.
-///
-/// A blind build, one with a checker switched off on purpose, names its
-/// switch here instead of any hash (`blind-lvs`, `blind-rows`, `blind-drc`),
-/// in `--version` and in every bug block, so it can be told from a real
-/// binary once copied somewhere.
+/// The short commit hash from CI's `GITHUB_SHA`. A local build says `dev`
+/// and a blind build names its switch, so neither passes for a release;
+/// `get(..7)` prints an oddly short value whole instead of panicking.
 fn commit() -> &'static str {
     let sha = option_env!("GITHUB_SHA").map_or("dev", |s| s.get(..7).unwrap_or(s));
     BLIND.map_or(sha, |(name, _)| name)
 }
 
 /// The one-line build identity: `tapeout 0.1.4 (abc1234, linux-x86_64)`.
-///
-/// A judge (or me, reading a bug report) sees three things at a glance:
-/// the crate version, the exact commit (see [`commit`]) and the platform.
-/// The release smoke job checks this line on every downloaded binary.
+/// The release smoke job checks it on every downloaded binary.
 // ANCHOR: version_line
 fn version_line() -> String {
     format!(
