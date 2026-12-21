@@ -199,7 +199,8 @@ fn checked(
             Some("DRC".to_owned())
         }
         Err(Error::Lvs(msg)) => {
-            // Only a swap gets this far (DRC stops a short or an open first).
+            // Only a swap gets this far: DRC stops a short or an open first,
+            // unless a `blind-drc` build lets them through to LVS too.
             // The message opens with the half that failed first: structural,
             // since two pins now carry each other's nets, unless the build
             // is blind to it (`lvs`'s docs). One that also changes the answer

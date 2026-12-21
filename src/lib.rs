@@ -102,19 +102,32 @@ pub struct Report {
 /// because a flag would ship a way to turn a checker off in every binary; no
 /// release is built with one. A blind binary names its switch in `--version`
 /// and in its bug reports, so a copy of it can't pass for a real one. Two at
-/// once don't compile: each defines this constant.
+/// once don't compile, since a build named after one switch with two
+/// checkers off would lie about itself. The `compile_error!` below says so,
+/// and the cases are written so that exactly one is defined whatever the
+/// features, so that message is the only error a judge sees.
 #[cfg(feature = "blind-lvs")]
 pub const BLIND: Option<(&str, &str)> = Some(("blind-lvs", "LVS skips its structural half"));
 /// See the `blind-lvs` case above.
-#[cfg(feature = "blind-rows")]
+#[cfg(all(feature = "blind-rows", not(feature = "blind-lvs")))]
 pub const BLIND: Option<(&str, &str)> = Some(("blind-rows", "LVS skips its functional half"));
 /// See the `blind-lvs` case above.
-#[cfg(feature = "blind-drc")]
+#[cfg(all(
+    feature = "blind-drc",
+    not(feature = "blind-lvs"),
+    not(feature = "blind-rows")
+))]
 pub const BLIND: Option<(&str, &str)> = Some(("blind-drc", "DRC reports no violations"));
 /// No checker is switched off: every release, and every build without a
 /// `blind-*` feature.
 #[cfg(not(any(feature = "blind-lvs", feature = "blind-rows", feature = "blind-drc")))]
 pub const BLIND: Option<(&str, &str)> = None;
+#[cfg(any(
+    all(feature = "blind-lvs", feature = "blind-rows"),
+    all(feature = "blind-lvs", feature = "blind-drc"),
+    all(feature = "blind-rows", feature = "blind-drc"),
+))]
+compile_error!("each blind-* feature switches off one checker: build with one at a time");
 // ANCHOR_END: blind
 
 // ANCHOR: run

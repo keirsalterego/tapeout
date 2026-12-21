@@ -333,7 +333,10 @@ fn swaps(p: &Placement, inputs: usize) -> Vec<(usize, usize)> {
 /// output, and then the functional check can say only that the drawn gates
 /// form a loop, not name a row. `None` when no swap passes DRC. In a
 /// `blind-lvs` build a swap that passes every check can be the site, and
-/// then `--break` says, truthfully, that nothing caught it.
+/// then `--break` says, truthfully, that nothing caught it. A `blind-rows`
+/// build never names a row, so every swap ranks as one the function shrugs
+/// off, the first in the sweep's order wins, and LVS's message says the
+/// functional check passes because that build never ran it.
 #[must_use]
 pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
     let p = place(n);

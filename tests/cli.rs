@@ -556,12 +556,13 @@ fn verify_catches_a_blind_lvs() {
 }
 
 /// Built with `--features blind-rows`, LVS skips its functional half, and
-/// `verify` must fail on its first design. No layout edit or pin swap can
-/// show it: each also breaks the structural half, which still runs. What
-/// catches it is check 2's second attack, the netlist of the formula's
-/// complement drawn exactly as wired, which only the rows can tell from the
-/// real chip. The H50 re-check found that before the attack, this build
-/// passed `verify`. CI runs it with `--features blind-rows`.
+/// `verify` must fail on its first design. The sweeps can't show it: every
+/// pin swap also breaks the structural half, which still runs, and a layout
+/// edit is caught by DRC or leaves the netlist as it was. What catches it
+/// is check 2's second attack, the chip signed off against the formula's
+/// complement, which only the rows can refuse. The H50 re-check found that
+/// before the attack, this build passed `verify`. CI runs it with
+/// `--features blind-rows`.
 #[cfg(feature = "blind-rows")]
 #[test]
 fn verify_catches_a_blind_lvs_rows_half() {

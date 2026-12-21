@@ -33,9 +33,9 @@
 //! 1. **Routed, DRC clean**: the layout has no wiring-rule violation.
 //! 2. **LVS structural and functional**: the netlist rebuilt from the metal
 //!    is the synthesised one, pin for pin, and computes the formula. Then
-//!    the same check from the other side: the netlist of the formula's
-//!    complement, drawn exactly as wired, must be refused. It matches its
-//!    own drawing pin for pin, so only the functional half can refuse it;
+//!    the same chip signed off against the formula's complement, every
+//!    output inverted, must be refused. Its drawing still matches its
+//!    netlist pin for pin, so only the functional half can refuse it;
 //!    without this, a build with no functional half passed `verify`.
 //! 3. **ATPG sound and minimal**: the chosen rows catch every catchable stuck
 //!    wire, and no set of one row fewer does (a plain search over subsets,
@@ -291,14 +291,17 @@ fn run_checks(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<
         Err(Error::Lvs(_)) => return Some(Err(2)),
         Err(_) => return Some(Err(1)),
     };
-    // Check 2 again, on LVS's functional half alone. The netlist of the
-    // formula's complement, drawn exactly as wired, matches its own drawing
-    // pin for pin, so only the rows can say it's the wrong chip.
+    // Check 2 again, on LVS's functional half alone. I sign off this very
+    // chip against the formula's complement, every output inverted: the
+    // drawing still matches the netlist pin for pin, so only the rows can
+    // say the chip computes something else. It needs nothing built, so it
+    // runs on every design; synthesising the complement instead skipped one
+    // design in thirteen, whose complement is a bare wire or a ninth gate.
     let mut wrong = design.clone();
     for (_, e) in &mut wrong.outputs {
         *e = Expr::Not(Box::new(e.clone()));
     }
-    if synth(&wrong).is_ok_and(|n| signoff(&design, &n, &layout(&n)).is_ok()) {
+    if signoff(&wrong, &netlist, &l).is_ok() {
         return Some(Err(2));
     }
     if let Err(check) = atpg_checks(&extracted, &atpg(&extracted)) {

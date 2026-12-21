@@ -45,9 +45,9 @@ jobs:
         run: cargo fmt --check
       - name: cargo clippy
         run: cargo clippy --all-targets -- -D warnings
-      # The blind-lvs build (README, "How it is tested") must stay clean too,
-      # or the demo of a broken checker would open with warnings.
-      - name: cargo clippy, blind-lvs build
+      # The three blind builds (README, "How it is tested") must stay clean
+      # too, or the demo of a broken checker would open with warnings.
+      - name: cargo clippy, each blind build
         run: |
           for f in blind-lvs blind-rows blind-drc; do
             cargo clippy --all-targets --features $f --target-dir target/$f -- -D warnings

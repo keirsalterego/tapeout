@@ -449,8 +449,9 @@ pub(crate) fn in_order(ext: &Netlist) -> Result<Netlist, String> {
 /// I test "the whole difference" literally: find the first gate that
 /// differs, swap its inputs back, and compare the netlists entire. Any second
 /// difference, anywhere, makes them unequal. This is only called once the
-/// functional check has passed, and a swap on these three kinds always
-/// leaves the function as it was, so the suffix never contradicts itself.
+/// functional check has passed, or, in a `blind-rows` build, was skipped. A
+/// swap on these three kinds always leaves the function as it was, so the
+/// suffix is true either way.
 fn symmetric(n: &Netlist, ext: &Netlist) -> &'static str {
     let mut fixed = ext.clone();
     let differs = n.gates.iter().zip(&ext.gates).position(|(a, b)| a != b);

@@ -110,10 +110,10 @@ A self-check you have only ever seen pass proves little, so you can break a chec
 | Build with | What it switches off | `verify 20` fails at | The attack that catches it | Test |
 |---|---|---|---|---|
 | `blind-lvs` | LVS's structural half, the pin-by-pin comparison | case 0, `layout edits caught or harmless` | swapping two pins' wires before routing; on `c&b` the swap leaves the answer right, so only the pins could tell | `verify_catches_a_blind_lvs` |
-| `blind-rows` | LVS's functional half, the truth-table check | case 0, `LVS structural and functional` | the netlist of the formula's complement, drawn exactly as wired: every pin matches, only the rows differ | `verify_catches_a_blind_lvs_rows_half` |
+| `blind-rows` | LVS's functional half, the truth-table check | case 0, `LVS structural and functional` | the chip signed off against the formula's complement, every output inverted: every pin matches, only the rows differ | `verify_catches_a_blind_lvs_rows_half` |
 | `blind-drc` | DRC, which then reports nothing | case 1, `layout edits caught or harmless` | single edits to the metal: on case 1 one gets past LVS and changes which pins connect | `verify_catches_a_blind_drc` |
 
-Until the H50 re-check tried it, a build with no functional half passed `verify`, since every pin swap also breaks the structural half; the complement attack closed that.
+Until a review tried it, a build with no functional half passed `verify`, since every pin swap also breaks the structural half; the complement attack closed that.
 
 ```sh
 cargo run --features blind-lvs --target-dir target/blind -- verify 20   # exit 2
@@ -236,9 +236,9 @@ One module per stage, each a function from the last stage's output to its own:
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 370 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 414 | `tapeout verify`: random designs and the self-checks, inside the binary |
 | CLI | `src/main.rs`, `src/error.rs` | 746 | arguments, errors, exit codes, output plumbing |
-| pipeline | `src/lib.rs` | 125 | formula → report: the stages above in order, and the checks between them |
+| pipeline | `src/lib.rs` | 135 | formula → report: the stages above in order, and the checks between them |
 
-4,016 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
+4,026 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
 
 ## Design decisions
 
