@@ -18,7 +18,7 @@ fn display_and_hint_texts_word_for_word() {
         (
             Error::TooLong { len: 300 },
             "formula is 300 bytes; the limit is 256",
-            "4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms",
+            "4 inputs and 15 gates fit: shorten names, drop spaces or repeated terms",
         ),
         (
             Error::TooDeep,

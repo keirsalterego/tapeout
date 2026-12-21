@@ -46,7 +46,7 @@ fn rendered(src: &str, color: bool) -> String {
 }
 
 /// The fixtures plus the first 300 of the 500 random netlists the router's
-/// own tests run on: 1 to 4 inputs, 1 to 8 gates, one or two outputs.
+/// own tests run on: 1 to 4 inputs, 1 to 15 gates, one or two outputs.
 ///
 /// Every third random netlist gets long names, up to the 8-character limit
 /// and of mixed lengths, so the label column, the outline's offset and the

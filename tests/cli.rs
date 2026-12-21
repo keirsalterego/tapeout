@@ -40,7 +40,7 @@ formula:
   ~ binds tightest, then &, then ^, then |:  a | b & c  means  a | (b & c)
   y = <formula> names the output (default: out)
   s = a^b; co = a&b  several outputs: separate with ;, name each one
-  at most 4 inputs, 8 gates, 256 bytes; names are a-z then a-z 0-9 _ (max 8)
+  at most 4 inputs, 15 gates, 256 bytes; names are a-z then a-z 0-9 _ (max 8)
   quote it: '...' in bash, zsh and PowerShell; \"...\" in cmd
 
 options:
@@ -402,7 +402,7 @@ fn huge_arg() {
     assert_eq!(r.code, 1);
     assert_eq!(
         r.stderr,
-        "error: formula is 30000 bytes; the limit is 256\nhint: 4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms\n"
+        "error: formula is 30000 bytes; the limit is 256\nhint: 4 inputs and 15 gates fit: shorten names, drop spaces or repeated terms\n"
     );
 }
 

@@ -221,7 +221,7 @@ fn formula_hints() -> Vec<(String, &'static str)> {
         .collect();
     all.push((
         "a|".repeat(150),
-        "4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms",
+        "4 inputs and 15 gates fit: shorten names, drop spaces or repeated terms",
     ));
     all.push((
         format!("{}a{}", "(".repeat(33), ")".repeat(33)),

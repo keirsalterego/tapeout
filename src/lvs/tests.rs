@@ -75,17 +75,19 @@ fn lvs_two_outputs() {
     assert_eq!(ext.net_name(NetId(4)), "co");
 }
 
-/// The functional half compares all eight outputs, not seven. A layout
-/// whose eighth output is wrong fails the structural half first, so
-/// only a direct call shows that `functional` reaches it: the H50 code
-/// review cut the eighth off its loop and every other test passed.
+/// The functional half compares all fifteen outputs, the most the gate
+/// limit allows, not fourteen. A layout whose last output is wrong fails
+/// the structural half first, so only a direct call shows that
+/// `functional` reaches it: the H50 code review cut the last output off
+/// its loop (then the eighth) and every other test passed.
 #[test]
-fn functional_checks_the_eighth_output() {
-    let eight = "p=~a; q=~b; r=~c; s=~d; t=~(a&b); u=~(a|b); v=a^b; w=~(c&d)";
-    let (d, n) = built(eight);
-    assert_eq!(n.gates.len(), 8);
+fn functional_checks_the_last_output() {
+    let all = "p=~a; q=~b; r=~c; s=~d; t=~(a&b); u=~(a|b); v=a^b; x=~(c|d); \
+               y=c^d; z=~(a&c); o1=~(b|d); o2=a^c; o3=~(a|c); o4=b^d; w=~(c&d)";
+    let (d, n) = built(all);
+    assert_eq!(n.gates.len(), 15);
     assert_eq!(functional(&d, &n), Ok(()));
-    let (_, wrong) = built(&eight.replace("~(c&d)", "~(c|d)"));
+    let (_, wrong) = built(&all.replace("w=~(c&d)", "w=~(c|d)"));
     let msg = functional(&d, &wrong).unwrap_err();
     assert!(msg.starts_with("functional: output w is "), "{msg}");
 }

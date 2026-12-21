@@ -242,19 +242,19 @@ fn injection_matches_fault_sim_on_designs() {
 
 /// The generator reaches every feature the checks need to see: all four
 /// gate kinds, a net with fan-out, a redundant stuck wire, a design of the
-/// full 8 gates, `!` as well as `~`, named outputs, and two outputs. A
+/// full 15 gates, `!` as well as `~`, named outputs, and two outputs. A
 /// generator that quietly stopped making one of these would leave a hole in
 /// every random test.
 #[test]
 fn generator_reaches_every_feature() {
     let mut kinds = [false; 4];
-    let (mut fanout, mut redundant, mut eight, mut bang, mut named, mut two) =
+    let (mut fanout, mut redundant, mut full, mut bang, mut named, mut two) =
         (false, false, false, false, false, false);
     let mut tilde = false;
     for i in 0..2000 {
         let f = gen_design(
             &mut Rng::new(case_seed(DEFAULT_SEED, i)),
-            1 + (i % 8) as u32,
+            1 + (i % 15) as u32,
         );
         bang |= f.contains('!');
         tilde |= f.contains('~');
@@ -278,11 +278,11 @@ fn generator_reaches_every_feature() {
         };
         fanout |= n.inputs.iter().any(|&(_, net)| readers(net) > 1);
         redundant |= !r.atpg.redundant.is_empty();
-        eight |= n.gates.len() == 8;
+        full |= n.gates.len() == tapeout::synth::MAX_GATES;
         two |= n.outputs.len() == 2;
     }
     assert_eq!(kinds, [true; 4], "gate kinds INV ND2 NR2 XR2");
-    assert!(fanout && redundant && eight && bang && tilde && named && two);
+    assert!(fanout && redundant && full && bang && tilde && named && two);
 }
 
 /// A leaf's truth table over the inputs `a`, `b`, `c` as an 8-bit mask: bit
@@ -460,9 +460,9 @@ fn all_exprs_counts() {
     assert!(one.contains(&("(a ^ b)".to_owned(), 0x66)));
 }
 
-/// Designs with three, four and eight outputs, beyond the generator's two:
-/// every output passes LVS on every row, and the LVS line counts them.
-/// Eight one-gate outputs use the whole gate budget.
+/// Designs with three, four, eight and fifteen outputs, beyond the
+/// generator's two: every output passes LVS on every row, and the LVS line
+/// counts them. Fifteen one-gate outputs use the whole gate budget.
 #[test]
 fn many_outputs_pass() {
     for (src, k) in [
@@ -471,6 +471,11 @@ fn many_outputs_pass() {
         (
             "o1 = ~a; o2 = ~b; o3 = ~c; o4 = ~d; o5 = ~(a&b); o6 = ~(c|d); o7 = a^d; o8 = ~(b&c)",
             8,
+        ),
+        (
+            "o1=~a; o2=~b; o3=~c; o4=~d; o5=~(a&b); o6=~(c|d); o7=a^d; o8=~(b&c); \
+             o9=~(a|b); o10=~(c&d); o11=a^b; o12=c^d; o13=~(a&c); o14=~(b|d); o15=a^c",
+            15,
         ),
     ] {
         let r = report(src);

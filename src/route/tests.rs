@@ -327,14 +327,14 @@ const CHECKS: [Check; 7] = [
 ];
 
 /// "Cannot fail", checked on 500 random netlists: 1 or 2 outputs, up to
-/// 4 inputs and 8 gates, any gate kinds, no shared gates. Synthesis can
-/// also build 3 to 8 outputs (`x = ~a; y = ~b; z = ~c`), which this
+/// 4 inputs and 15 gates, any gate kinds, no shared gates. Synthesis can
+/// also build 3 to 15 outputs (`x = ~a; y = ~b; z = ~c`), which this
 /// generator never draws. Every check above must pass on every one. The
 /// last line makes sure the generator really reached its largest shapes.
 #[test]
 fn random_netlists_route_cleanly() {
     let mut rng = Rng::new(DEFAULT_SEED);
-    let (mut two_outputs, mut eight_gates) = (0, 0);
+    let (mut two_outputs, mut full) = (0, 0);
     for case in 0..500 {
         let n = fixtures::random(&mut rng);
         let l = layout(&n);
@@ -344,10 +344,7 @@ fn random_netlists_route_cleanly() {
             }
         }
         two_outputs += usize::from(n.outputs.len() == 2);
-        eight_gates += usize::from(n.gates.len() == 8);
+        full += usize::from(n.gates.len() == crate::synth::MAX_GATES);
     }
-    assert!(
-        two_outputs > 0 && eight_gates > 0,
-        "{two_outputs} {eight_gates}"
-    );
+    assert!(two_outputs > 0 && full > 0, "{two_outputs} {full}");
 }

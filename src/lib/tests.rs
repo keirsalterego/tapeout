@@ -147,12 +147,20 @@ fn refuse_trivial_agrees_with_synth_on_folds() {
     }
 }
 
-/// The 256-byte limit fits the largest design the other limits allow,
-/// if it's written without spaces: 8 one-gate outputs with 8-character
-/// names come to 239 bytes and build. With the usual spaces the same
-/// design is 278 bytes, and the refusal says what to shorten.
+/// The 256-byte limit fits the largest design the other limits allow, 15
+/// one-gate outputs, even with 8-character output names, if it's written
+/// without spaces: 239 bytes. With 8-character input names too, 8 such
+/// outputs come to 239 bytes and build; with the usual spaces that design
+/// is 278 bytes, and the refusal says what to shorten.
 #[test]
 fn eight_outputs_with_long_names_fit() {
+    let fifteen: Vec<String> = (1..=15).map(|i| format!("output{i:02}=~(a&b)")).collect();
+    let fifteen = fifteen.join(";");
+    assert_eq!(fifteen.len(), 239);
+    assert!(
+        run(&fifteen).is_ok_and(|r| r.netlist.gates.len() == 15),
+        "{fifteen}"
+    );
     let outputs: Vec<String> = (1..=8)
         .map(|i| format!("result_{i}=~(input_aa&input_bb)"))
         .collect();
@@ -168,7 +176,7 @@ fn eight_outputs_with_long_names_fit() {
     assert_eq!(err, Error::TooLong { len: 278 });
     assert_eq!(
         err.hint().as_deref(),
-        Some("4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms")
+        Some("4 inputs and 15 gates fit: shorten names, drop spaces or repeated terms")
     );
 }
 

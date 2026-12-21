@@ -152,8 +152,8 @@ const STUB: &str = "a wire stub connects to nothing";
 /// `pieces`' two asserts, which stop an extraction that contradicts itself (a
 /// bug in `extract`, whichever layout it came from). Pin nets come from
 /// `l.placement`; `n` only names them. Time is O(w · h) for the fills plus
-/// O(pins²) for the per-net scans of the pin table, with at most 36 pins (8
-/// cells of 3, 4 inputs, 8 outputs).
+/// O(pins²) for the per-net scans of the pin table, with at most 64 pins (15
+/// cells of 3, 4 inputs, 15 outputs).
 #[must_use]
 pub fn drc(l: &Layout, n: &Netlist, e: &Extraction) -> Vec<Violation> {
     let table: Vec<(&Pin, Option<usize>)> = pins(&l.placement)

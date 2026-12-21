@@ -368,7 +368,7 @@ impl Error {
                 return self.synth_hint();
             }
             Error::TooLong { .. } => {
-                "4 inputs and 8 gates fit: shorten names, drop spaces or repeated terms"
+                "4 inputs and 15 gates fit: shorten names, drop spaces or repeated terms"
             }
             Error::TooDeep => "remove redundant ( ) or ~~ pairs",
             Error::IdentTooLong { .. } => "use a shorter name, e.g. 'a1'",

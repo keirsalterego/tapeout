@@ -161,8 +161,9 @@ use hints::{reserved, syntax};
 
 /// The longest formula I accept, in bytes.
 ///
-/// 256 bytes holds any design that fits the other limits several times over:
-/// 4 inputs and 8 gates need a few dozen characters. The cap is there so a
+/// 256 bytes holds the largest design the other limits allow, 15 one-gate
+/// outputs, even with 8-character output names (239 bytes without spaces).
+/// The cap is there so a
 /// hostile input costs nothing to refuse, and it bounds everything after it:
 /// the token count, the tree's height, the length of every error message.
 pub const MAX_LEN: usize = 256;

@@ -285,9 +285,9 @@ fn edge_layer(w: usize, h: usize, x: usize, y: usize) -> Option<Layer> {
 /// function, and LVS still names the pin and adds that the functional check
 /// passes.
 ///
-/// Time is O(s² · signoff) for s sinks. The largest designs have 8 two-input
-/// cells and, with one gate each, up to 8 outputs, so at most 24 sinks and
-/// 276 pairs.
+/// Time is O(s² · signoff) for s sinks. The largest designs have 15
+/// two-input cells and, with one gate each, up to 15 outputs, so at most 45
+/// sinks and 990 pairs.
 #[must_use]
 pub fn relabel_sweep(d: &Design, n: &Netlist) -> SweepTally {
     let mut t = SweepTally::default();

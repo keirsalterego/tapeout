@@ -130,7 +130,7 @@
 //! onto shared tracks, but constraints between pins on opposite sides of a
 //! channel can form cycles that need extra jogs, and its correctness turns on
 //! getting all of that right. Private tracks cost area instead: my dies are
-//! larger than a search router would draw. At 8 gates I'd rather pay in area
+//! larger than a search router would draw. At 15 gates I'd rather pay in area
 //! than own a failure path.
 //!
 //! # What the checkers rely on
