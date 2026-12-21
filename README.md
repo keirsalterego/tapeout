@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.png" alt="tapeout: formula in, chip out, proof attached." width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="tapeout: formula in, chip out, proof attached. One binary, zero dependencies, Linux, macOS and Windows; beside it, the full adder tapeout drew in the terminal, with DRC, LVS and the factory test all passing." width="100%"></p>
 
 # tapeout
 
