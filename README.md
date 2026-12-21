@@ -12,6 +12,8 @@ Every proof here is by exhaustion: I check every input row, 16 at most, and try 
 
 One Rust binary, zero dependencies (test: `no_dependencies_in_manifest`). Named after the last step of chip design; tapeout stops at a checked layout on a grid, not at a file a factory could use. How each stage works, with its code, is in [the book](https://keir.is-a.dev/tapeout/).
 
+In numbers, each with the command that reproduces it under [Evidence](#evidence): 357 tests, 99.0% of lines covered, all 1,297 compiling mutants caught, and 10 million fuzzed inputs without a panic.
+
 ![tapeout drawing a full adder, catching two swapped wires that only LVS can see, passing its self-checks, then failing them on a build whose LVS was blinded on purpose](docs/demo.gif)
 
 Precision asks for three things, and each has its place here. The edge cases I handle are under [Try to break it](#try-to-break-it), one test per row. What I don't handle is under [Known limits](#known-limits). Every claim about what tapeout does names the test behind it, and every number under [Evidence](#evidence) names the command that reproduces it. The suite fails if a test name here is wrong or a command here stops exiting as its comment says (tests: `readme_claims_name_real_tests`, `claim_bullets_name_tests`, `readme_examples_run`).
@@ -23,10 +25,11 @@ git clone https://github.com/keirsalterego/tapeout && cd tapeout
 curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-$(uname -s)-$(uname -m) && chmod +x tapeout
 # no binary for your machine? cargo build --release && cp target/release/tapeout .
 ./tapeout '(a&b)|~c'                  # a chip, its proof, its factory test
-./tapeout '(a&b)|~c' --break swap     # exit 0: a wiring bug only the schematic check catches
+./tapeout '(a&b)|~c' --break swap     # exit 0 = caught, 2 = missed: a wiring bug only the schematic check catches
 ./tapeout 's = a^b^c; co = a&b | c&(a^b)'   # a full adder, two outputs
 ./tapeout verify                      # self-check 10,000 random chips
 cargo test                            # every default test (Rust 1.87+)
+cargo run --features blind-lvs --target-dir target/blind -- verify 20   # exit 2: LVS blinded on purpose; verify catches it
 # now try to break it:
 ./tapeout ''                          # exit 1: expected operand at column 1
 ./tapeout 'a&b&c&d&e'                 # exit 1: 5 inputs; the limit is 4
