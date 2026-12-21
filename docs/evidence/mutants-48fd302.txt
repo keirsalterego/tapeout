@@ -1,17 +1,13 @@
-# cargo-mutants 27.1.0 at commit 30e1a03, on my laptop (Linux, x86-64, 16 threads):
+# cargo-mutants 27.1.0 at commit 48fd302, on my laptop (Linux, x86-64, 16 threads):
 #   TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120
-# 1390 mutants tested in 28m: 1312 caught, 75 unviable, 3 timeouts, 0 missed.
-# A timeout is a mutant that made a test hang until the 120 s limit, which counts as caught.
+# 1390 mutants tested in 81m: 1327 caught, 63 unviable, 0 timeouts, 0 missed.
 # Unviable mutants don't compile, so there is nothing to test.
 
 ## missed (0)
 
-## timeout (3)
-src/rng.rs:156:16: replace << with >> in Rng::next_u64
-src/oracle.rs:97:21: replace != with == in find
-src/verify.rs:229:14: replace += with *= in verify_from
+## timeout (0)
 
-## caught (1312)
+## caught (1327)
 src/atpg.rs:221:9: replace Fault::name -> String with String::new()
 src/atpg.rs:221:9: replace Fault::name -> String with "xyzzy".into()
 src/atpg.rs:271:57: replace != with == in coverage
@@ -34,10 +30,10 @@ src/atpg.rs:352:5: replace minimum_tests -> Vec<u32> with vec![]
 src/atpg.rs:352:5: replace minimum_tests -> Vec<u32> with vec![0]
 src/atpg.rs:352:5: replace minimum_tests -> Vec<u32> with vec![1]
 src/atpg.rs:355:18: replace |= with &= in minimum_tests
-src/atpg.rs:355:41: replace >> with << in minimum_tests
-src/atpg.rs:355:46: replace & with ^ in minimum_tests
-src/atpg.rs:355:46: replace & with | in minimum_tests
-src/atpg.rs:355:51: replace << with >> in minimum_tests
+src/atpg.rs:355:42: replace >> with << in minimum_tests
+src/atpg.rs:355:47: replace & with ^ in minimum_tests
+src/atpg.rs:355:47: replace & with | in minimum_tests
+src/atpg.rs:355:52: replace << with >> in minimum_tests
 src/atpg.rs:358:54: replace | with & in minimum_tests
 src/atpg.rs:358:54: replace | with ^ in minimum_tests
 src/atpg.rs:361:24: replace & with ^ in minimum_tests
@@ -52,6 +48,7 @@ src/atpg.rs:374:32: replace & with ^ in minimum_tests
 src/atpg.rs:374:32: replace & with | in minimum_tests
 src/atpg.rs:374:36: replace == with != in minimum_tests
 src/atpg.rs:387:5: replace fault_list -> Vec<Fault> with vec![]
+src/atpg.rs:387:5: replace fault_list -> Vec<Fault> with vec![Default::default()]
 src/atpg.rs:390:22: replace += with *= in fault_list
 src/atpg.rs:390:22: replace += with -= in fault_list
 src/atpg.rs:396:56: replace >= with < in fault_list
@@ -78,8 +75,8 @@ src/atpg.rs:447:35: replace | with & in simulate_rows
 src/atpg.rs:447:35: replace | with ^ in simulate_rows
 src/atpg.rs:448:33: replace ^ with & in simulate_rows
 src/atpg.rs:448:33: replace ^ with | in simulate_rows
-src/atpg.rs:494:5: replace simulate_with_fault -> u8 with 0
-src/atpg.rs:494:5: replace simulate_with_fault -> u8 with 1
+src/atpg.rs:494:5: replace simulate_with_fault -> u16 with 0
+src/atpg.rs:494:5: replace simulate_with_fault -> u16 with 1
 src/atpg.rs:498:14: replace match guard at == net with false in simulate_with_fault
 src/atpg.rs:498:14: replace match guard at == net with true in simulate_with_fault
 src/atpg.rs:498:17: replace == with != in simulate_with_fault
@@ -156,6 +153,7 @@ src/drc.rs:369:65: replace == with != in opens
 src/drc.rs:372:66: delete ! in opens
 src/drc.rs:378:35: replace != with == in opens
 src/drc.rs:401:5: replace obstructions -> Vec<Violation> with vec![]
+src/drc.rs:401:5: replace obstructions -> Vec<Violation> with vec![Default::default()]
 src/drc.rs:407:60: replace == with != in obstructions
 src/drc.rs:408:20: delete ! in obstructions
 src/drc.rs:408:25: replace && with || in obstructions
@@ -223,6 +221,7 @@ src/extract.rs:128:21: replace + with * in node
 src/extract.rs:128:21: replace + with - in node
 src/extract.rs:128:8: replace * with + in node
 src/extract.rs:128:8: replace * with / in node
+src/extract.rs:133:5: replace layer_of -> Layer with Default::default()
 src/extract.rs:151:5: replace link -> Option<(usize, usize)> with None
 src/extract.rs:151:5: replace link -> Option<(usize, usize)> with Some((0, 0))
 src/extract.rs:151:5: replace link -> Option<(usize, usize)> with Some((0, 1))
@@ -288,26 +287,26 @@ src/generate.rs:219:5: replace gen_leaf -> String with "xyzzy".into()
 src/generate.rs:220:25: replace == with != in gen_leaf
 src/generate.rs:230:5: replace pick -> usize with 0
 src/generate.rs:230:5: replace pick -> usize with 1
-src/generate.rs:244:14: replace == with != in case_size
-src/generate.rs:244:5: replace case_size -> u32 with 0
-src/generate.rs:244:5: replace case_size -> u32 with 1
-src/generate.rs:247:34: replace * with + in case_size
-src/generate.rs:247:34: replace * with / in case_size
-src/generate.rs:247:38: replace / with % in case_size
-src/generate.rs:247:38: replace / with * in case_size
-src/generate.rs:250:7: replace + with * in case_size
-src/generate.rs:250:7: replace + with - in case_size
-src/generate.rs:264:33: replace ^ with & in case_seed
-src/generate.rs:264:33: replace ^ with | in case_seed
-src/generate.rs:264:5: replace case_seed -> u64 with 0
-src/generate.rs:264:5: replace case_seed -> u64 with 1
-src/generate.rs:286:5: replace parse_seed -> Option<u64> with None
-src/generate.rs:286:5: replace parse_seed -> Option<u64> with Some(0)
-src/generate.rs:286:5: replace parse_seed -> Option<u64> with Some(1)
-src/generate.rs:291:25: replace match guard digits.bytes().all(|b| b.is_ascii_hexdigit()) with false in parse_seed
-src/generate.rs:291:25: replace match guard digits.bytes().all(|b| b.is_ascii_hexdigit()) with true in parse_seed
-src/generate.rs:294:17: replace match guard text.bytes().all(|b| b.is_ascii_digit()) with false in parse_seed
-src/generate.rs:294:17: replace match guard text.bytes().all(|b| b.is_ascii_digit()) with true in parse_seed
+src/generate.rs:245:14: replace == with != in case_size
+src/generate.rs:245:5: replace case_size -> u32 with 0
+src/generate.rs:245:5: replace case_size -> u32 with 1
+src/generate.rs:248:34: replace * with + in case_size
+src/generate.rs:248:34: replace * with / in case_size
+src/generate.rs:248:39: replace / with % in case_size
+src/generate.rs:248:39: replace / with * in case_size
+src/generate.rs:251:7: replace + with * in case_size
+src/generate.rs:251:7: replace + with - in case_size
+src/generate.rs:265:33: replace ^ with & in case_seed
+src/generate.rs:265:33: replace ^ with | in case_seed
+src/generate.rs:265:5: replace case_seed -> u64 with 0
+src/generate.rs:265:5: replace case_seed -> u64 with 1
+src/generate.rs:287:5: replace parse_seed -> Option<u64> with None
+src/generate.rs:287:5: replace parse_seed -> Option<u64> with Some(0)
+src/generate.rs:287:5: replace parse_seed -> Option<u64> with Some(1)
+src/generate.rs:292:25: replace match guard digits.bytes().all(|b| b.is_ascii_hexdigit()) with false in parse_seed
+src/generate.rs:292:25: replace match guard digits.bytes().all(|b| b.is_ascii_hexdigit()) with true in parse_seed
+src/generate.rs:295:17: replace match guard text.bytes().all(|b| b.is_ascii_digit()) with false in parse_seed
+src/generate.rs:295:17: replace match guard text.bytes().all(|b| b.is_ascii_digit()) with true in parse_seed
 src/lib.rs:218:5: replace notes -> Vec<String> with vec![]
 src/lib.rs:218:5: replace notes -> Vec<String> with vec![String::new()]
 src/lib.rs:218:5: replace notes -> Vec<String> with vec!["xyzzy".into()]
@@ -340,7 +339,9 @@ src/lib.rs:360:13: delete match arm Some(Expr::Var(input)) in refuse_trivial
 src/lib.rs:364:33: delete ! in refuse_trivial
 src/lib.rs:365:29: delete ! in refuse_trivial
 src/lib.rs:412:8: delete ! in signoff
+src/lvs.rs:205:5: replace lvs -> Result<Netlist, Error> with Ok(Default::default())
 src/lvs.rs:207:80: delete ! in lvs
+src/lvs.rs:234:5: replace extracted -> Netlist with Default::default()
 src/lvs.rs:236:45: replace + with * in extracted
 src/lvs.rs:236:45: replace + with - in extracted
 src/lvs.rs:266:47: replace == with != in extracted
@@ -357,6 +358,7 @@ src/lvs.rs:329:58: replace == with != in structural
 src/lvs.rs:329:65: replace && with || in structural
 src/lvs.rs:329:72: replace != with == in structural
 src/lvs.rs:355:5: replace pins -> impl Iterator<Item = NetId> with ::std::iter::empty()
+src/lvs.rs:355:5: replace pins -> impl Iterator<Item = NetId> with ::std::iter::once(Default::default())
 src/lvs.rs:387:5: replace functional -> Result<(), String> with Ok(())
 src/lvs.rs:395:44: replace >> with << in functional
 src/lvs.rs:395:49: replace & with ^ in functional
@@ -549,6 +551,7 @@ src/oracle.rs:87:54: replace + with * in partition
 src/oracle.rs:87:54: replace + with - in partition
 src/oracle.rs:87:61: replace * with + in partition
 src/oracle.rs:87:61: replace * with / in partition
+src/oracle.rs:97:21: replace != with == in find
 src/oracle.rs:97:5: replace find -> usize with 0
 src/oracle.rs:97:5: replace find -> usize with 1
 src/parse/hints.rs:107:13: delete match arm (Tok::Const(_), Some(_)) in Parser<'s>::missing_operator
@@ -596,6 +599,7 @@ src/parse/hints.rs:254:29: delete ! in reserved
 src/parse/hints.rs:285:9: delete match arm '&' in programmer_op
 src/parse/hints.rs:286:9: delete match arm '|' in programmer_op
 src/parse/hints.rs:287:9: delete match arm '!' in programmer_op
+src/parse/hints.rs:333:5: replace bad_char -> Error with Default::default()
 src/parse/hints.rs:335:9: delete match arm 'A'..= 'Z' | '_' in bad_char
 src/parse/hints.rs:336:9: delete match arm '2'..= '9' in bad_char
 src/parse/hints.rs:337:9: delete match arm '+' in bad_char
@@ -659,123 +663,127 @@ src/parse/hints.rs:81:13: delete match arm (Tok::Bad(c), _) in Parser<'s>::end_o
 src/parse/hints.rs:81:79: replace + with * in Parser<'s>::end_operand
 src/parse/hints.rs:81:79: replace + with - in Parser<'s>::end_operand
 src/parse/hints.rs:82:13: delete match arm (Tok::LongName(len), _) in Parser<'s>::end_operand
-src/parse.rs:264:9: replace Design::inputs -> Vec<String> with vec![]
-src/parse.rs:264:9: replace Design::inputs -> Vec<String> with vec![String::new()]
-src/parse.rs:264:9: replace Design::inputs -> Vec<String> with vec!["xyzzy".into()]
-src/parse.rs:304:18: replace > with < in parse
-src/parse.rs:304:18: replace > with == in parse
-src/parse.rs:304:18: replace > with >= in parse
-src/parse.rs:311:67: replace || with && in parse
-src/parse.rs:311:72: replace == with != in parse
-src/parse.rs:341:22: replace < with <= in check_names
-src/parse.rs:341:22: replace < with == in check_names
-src/parse.rs:341:22: replace < with > in check_names
-src/parse.rs:341:5: replace check_names -> Result<(), Error> with Ok(())
-src/parse.rs:354:12: delete ! in check_names
-src/parse.rs:387:21: replace > with < in finish
-src/parse.rs:387:21: replace > with == in finish
-src/parse.rs:387:21: replace > with >= in finish
-src/parse.rs:423:5: replace vars -> Vec<String> with vec![]
-src/parse.rs:423:5: replace vars -> Vec<String> with vec![String::new()]
-src/parse.rs:423:5: replace vars -> Vec<String> with vec!["xyzzy".into()]
-src/parse.rs:435:5: replace collect_vars with ()
-src/parse.rs:454:12: replace && with || in bit
-src/parse.rs:454:20: replace >> with << in bit
-src/parse.rs:454:26: replace & with ^ in bit
-src/parse.rs:454:26: replace & with | in bit
-src/parse.rs:454:30: replace == with != in bit
-src/parse.rs:454:5: replace bit -> bool with false
-src/parse.rs:454:5: replace bit -> bool with true
-src/parse.rs:454:7: replace < with <= in bit
-src/parse.rs:454:7: replace < with == in bit
-src/parse.rs:454:7: replace < with > in bit
-src/parse.rs:491:5: replace eval -> bool with false
-src/parse.rs:491:5: replace eval -> bool with true
-src/parse.rs:494:29: replace == with != in eval
-src/parse.rs:497:25: delete ! in eval
-src/parse.rs:498:47: replace && with || in eval
-src/parse.rs:499:46: replace || with && in eval
-src/parse.rs:500:47: replace ^ with & in eval
-src/parse.rs:500:47: replace ^ with | in eval
-src/parse.rs:527:9: replace <impl fmt::Display for Expr>::fmt -> fmt::Result with Ok(Default::default())
-src/parse.rs:532:45: replace < with <= in <impl fmt::Display for Expr>::fmt
-src/parse.rs:532:45: replace < with == in <impl fmt::Display for Expr>::fmt
-src/parse.rs:532:45: replace < with > in <impl fmt::Display for Expr>::fmt
-src/parse.rs:538:30: replace < with <= in <impl fmt::Display for Expr>::fmt
-src/parse.rs:538:30: replace < with == in <impl fmt::Display for Expr>::fmt
-src/parse.rs:538:30: replace < with > in <impl fmt::Display for Expr>::fmt
-src/parse.rs:540:30: replace <= with > in <impl fmt::Display for Expr>::fmt
-src/parse.rs:547:5: replace binds -> u8 with 0
-src/parse.rs:547:5: replace binds -> u8 with 1
-src/parse.rs:557:5: replace child -> fmt::Result with Ok(Default::default())
-src/parse.rs:628:5: replace lex -> Vec<Token<'_>> with vec![]
-src/parse.rs:632:13: delete match arm ' ' | '\t' | '\r' | '\n' in lex
-src/parse.rs:633:13: delete match arm 'a'..= 'z' in lex
-src/parse.rs:634:34: replace + with * in lex
-src/parse.rs:634:34: replace + with - in lex
-src/parse.rs:638:29: replace + with * in lex
-src/parse.rs:638:29: replace + with - in lex
-src/parse.rs:643:31: replace - with + in lex
-src/parse.rs:643:31: replace - with / in lex
-src/parse.rs:644:24: replace > with < in lex
-src/parse.rs:644:24: replace > with == in lex
-src/parse.rs:644:24: replace > with >= in lex
-src/parse.rs:650:13: delete match arm '0' in lex
-src/parse.rs:651:13: delete match arm '1' in lex
-src/parse.rs:652:13: delete match arm '~' | '!' in lex
-src/parse.rs:653:13: delete match arm '&' | '|' | '^' in lex
-src/parse.rs:654:13: delete match arm '(' in lex
-src/parse.rs:655:13: delete match arm ')' in lex
-src/parse.rs:656:13: delete match arm '=' in lex
-src/parse.rs:657:13: delete match arm ';' in lex
-src/parse.rs:709:33: replace + with * in Parser<'s>::peek
-src/parse.rs:709:33: replace + with - in Parser<'s>::peek
-src/parse.rs:726:9: replace Parser<'s>::col -> usize with 0
-src/parse.rs:726:9: replace Parser<'s>::col -> usize with 1
-src/parse.rs:729:13: replace + with * in Parser<'s>::col
-src/parse.rs:729:13: replace + with - in Parser<'s>::col
-src/parse.rs:736:9: replace Parser<'s>::byte -> Option<u8> with None
-src/parse.rs:736:9: replace Parser<'s>::byte -> Option<u8> with Some(0)
-src/parse.rs:736:9: replace Parser<'s>::byte -> Option<u8> with Some(1)
-src/parse.rs:749:23: replace >= with < in Parser<'s>::enter
-src/parse.rs:749:9: replace Parser<'s>::enter -> Result<(), Error> with Ok(())
-src/parse.rs:752:20: replace += with *= in Parser<'s>::enter
-src/parse.rs:752:20: replace += with -= in Parser<'s>::enter
-src/parse.rs:765:9: replace Parser<'s>::input -> Result<Vec<Assignment>, Error> with Ok(vec![])
-src/parse.rs:766:32: replace == with != in Parser<'s>::input
-src/parse.rs:767:23: replace += with *= in Parser<'s>::input
-src/parse.rs:767:23: replace += with -= in Parser<'s>::input
-src/parse.rs:768:33: replace == with != in Parser<'s>::input
-src/parse.rs:787:13: delete match arm (Tok::Ident(name), Tok::Eq) in Parser<'s>::assignment
-src/parse.rs:790:27: replace += with *= in Parser<'s>::assignment
-src/parse.rs:790:27: replace += with -= in Parser<'s>::assignment
-src/parse.rs:814:32: replace == with != in Parser<'s>::expr
-src/parse.rs:815:23: replace += with *= in Parser<'s>::expr
-src/parse.rs:815:23: replace += with -= in Parser<'s>::expr
-src/parse.rs:826:32: replace == with != in Parser<'s>::xor
-src/parse.rs:827:23: replace += with *= in Parser<'s>::xor
-src/parse.rs:827:23: replace += with -= in Parser<'s>::xor
-src/parse.rs:838:32: replace == with != in Parser<'s>::and
-src/parse.rs:839:23: replace += with *= in Parser<'s>::and
-src/parse.rs:839:23: replace += with -= in Parser<'s>::and
-src/parse.rs:859:23: replace += with *= in Parser<'s>::unary
-src/parse.rs:859:23: replace += with -= in Parser<'s>::unary
-src/parse.rs:860:18: replace += with *= in Parser<'s>::unary
-src/parse.rs:860:18: replace += with -= in Parser<'s>::unary
-src/parse.rs:866:20: replace -= with += in Parser<'s>::unary
-src/parse.rs:866:20: replace -= with /= in Parser<'s>::unary
-src/parse.rs:880:13: delete match arm Tok::Ident(name) in Parser<'s>::atom
-src/parse.rs:884:13: delete match arm Tok::Const(bit) in Parser<'s>::atom
-src/parse.rs:885:13: delete match arm Tok::LParen in Parser<'s>::atom
-src/parse.rs:887:27: replace += with *= in Parser<'s>::atom
-src/parse.rs:887:27: replace += with -= in Parser<'s>::atom
-src/parse.rs:890:28: replace -= with += in Parser<'s>::atom
-src/parse.rs:890:28: replace -= with /= in Parser<'s>::atom
-src/parse.rs:897:19: replace += with *= in Parser<'s>::atom
-src/parse.rs:897:19: replace += with -= in Parser<'s>::atom
-src/parse.rs:909:5: replace row_count -> Option<u32> with None
-src/parse.rs:909:5: replace row_count -> Option<u32> with Some(0)
-src/parse.rs:909:5: replace row_count -> Option<u32> with Some(1)
+src/parse.rs:265:9: replace Design::inputs -> Vec<String> with vec![]
+src/parse.rs:265:9: replace Design::inputs -> Vec<String> with vec![String::new()]
+src/parse.rs:265:9: replace Design::inputs -> Vec<String> with vec!["xyzzy".into()]
+src/parse.rs:305:18: replace > with < in parse
+src/parse.rs:305:18: replace > with == in parse
+src/parse.rs:305:18: replace > with >= in parse
+src/parse.rs:312:67: replace || with && in parse
+src/parse.rs:312:72: replace == with != in parse
+src/parse.rs:342:22: replace < with <= in check_names
+src/parse.rs:342:22: replace < with == in check_names
+src/parse.rs:342:22: replace < with > in check_names
+src/parse.rs:342:5: replace check_names -> Result<(), Error> with Ok(())
+src/parse.rs:355:12: delete ! in check_names
+src/parse.rs:388:21: replace > with < in finish
+src/parse.rs:388:21: replace > with == in finish
+src/parse.rs:388:21: replace > with >= in finish
+src/parse.rs:424:5: replace vars -> Vec<String> with vec![]
+src/parse.rs:424:5: replace vars -> Vec<String> with vec![String::new()]
+src/parse.rs:424:5: replace vars -> Vec<String> with vec!["xyzzy".into()]
+src/parse.rs:436:5: replace collect_vars with ()
+src/parse.rs:455:12: replace && with || in bit
+src/parse.rs:455:20: replace >> with << in bit
+src/parse.rs:455:26: replace & with ^ in bit
+src/parse.rs:455:26: replace & with | in bit
+src/parse.rs:455:30: replace == with != in bit
+src/parse.rs:455:5: replace bit -> bool with false
+src/parse.rs:455:5: replace bit -> bool with true
+src/parse.rs:455:7: replace < with <= in bit
+src/parse.rs:455:7: replace < with == in bit
+src/parse.rs:455:7: replace < with > in bit
+src/parse.rs:492:5: replace eval -> bool with false
+src/parse.rs:492:5: replace eval -> bool with true
+src/parse.rs:495:29: replace == with != in eval
+src/parse.rs:498:25: delete ! in eval
+src/parse.rs:499:47: replace && with || in eval
+src/parse.rs:500:46: replace || with && in eval
+src/parse.rs:501:47: replace ^ with & in eval
+src/parse.rs:501:47: replace ^ with | in eval
+src/parse.rs:528:9: replace <impl fmt::Display for Expr>::fmt -> fmt::Result with Ok(Default::default())
+src/parse.rs:533:45: replace < with <= in <impl fmt::Display for Expr>::fmt
+src/parse.rs:533:45: replace < with == in <impl fmt::Display for Expr>::fmt
+src/parse.rs:533:45: replace < with > in <impl fmt::Display for Expr>::fmt
+src/parse.rs:539:30: replace < with <= in <impl fmt::Display for Expr>::fmt
+src/parse.rs:539:30: replace < with == in <impl fmt::Display for Expr>::fmt
+src/parse.rs:539:30: replace < with > in <impl fmt::Display for Expr>::fmt
+src/parse.rs:541:30: replace <= with > in <impl fmt::Display for Expr>::fmt
+src/parse.rs:548:5: replace binds -> u8 with 0
+src/parse.rs:548:5: replace binds -> u8 with 1
+src/parse.rs:558:5: replace child -> fmt::Result with Ok(Default::default())
+src/parse.rs:629:5: replace lex -> Vec<Token<'_>> with vec![]
+src/parse.rs:629:5: replace lex -> Vec<Token<'_>> with vec![Default::default()]
+src/parse.rs:633:13: delete match arm ' ' | '\t' | '\r' | '\n' in lex
+src/parse.rs:634:13: delete match arm 'a'..= 'z' in lex
+src/parse.rs:635:34: replace + with * in lex
+src/parse.rs:635:34: replace + with - in lex
+src/parse.rs:639:29: replace + with * in lex
+src/parse.rs:639:29: replace + with - in lex
+src/parse.rs:644:31: replace - with + in lex
+src/parse.rs:644:31: replace - with / in lex
+src/parse.rs:645:24: replace > with < in lex
+src/parse.rs:645:24: replace > with == in lex
+src/parse.rs:645:24: replace > with >= in lex
+src/parse.rs:651:13: delete match arm '0' in lex
+src/parse.rs:652:13: delete match arm '1' in lex
+src/parse.rs:653:13: delete match arm '~' | '!' in lex
+src/parse.rs:654:13: delete match arm '&' | '|' | '^' in lex
+src/parse.rs:655:13: delete match arm '(' in lex
+src/parse.rs:656:13: delete match arm ')' in lex
+src/parse.rs:657:13: delete match arm '=' in lex
+src/parse.rs:658:13: delete match arm ';' in lex
+src/parse.rs:710:33: replace + with * in Parser<'s>::peek
+src/parse.rs:710:33: replace + with - in Parser<'s>::peek
+src/parse.rs:727:9: replace Parser<'s>::col -> usize with 0
+src/parse.rs:727:9: replace Parser<'s>::col -> usize with 1
+src/parse.rs:730:13: replace + with * in Parser<'s>::col
+src/parse.rs:730:13: replace + with - in Parser<'s>::col
+src/parse.rs:737:9: replace Parser<'s>::byte -> Option<u8> with None
+src/parse.rs:737:9: replace Parser<'s>::byte -> Option<u8> with Some(0)
+src/parse.rs:737:9: replace Parser<'s>::byte -> Option<u8> with Some(1)
+src/parse.rs:750:23: replace >= with < in Parser<'s>::enter
+src/parse.rs:750:9: replace Parser<'s>::enter -> Result<(), Error> with Ok(())
+src/parse.rs:753:20: replace += with *= in Parser<'s>::enter
+src/parse.rs:753:20: replace += with -= in Parser<'s>::enter
+src/parse.rs:766:9: replace Parser<'s>::input -> Result<Vec<Assignment>, Error> with Ok(vec![])
+src/parse.rs:767:32: replace == with != in Parser<'s>::input
+src/parse.rs:768:23: replace += with *= in Parser<'s>::input
+src/parse.rs:768:23: replace += with -= in Parser<'s>::input
+src/parse.rs:769:33: replace == with != in Parser<'s>::input
+src/parse.rs:788:13: delete match arm (Tok::Ident(name), Tok::Eq) in Parser<'s>::assignment
+src/parse.rs:791:27: replace += with *= in Parser<'s>::assignment
+src/parse.rs:791:27: replace += with -= in Parser<'s>::assignment
+src/parse.rs:814:9: replace Parser<'s>::expr -> Result<Expr, Error> with Ok(Default::default())
+src/parse.rs:815:32: replace == with != in Parser<'s>::expr
+src/parse.rs:816:23: replace += with *= in Parser<'s>::expr
+src/parse.rs:816:23: replace += with -= in Parser<'s>::expr
+src/parse.rs:826:9: replace Parser<'s>::xor -> Result<Expr, Error> with Ok(Default::default())
+src/parse.rs:827:32: replace == with != in Parser<'s>::xor
+src/parse.rs:828:23: replace += with *= in Parser<'s>::xor
+src/parse.rs:828:23: replace += with -= in Parser<'s>::xor
+src/parse.rs:839:32: replace == with != in Parser<'s>::and
+src/parse.rs:840:23: replace += with *= in Parser<'s>::and
+src/parse.rs:840:23: replace += with -= in Parser<'s>::and
+src/parse.rs:860:23: replace += with *= in Parser<'s>::unary
+src/parse.rs:860:23: replace += with -= in Parser<'s>::unary
+src/parse.rs:861:18: replace += with *= in Parser<'s>::unary
+src/parse.rs:861:18: replace += with -= in Parser<'s>::unary
+src/parse.rs:867:20: replace -= with += in Parser<'s>::unary
+src/parse.rs:867:20: replace -= with /= in Parser<'s>::unary
+src/parse.rs:879:9: replace Parser<'s>::atom -> Result<Expr, Error> with Ok(Default::default())
+src/parse.rs:881:13: delete match arm Tok::Ident(name) in Parser<'s>::atom
+src/parse.rs:885:13: delete match arm Tok::Const(bit) in Parser<'s>::atom
+src/parse.rs:886:13: delete match arm Tok::LParen in Parser<'s>::atom
+src/parse.rs:888:27: replace += with *= in Parser<'s>::atom
+src/parse.rs:888:27: replace += with -= in Parser<'s>::atom
+src/parse.rs:891:28: replace -= with += in Parser<'s>::atom
+src/parse.rs:891:28: replace -= with /= in Parser<'s>::atom
+src/parse.rs:898:19: replace += with *= in Parser<'s>::atom
+src/parse.rs:898:19: replace += with -= in Parser<'s>::atom
+src/parse.rs:910:5: replace row_count -> Option<u32> with None
+src/parse.rs:910:5: replace row_count -> Option<u32> with Some(0)
+src/parse.rs:910:5: replace row_count -> Option<u32> with Some(1)
 src/place.rs:128:34: replace + with *
 src/place.rs:128:34: replace + with -
 src/place.rs:188:9: replace Cell::inputs -> &[Pin] with Vec::leak(Vec::new())
@@ -994,6 +1002,7 @@ src/rng.rs:155:11: replace ^= with |= in Rng::next_u64
 src/rng.rs:155:16: replace >> with << in Rng::next_u64
 src/rng.rs:156:11: replace ^= with &= in Rng::next_u64
 src/rng.rs:156:11: replace ^= with |= in Rng::next_u64
+src/rng.rs:156:16: replace << with >> in Rng::next_u64
 src/rng.rs:157:11: replace ^= with &= in Rng::next_u64
 src/rng.rs:157:11: replace ^= with |= in Rng::next_u64
 src/rng.rs:157:16: replace >> with << in Rng::next_u64
@@ -1178,61 +1187,62 @@ src/sweep.rs:99:45: replace + with * in SweepTally::caught
 src/sweep.rs:99:45: replace + with - in SweepTally::caught
 src/sweep.rs:99:9: replace SweepTally::caught -> usize with 0
 src/sweep.rs:99:9: replace SweepTally::caught -> usize with 1
-src/synth.rs:268:9: replace GateKind::label -> &'static str with ""
-src/synth.rs:268:9: replace GateKind::label -> &'static str with "xyzzy"
-src/synth.rs:279:9: replace GateKind::arity -> usize with 0
-src/synth.rs:279:9: replace GateKind::arity -> usize with 1
-src/synth.rs:295:9: replace GateKind::eval -> bool with false
-src/synth.rs:295:9: replace GateKind::eval -> bool with true
-src/synth.rs:298:26: delete ! in GateKind::eval
-src/synth.rs:299:28: delete ! in GateKind::eval
-src/synth.rs:299:32: replace && with || in GateKind::eval
-src/synth.rs:300:27: delete ! in GateKind::eval
-src/synth.rs:300:31: replace || with && in GateKind::eval
-src/synth.rs:301:29: replace ^ with & in GateKind::eval
-src/synth.rs:301:29: replace ^ with | in GateKind::eval
-src/synth.rs:358:9: replace Netlist::net_name -> String with String::new()
-src/synth.rs:358:9: replace Netlist::net_name -> String with "xyzzy".into()
-src/synth.rs:361:33: replace == with != in Netlist::net_name
-src/synth.rs:410:33: replace > with < in synth
-src/synth.rs:410:33: replace > with == in synth
-src/synth.rs:410:33: replace > with >= in synth
-src/synth.rs:417:29: replace || with && in synth
-src/synth.rs:417:37: replace != with == in synth
-src/synth.rs:420:34: delete ! in synth
-src/synth.rs:436:33: delete ! in synth
-src/synth.rs:437:29: delete ! in synth
-src/synth.rs:456:20: replace > with < in synth
-src/synth.rs:456:20: replace > with == in synth
-src/synth.rs:456:20: replace > with >= in synth
-src/synth.rs:459:34: replace + with * in synth
-src/synth.rs:459:34: replace + with - in synth
-src/synth.rs:536:41: delete ! in not
-src/synth.rs:633:29: replace + with * in plan
-src/synth.rs:633:29: replace + with - in plan
-src/synth.rs:634:29: replace + with * in plan
-src/synth.rs:634:29: replace + with - in plan
-src/synth.rs:651:22: replace + with * in gate_over
-src/synth.rs:651:22: replace + with - in gate_over
-src/synth.rs:651:47: replace + with * in gate_over
-src/synth.rs:651:47: replace + with - in gate_over
-src/synth.rs:666:17: replace < with <= in cheaper
-src/synth.rs:666:17: replace < with == in cheaper
-src/synth.rs:666:17: replace < with > in cheaper
-src/synth.rs:695:80: replace < with <= in emit
-src/synth.rs:695:80: replace < with == in emit
-src/synth.rs:695:80: replace < with > in emit
-src/synth.rs:696:44: delete ! in emit
-src/synth.rs:704:37: replace + with * in emit
-src/synth.rs:704:37: replace + with - in emit
-src/synth.rs:755:5: replace simulate -> u8 with 0
-src/synth.rs:755:5: replace simulate -> u8 with 1
-src/synth.rs:780:18: replace |= with &= in simulate
-src/synth.rs:780:23: replace << with >> in simulate
-src/synth.rs:819:5: replace project_row -> u32 with 0
-src/synth.rs:819:5: replace project_row -> u32 with 1
-src/synth.rs:822:29: replace == with != in project_row
-src/synth.rs:827:25: replace << with >> in project_row
+src/synth.rs:270:9: replace GateKind::label -> &'static str with ""
+src/synth.rs:270:9: replace GateKind::label -> &'static str with "xyzzy"
+src/synth.rs:281:9: replace GateKind::arity -> usize with 0
+src/synth.rs:281:9: replace GateKind::arity -> usize with 1
+src/synth.rs:297:9: replace GateKind::eval -> bool with false
+src/synth.rs:297:9: replace GateKind::eval -> bool with true
+src/synth.rs:300:26: delete ! in GateKind::eval
+src/synth.rs:301:28: delete ! in GateKind::eval
+src/synth.rs:301:32: replace && with || in GateKind::eval
+src/synth.rs:302:27: delete ! in GateKind::eval
+src/synth.rs:302:31: replace || with && in GateKind::eval
+src/synth.rs:303:29: replace ^ with & in GateKind::eval
+src/synth.rs:303:29: replace ^ with | in GateKind::eval
+src/synth.rs:360:9: replace Netlist::net_name -> String with String::new()
+src/synth.rs:360:9: replace Netlist::net_name -> String with "xyzzy".into()
+src/synth.rs:363:33: replace == with != in Netlist::net_name
+src/synth.rs:412:33: replace > with < in synth
+src/synth.rs:412:33: replace > with == in synth
+src/synth.rs:412:33: replace > with >= in synth
+src/synth.rs:419:29: replace || with && in synth
+src/synth.rs:419:37: replace != with == in synth
+src/synth.rs:422:34: delete ! in synth
+src/synth.rs:438:33: delete ! in synth
+src/synth.rs:439:29: delete ! in synth
+src/synth.rs:458:20: replace > with < in synth
+src/synth.rs:458:20: replace > with == in synth
+src/synth.rs:458:20: replace > with >= in synth
+src/synth.rs:461:34: replace + with * in synth
+src/synth.rs:461:34: replace + with - in synth
+src/synth.rs:538:41: delete ! in not
+src/synth.rs:635:29: replace + with * in plan
+src/synth.rs:635:29: replace + with - in plan
+src/synth.rs:636:29: replace + with * in plan
+src/synth.rs:636:29: replace + with - in plan
+src/synth.rs:653:22: replace + with * in gate_over
+src/synth.rs:653:22: replace + with - in gate_over
+src/synth.rs:653:47: replace + with * in gate_over
+src/synth.rs:653:47: replace + with - in gate_over
+src/synth.rs:668:17: replace < with <= in cheaper
+src/synth.rs:668:17: replace < with == in cheaper
+src/synth.rs:668:17: replace < with > in cheaper
+src/synth.rs:695:5: replace emit -> NetId with Default::default()
+src/synth.rs:697:80: replace < with <= in emit
+src/synth.rs:697:80: replace < with == in emit
+src/synth.rs:697:80: replace < with > in emit
+src/synth.rs:698:44: delete ! in emit
+src/synth.rs:706:37: replace + with * in emit
+src/synth.rs:706:37: replace + with - in emit
+src/synth.rs:757:5: replace simulate -> u16 with 0
+src/synth.rs:757:5: replace simulate -> u16 with 1
+src/synth.rs:782:18: replace |= with &= in simulate
+src/synth.rs:782:23: replace << with >> in simulate
+src/synth.rs:821:5: replace project_row -> u32 with 0
+src/synth.rs:821:5: replace project_row -> u32 with 1
+src/synth.rs:824:29: replace == with != in project_row
+src/synth.rs:829:25: replace << with >> in project_row
 src/verify.rs:204:20: replace < with <= in verify_from
 src/verify.rs:204:20: replace < with == in verify_from
 src/verify.rs:204:20: replace < with > in verify_from
@@ -1241,6 +1251,7 @@ src/verify.rs:205:17: replace >= with < in verify_from
 src/verify.rs:215:26: replace += with *= in verify_from
 src/verify.rs:215:26: replace += with -= in verify_from
 src/verify.rs:216:48: replace == with != in verify_from
+src/verify.rs:229:14: replace += with *= in verify_from
 src/verify.rs:229:14: replace += with -= in verify_from
 src/verify.rs:242:34: replace * with + in swept_here
 src/verify.rs:242:34: replace * with / in swept_here
@@ -1325,9 +1336,8 @@ src/verify.rs:534:56: replace && with || in sweep_clean
 src/verify.rs:534:5: replace sweep_clean -> Result<(), usize> with Ok(())
 src/verify.rs:534:74: replace == with != in sweep_clean
 
-## unviable (75)
+## unviable (63)
 src/atpg.rs:307:5: replace atpg -> Atpg with Default::default()
-src/atpg.rs:387:5: replace fault_list -> Vec<Fault> with vec![Default::default()]
 src/corrupt.rs:221:5: replace short_edits -> Option<Short> with Some(Default::default())
 src/corrupt.rs:251:5: replace open_edit -> Option<(Edit, (usize, usize))> with Some((Default::default(), (0, 0)))
 src/corrupt.rs:251:5: replace open_edit -> Option<(Edit, (usize, usize))> with Some((Default::default(), (0, 1)))
@@ -1336,19 +1346,14 @@ src/corrupt.rs:251:5: replace open_edit -> Option<(Edit, (usize, usize))> with S
 src/drc.rs:159:5: replace drc -> Vec<Violation> with vec![Default::default()]
 src/drc.rs:193:5: replace pieces -> Vec<Violation> with vec![Default::default()]
 src/drc.rs:362:5: replace opens -> Vec<Violation> with vec![Default::default()]
-src/drc.rs:401:5: replace obstructions -> Vec<Violation> with vec![Default::default()]
 src/drc.rs:436:5: replace edges -> Vec<Violation> with vec![Default::default()]
 src/extract.rs:116:5: replace pins -> impl Iterator<Item =&Pin> with ::std::iter::once(Box::leak(Box::new(Default::default())))
-src/extract.rs:133:5: replace layer_of -> Layer with Default::default()
 src/extract.rs:194:5: replace extract -> Extraction with Default::default()
 src/lib.rs:148:5: replace run -> Result<Report, Error> with Ok(Default::default())
 src/lib.rs:290:5: replace reduced -> Option<Expr> with Some(Default::default())
 src/lib.rs:410:5: replace signoff -> Result<Netlist, Error> with Ok(Default::default())
 src/lib.rs:442:5: replace layout_with -> Layout with Default::default()
 src/lib.rs:474:5: replace layout -> Layout with Default::default()
-src/lvs.rs:205:5: replace lvs -> Result<Netlist, Error> with Ok(Default::default())
-src/lvs.rs:234:5: replace extracted -> Netlist with Default::default()
-src/lvs.rs:355:5: replace pins -> impl Iterator<Item = NetId> with ::std::iter::once(Default::default())
 src/lvs.rs:430:5: replace in_order -> Result<Netlist, String> with Ok(Default::default())
 src/main.rs:328:5: replace verify_drawing -> verify::Verification with Default::default()
 src/main.rs:426:5: replace parse_args -> Result<Cmd, Error> with Ok(Default::default())
@@ -1362,18 +1367,13 @@ src/parse/hints.rs:163:9: replace Parser<'s>::operand_error -> Error with Defaul
 src/parse/hints.rs:215:5: replace syntax -> Error with Default::default()
 src/parse/hints.rs:267:5: replace unexpected -> Error with Default::default()
 src/parse/hints.rs:284:5: replace programmer_op -> Error with Default::default()
-src/parse/hints.rs:333:5: replace bad_char -> Error with Default::default()
-src/parse.rs:304:5: replace parse -> Result<Design, Error> with Ok(Default::default())
-src/parse.rs:383:5: replace finish -> Result<Design, Error> with Ok(Default::default())
-src/parse.rs:628:5: replace lex -> Vec<Token<'_>> with vec![Default::default()]
-src/parse.rs:709:9: replace Parser<'s>::peek -> Token<'s> with Default::default()
-src/parse.rs:765:9: replace Parser<'s>::input -> Result<Vec<Assignment>, Error> with Ok(vec![Default::default()])
-src/parse.rs:785:9: replace Parser<'s>::assignment -> Result<Assignment, Error> with Ok(Default::default())
-src/parse.rs:813:9: replace Parser<'s>::expr -> Result<Expr, Error> with Ok(Default::default())
-src/parse.rs:825:9: replace Parser<'s>::xor -> Result<Expr, Error> with Ok(Default::default())
-src/parse.rs:837:9: replace Parser<'s>::and -> Result<Expr, Error> with Ok(Default::default())
-src/parse.rs:856:9: replace Parser<'s>::unary -> Result<Expr, Error> with Ok(Default::default())
-src/parse.rs:878:9: replace Parser<'s>::atom -> Result<Expr, Error> with Ok(Default::default())
+src/parse.rs:305:5: replace parse -> Result<Design, Error> with Ok(Default::default())
+src/parse.rs:384:5: replace finish -> Result<Design, Error> with Ok(Default::default())
+src/parse.rs:710:9: replace Parser<'s>::peek -> Token<'s> with Default::default()
+src/parse.rs:766:9: replace Parser<'s>::input -> Result<Vec<Assignment>, Error> with Ok(vec![Default::default()])
+src/parse.rs:786:9: replace Parser<'s>::assignment -> Result<Assignment, Error> with Ok(Default::default())
+src/parse.rs:838:9: replace Parser<'s>::and -> Result<Expr, Error> with Ok(Default::default())
+src/parse.rs:857:9: replace Parser<'s>::unary -> Result<Expr, Error> with Ok(Default::default())
 src/place.rs:188:9: replace Cell::inputs -> &[Pin] with Vec::leak(vec![Default::default()])
 src/place.rs:194:9: replace Cell::output -> Option<&Pin> with Some(Box::leak(Box::new(Default::default())))
 src/place.rs:253:5: replace place -> Placement with Default::default()
@@ -1391,12 +1391,11 @@ src/sweep.rs:209:5: replace toggles -> Vec<Edit> with vec![Default::default()]
 src/sweep.rs:245:5: replace edge_layer -> Option<Layer> with Some(Default::default())
 src/sweep.rs:342:5: replace swap_site -> Option<(Layout, [usize; 2])> with Some((Default::default(), [0; 2]))
 src/sweep.rs:342:5: replace swap_site -> Option<(Layout, [usize; 2])> with Some((Default::default(), [1; 2]))
-src/synth.rs:410:5: replace synth -> Result<Netlist, Error> with Ok(Default::default())
-src/synth.rs:506:5: replace fold -> Expr with Default::default()
-src/synth.rs:535:5: replace not -> Expr with Default::default()
-src/synth.rs:602:5: replace plan -> [Choice<'_>; 2] with [Default::default(); 2]
-src/synth.rs:666:5: replace cheaper -> Choice<'e> with Default::default()
-src/synth.rs:693:5: replace emit -> NetId with Default::default()
+src/synth.rs:412:5: replace synth -> Result<Netlist, Error> with Ok(Default::default())
+src/synth.rs:508:5: replace fold -> Expr with Default::default()
+src/synth.rs:537:5: replace not -> Expr with Default::default()
+src/synth.rs:604:5: replace plan -> [Choice<'_>; 2] with [Default::default(); 2]
+src/synth.rs:668:5: replace cheaper -> Choice<'e> with Default::default()
 src/verify.rs:163:5: replace verify -> Verification with Default::default()
 src/verify.rs:175:5: replace verify_with -> Verification with Default::default()
 src/verify.rs:191:5: replace verify_from -> Verification with Default::default()

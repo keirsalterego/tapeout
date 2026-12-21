@@ -36,9 +36,9 @@ The README's line above the quick start was itself corrected by a review. The fr
 
 ## Evidence, with the commit it was measured at
 
-The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.8% of regions; CI fails below 97%), the mutation score (all 1,315 mutants that compile caught, in the run at `30e1a03`), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 221 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
+The "Evidence" section gives every number with the command that reproduces it: the test count and run time, coverage (98.9% of lines and 98.7% of regions; CI fails below 97%), the mutation score (all 1,327 mutants that compile caught, in the run at `48fd302`), the corruption sweep's tally, LVS's own sweep, `verify`'s time, the exhaustive runs, the 221 die sizes the property designs route into, the fuzz soak, and that the showcase output is byte-identical on Linux, macOS and Windows.
 
-The numbers carry the commit they were measured at, `30e1a03` for all of them, the mutation score included, one 28-minute run, because the code kept moving between measurements. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
+The numbers carry the commit they were measured at, `d281a31` for all of them and `48fd302`, with the same code, for the mutation score, because the code kept moving between measurements. A number with its commit stays true when the code moves on; a number without one quietly becomes false. And every number comes with its command, so a judge with Rust can rerun it instead of trusting it.
 
 ## Platform notes
 

@@ -23,10 +23,10 @@ verify  10000 random designs from seed 0x5EED
   layout edits caught or harmless    36011/36011 on 20 layouts
   skipped as bad input               1118
     (685 constant, 370 just a wire, 63 too large)
-verify: PASS  10000 designs · 36011 edits · seed 0x5EED · TIME_FULL s
+verify: PASS  10000 designs · 36011 edits · seed 0x5EED · 2.5 s
 ```
 
-That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 1.6 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
+That time is from `cargo build --release`, on the laptop the README's Evidence was measured on. The static musl binary on the release page takes about 4.2 s there. Everything else on the page is the same from either build, because nothing in the run depends on the clock except the number that reports it.
 
 The skipped count's reasons sit on a line of their own, so at the largest count a run takes, 100,000, every line still fits 80 columns (`the_report_fits_80_columns_at_the_largest_count`).
 
@@ -43,7 +43,7 @@ verify  12 random designs from seed 0x1
   layout edits caught or harmless    19623/19623 on 12 layouts
   skipped as bad input               2
     (2 constant, 0 just a wire, 0 too large)
-verify: PASS  12 designs · 19623 edits · seed 0x1 · TIME_12 s
+verify: PASS  12 designs · 19623 edits · seed 0x1 · 0.5 s
 ```
 
 ## The six checks
@@ -166,7 +166,7 @@ The cap is 100,000 so that a typo like `verify 3000000000` is refused instead of
 
 ## Why 10,000
 
-I measured release builds on my laptop: the 20-layout sweep costs about 0.2 s whatever the count, and each design adds about 0.08 ms. So 10,000 designs take 1.0 s from a source build, and 1.6 s with the static release binary; the older laptop I started on takes about twice as long. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a couple of seconds. Larger runs are one argument away: `tapeout verify 100000` takes about 7.6 s from a source build on my laptop, and up to 20 s on a slower one. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks` checks the drawing and blanking, and `verify_draws_no_progress_into_a_pipe` checks, through the real binary, that a pipe gets none).
+I measured release builds on my laptop: the 20-layout sweep costs about 0.9 s whatever the count, and each design adds about 0.16 ms (both doubled when the gate limit went from 8 to 15). So 10,000 designs take 2.5 s from a source build, and 4.2 s with the static release binary; the older laptop I started on takes about twice as long. A judge should see the verdict while still watching, on a slower laptop too, and 10,000 is the largest round number that stays within a few seconds. Larger runs are one argument away: `tapeout verify 100000` takes about 17 s from a source build on my laptop, and up to 40 s on a slower one. A terminal that shows nothing for that long looks hung, so on a terminal the run keeps one line on stderr, `verify  23000 of 100000 designs`, redrawn every 1,000 designs and blanked out before the report prints. In a pipe or a file there's no line at all, so what the tests pin stays exactly what they pin (`verify_progress_draws_then_blanks` checks the drawing and blanking, and `verify_draws_no_progress_into_a_pipe` checks, through the real binary, that a pipe gets none).
 
 ## How it's tested
 
