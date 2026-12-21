@@ -92,7 +92,7 @@ A wire by logic goes the same way: `a & a` gets the error `a & 1` gets. Until th
 
 ## Big dies
 
-The router gives every wire private tracks, which is why it can't fail, and the cost is area. The running example is 23 tiles wide for two gates. A deep design can be up to 141 tiles wide, which with the frame and pin names is wider than an 80-column terminal: the README's Evidence puts the 467 designs the property tests build, the regression file's and then the generated ones, in 221 die sizes, from 11×6 up to 141 tiles wide and 43 tiles tall. The designs the README and this book show all fit 80 × 40 (`showcase_fits_80x40`), but a judge who types a deep formula will get a picture wider than some terminals.
+The router gives every wire private tracks, which is why it can't fail, and the cost is area. The running example is 23 tiles wide for two gates. A deep design can be up to 141 tiles wide, which with the frame and pin names is wider than an 80-column terminal: the README's Evidence puts the 467 designs the property tests build, the regression file's and then the generated ones, in 221 die sizes, from 11×6 up to 141 tiles wide and 43 tiles tall. The designs the README and this book show all fit 80 × 40 (`showcase_fits_80x40`), but a judge who types a deep formula will get a picture wider than some terminals, and 15 one-gate outputs stack 65 tiles tall, taller than most.
 
 ## The limits, and why they are where they are
 
