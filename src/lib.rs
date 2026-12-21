@@ -101,7 +101,8 @@ pub struct Report {
 /// `verify` catches each. They're compile-time switches rather than flags
 /// because a flag would ship a way to turn a checker off in every binary; no
 /// release is built with one. A blind binary names its switch in `--version`
-/// and in its bug reports, so a copy of it can't pass for a real one. Two at
+/// and in its bug reports, so a copy of it can be told from a real one (its
+/// `LVS pass` line still claims both halves, as a broken checker would). Two at
 /// once don't compile, since a build named after one switch with two
 /// checkers off would lie about itself. The `compile_error!` below says so,
 /// and the cases are written so that exactly one is defined whatever the

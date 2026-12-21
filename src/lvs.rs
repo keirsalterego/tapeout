@@ -158,7 +158,6 @@ use crate::synth::{Gate, GateKind, NetId, Netlist, project_row, simulate};
 /// names the half that failed by the word before the first `:`; the
 /// word-for-word `--break` tests pin both.)
 pub(crate) const FUNCTIONAL: &str = "functional: ";
-// ANCHOR_END: blind
 
 // ANCHOR: lvs
 /// Rebuilds the netlist from the layout's metal and checks it against the
@@ -449,9 +448,9 @@ pub(crate) fn in_order(ext: &Netlist) -> Result<Netlist, String> {
 /// I test "the whole difference" literally: find the first gate that
 /// differs, swap its inputs back, and compare the netlists entire. Any second
 /// difference, anywhere, makes them unequal. This is only called once the
-/// functional check has passed, or, in a `blind-rows` build, was skipped. A
-/// swap on these three kinds always leaves the function as it was, so the
-/// suffix is true either way.
+/// functional check has passed, or, in a `blind-rows` build, had its verdict
+/// dropped. A swap on these three kinds always leaves the function as it
+/// was, so the suffix is true either way.
 fn symmetric(n: &Netlist, ext: &Netlist) -> &'static str {
     let mut fixed = ext.clone();
     let differs = n.gates.iter().zip(&ext.gates).position(|(a, b)| a != b);

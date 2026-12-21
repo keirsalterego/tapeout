@@ -336,7 +336,7 @@ fn swaps(p: &Placement, inputs: usize) -> Vec<(usize, usize)> {
 /// then `--break` says, truthfully, that nothing caught it. A `blind-rows`
 /// build never names a row, so every swap ranks as one the function shrugs
 /// off, the first in the sweep's order wins, and LVS's message says the
-/// functional check passes because that build never ran it.
+/// functional check passes because that build drops its verdict.
 #[must_use]
 pub fn swap_site(d: &Design, n: &Netlist) -> Option<(Layout, [usize; 2])> {
     let p = place(n);

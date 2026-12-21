@@ -957,8 +957,8 @@ fn formula_repro(formula: Option<&str>) -> Option<String> {
 ///
 /// A blind build, one with a checker switched off on purpose, names its
 /// switch here instead of any hash (`blind-lvs`, `blind-rows`, `blind-drc`),
-/// in `--version` and in every bug block, so it can't pass for a real binary
-/// once copied somewhere.
+/// in `--version` and in every bug block, so it can be told from a real
+/// binary once copied somewhere.
 fn commit() -> &'static str {
     let sha = option_env!("GITHUB_SHA").map_or("dev", |s| s.get(..7).unwrap_or(s));
     BLIND.map_or(sha, |(name, _)| name)

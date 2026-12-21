@@ -70,8 +70,8 @@ use crate::{layout, signoff};
 /// How many designs `tapeout verify` checks with no count given.
 ///
 /// I measured release builds: the 20-layout corruption sweep is a fixed
-/// cost of about 0.2 s whatever the count, and each design adds well under a
-/// tenth of a millisecond. The README's Evidence gives the measured total for
+/// cost of about 0.2 s whatever the count, and each design adds about
+/// 0.08 ms. The README's Evidence gives the measured total for
 /// 10,000, at the commit it names. A judge should see the verdict while still
 /// watching, on a slower laptop too, and 10,000 is the largest round number
 /// that stays within a couple of seconds on the slowest machine I tried.
@@ -725,7 +725,10 @@ mod tests {
     /// numbers, which `run_checks` passes on. Checks 1 and 2 are DRC and LVS
     /// themselves, whose failures their own modules' negative tests and the
     /// sweeps produce; making them fail here would need a seam in
-    /// `run_checks` that only a test would use.
+    /// `run_checks` that only a test would use. The same goes for check 2's
+    /// second attack, the chip signed off against its complement: it fails
+    /// only when LVS's functional half is broken, which is exactly the
+    /// `blind-rows` build `verify_catches_a_blind_lvs_rows_half` runs in CI.
     #[test]
     fn each_check_can_fail() {
         let d = parse("~a & (b ^ c)").unwrap();

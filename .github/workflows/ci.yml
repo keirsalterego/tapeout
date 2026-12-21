@@ -52,6 +52,14 @@ jobs:
           for f in blind-lvs blind-rows blind-drc; do
             cargo clippy --all-targets --features $f --target-dir target/$f -- -D warnings
           done
+      # Two switches at once must stop at the compile_error!, never build a
+      # binary named after one switch with two checkers off.
+      - name: Two blind switches don't build
+        run: |
+          for pair in blind-lvs,blind-rows blind-lvs,blind-drc blind-rows,blind-drc; do
+            if out=$(cargo check --features $pair --target-dir target/pair 2>&1); then exit 1; fi
+            grep -q "build with one at a time" <<< "$out"
+          done
       - name: cargo doc
         run: cargo doc --no-deps
         env:

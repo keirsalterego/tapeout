@@ -129,7 +129,7 @@ error: verify failed; the 'failed:' line above says where
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
-A blind binary names its switch in `--version` and in its last line, where a real build says where to report a bug, and two switches at once don't compile. CI runs each test above in its own build: `cargo test --features blind-rows --target-dir target/blind-rows --test cli blind`, and likewise for the other two. Built blind, 30 other tests fail (36 with `blind-drc`), as they should; `--no-fail-fast` shows them all.
+A blind binary names its switch in `--version` and in its last line, where a real build says where to report a bug, and two switches at once don't compile (CI's lint job tries each pair). CI runs each test above in its own build: `cargo test --features blind-rows --target-dir target/blind-rows --test cli blind`, and likewise for the other two. Built blind, 30 other tests fail (36 with `blind-drc`), as they should; `--no-fail-fast` shows them all.
 
 Here you could test every input: 8 rows for `(a&b)|~c`. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
