@@ -258,7 +258,7 @@ fn stuck_tile_is_on_the_stuck_net() {
     let mut checked = 0;
     for i in 0..300u32 {
         let mut rng = crate::rng::Rng::new(case_seed(DEFAULT_SEED, u64::from(i)));
-        let src = gen_design(&mut rng, 1 + i % 8);
+        let src = gen_design(&mut rng, 1 + i % 15);
         let p = match plant(&src, Kind::Stuck) {
             Ok(p) => p,
             // No site, or nothing to build: fine. A bug is not.

@@ -19,7 +19,7 @@
 //! size, and where each routing gap starts. Placement on a commercial chip is
 //! an optimisation over millions of cells
 //! (<https://en.wikipedia.org/wiki/Placement_(electronic_design_automation)>);
-//! I have at most 8 cells, so I can use rules simple enough to check by hand,
+//! I have at most 15 cells, so I can use rules simple enough to check by hand,
 //! chosen so that the router after me cannot fail.
 //!
 //! # Columns by logic depth
@@ -246,7 +246,7 @@ pub struct Placement {
 /// docs walk through all of it on the hero.
 ///
 /// It cannot fail and returns no `Result`: every netlist synthesis can build
-/// has a placement. Each step is a few passes over at most 8 gates and 12
+/// has a placement. Each step is a few passes over at most 15 gates and 19
 /// nets, so I never had a reason to make any of it clever.
 #[must_use]
 pub fn place(n: &Netlist) -> Placement {
@@ -648,8 +648,8 @@ pub(crate) mod fixtures {
     }
 
     /// A random netlist shaped like the ones synthesis produces: 1 to 4
-    /// inputs, 1 to 8 gates of any kinds, and 1 or 2 outputs (synthesis
-    /// itself allows up to 8 outputs; this generator stops at 2). Each output
+    /// inputs, 1 to 15 gates of any kinds, and 1 or 2 outputs (synthesis
+    /// itself allows up to 15 outputs; this generator stops at 2). Each output
     /// is a random tree of gates, so every gate output feeds exactly one gate
     /// (no sharing) and only the inputs fan out. It is written in
     /// [`netlist`]'s notation, so it is numbered the way synthesis numbers
@@ -658,7 +658,7 @@ pub(crate) mod fixtures {
     pub(crate) fn random(rng: &mut Rng) -> Netlist {
         loop {
             let k = 1 + rng.below(4) as usize;
-            let total = 1 + rng.below(8) as usize;
+            let total = 1 + rng.below(crate::synth::MAX_GATES as u64) as usize;
             let two = total > 1 && rng.below(2) == 1;
             let first = if two {
                 1 + rng.below(total as u64 - 1) as usize

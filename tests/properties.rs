@@ -515,7 +515,7 @@ fn prop_always_routes_and_passes() {
     let (smallest, widest) = (sizes.keys().next(), sizes.keys().next_back());
     let tallest = sizes.keys().max_by_key(|&&(w, h)| (h, w));
     let layouts = sizes.values().sum::<usize>();
-    // In the README's words: `78×20`, not `Some((78, 20))`.
+    // In the README's words: `92×28`, not `Some((92, 28))`.
     let size = |s: Option<&(usize, usize)>| s.map_or("none".into(), |(w, h)| format!("{w}×{h}"));
     let (from, wide, tall) = (size(smallest), size(widest), size(tallest));
     let n = sizes.len();
@@ -523,7 +523,7 @@ fn prop_always_routes_and_passes() {
     if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
         assert_eq!(
             (layouts, sizes.len(), smallest, widest, tallest),
-            (434, 113, Some(&(11, 6)), Some(&(78, 20)), Some(&(17, 37))),
+            (466, 220, Some(&(11, 6)), Some(&(92, 28)), Some(&(72, 43))),
             "the README quotes these"
         );
     }
@@ -593,7 +593,7 @@ fn prop_every_planted_fault_caught() {
     // On the default corpus the tally is pinned, as the sweep pins its own:
     // an open or stuck search that stopped finding sites would change it.
     if settings() == (DEFAULT_CASES, DEFAULT_SEED) {
-        assert_eq!((caught, refused), (1677, [37, 3, 19, 0]), "{KINDS:?}");
+        assert_eq!((caught, refused), (1822, [24, 2, 16, 0]), "{KINDS:?}");
     }
 }
 

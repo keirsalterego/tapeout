@@ -487,20 +487,20 @@ fn per_output_constant_named() {
     );
 }
 
-/// The 8-gate budget counts both outputs together. A 3-input XOR of a, b
-/// and d with the majority of a, b and c (4 inputs in all) is exactly 8
-/// gates and fits; a 4-input XOR with the same majority is 9 and is
-/// refused.
+/// The 15-gate budget counts both outputs together. A 3-input XOR of a, b
+/// and d with "at least two of a, b, c and d" is exactly 15 gates and
+/// fits; a 4-input XOR with the same second output is 16 and is refused.
 #[test]
-fn two_outputs_4_inputs_8_gates() {
-    let fits = "x = a^b^d; y = a&b | a&c | b&c";
+fn two_outputs_4_inputs_15_gates() {
+    let fits = "x = a^b^d; y = a&b|c&d|a&c|b&d|a&d|b&c";
     let d = tapeout::parse::parse(fits).unwrap();
-    assert_eq!(tapeout::synth::synth(&d).unwrap().gates.len(), 8);
+    assert_eq!(tapeout::synth::synth(&d).unwrap().gates.len(), 15);
     assert_eq!(tapeout(["--no-color", fits]).code, 0);
-    let r = tapeout(["x = a^b^c^d; y = a&b | a&c | b&c"]);
+    let r = tapeout(["x = a^b^c^d; y = a&b|c&d|a&c|b&d|a&d|b&c"]);
     assert_eq!(r.code, 1);
     assert!(
-        r.stderr.starts_with("error: too large: 9 gates (max 8)\n"),
+        r.stderr
+            .starts_with("error: too large: 16 gates (max 15)\n"),
         "{}",
         r.stderr
     );

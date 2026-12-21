@@ -448,7 +448,7 @@ fn injection_agrees(n: &Netlist, a: &Atpg) -> bool {
 /// own: every net's stem, and every gate input pin whose net goes to two or
 /// more places (gate pins or die outputs), each stuck at 0 and at 1. I
 /// search for each pin's other sinks instead of counting them in one pass,
-/// as ATPG does; at 8 gates the quadratic search costs nothing.
+/// as ATPG does; at 15 gates the quadratic search costs nothing.
 fn expected_faults(n: &Netlist) -> Vec<Fault> {
     let pins = || n.gates.iter().flat_map(|g| &g.inputs);
     let outputs = || n.outputs.iter().map(|(_, net)| net);

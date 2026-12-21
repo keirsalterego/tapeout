@@ -19,7 +19,7 @@ fn operator_count(f: &str) -> u32 {
 fn gen_expr_has_exact_operator_count() {
     for seed in 0..200 {
         let mut rng = Rng::new(seed);
-        for size in 0..=8 {
+        for size in 0..=15 {
             let f = gen_expr(&mut rng, size);
             assert_eq!(operator_count(&f), size, "seed {seed} size {size}: {f}");
         }
@@ -46,7 +46,7 @@ fn gen_expr_is_deterministic() {
 #[test]
 fn gen_expr_reaches_every_feature() {
     let mut rng = Rng::new(DEFAULT_SEED);
-    let all: Vec<String> = (0..2000).map(|i| gen_expr(&mut rng, 1 + i % 8)).collect();
+    let all: Vec<String> = (0..2000).map(|i| gen_expr(&mut rng, 1 + i % 15)).collect();
     let joined = all.join("\n");
     for needle in [
         "~", "!", "&", "|", "^", "0", "1", "a", "b", "c", "d", "y = ", " & ",
@@ -68,16 +68,16 @@ fn gen_expr_reaches_every_feature() {
     );
 }
 
-/// Sizes climb from 1 to 8, small first, and never leave that range.
+/// Sizes climb from 1 to 15, small first, and never leave that range.
 #[test]
 fn case_sizes_run_small_to_large() {
     assert_eq!(case_size(0, 500), 1);
-    assert_eq!(case_size(62, 500), 1);
-    assert_eq!(case_size(63, 500), 2);
-    assert_eq!(case_size(499, 500), 8);
-    assert_eq!(case_size(10_000, 500), 8);
+    assert_eq!(case_size(33, 500), 1);
+    assert_eq!(case_size(34, 500), 2);
+    assert_eq!(case_size(499, 500), 15);
+    assert_eq!(case_size(10_000, 500), 15);
     assert_eq!(case_size(0, 0), 1);
-    assert_eq!(case_size(u64::MAX, u64::MAX), 8);
+    assert_eq!(case_size(u64::MAX, u64::MAX), 15);
 }
 
 /// Seeds parse in both spellings, and garbage or overflow is refused
@@ -119,12 +119,12 @@ fn default_seed_draws_these_designs() {
         [
             "c&b",
             "p = ~(c); q = (d ^ c)",
-            "p = (a|b); q = ~(c & (a&a))",
+            "p = a & (a | a); q = (~(~(a)) ^ !(1 ^ a | c))",
             "y = ~(~(~((b^a))))",
-            "p = b ^ a; q = (a&a | !(c))",
+            "p = (a^d)^a; q = ~(((c&b & 0)^b^c))",
             "a & (b & c) ^ ((c|a)&(c ^ a))",
             "c ^ (b & b)|b ^ 1 & (a ^ c | a)",
-            "p = ~((b^a)); q = d | c|(~(c)|d)",
+            "p = ~((b ^ b & d)); q = (a | c) ^ (b^c)&((d ^ d)&1)",
         ]
     );
 }
@@ -143,7 +143,7 @@ fn neighbouring_bases_share_no_cases() {
 #[test]
 fn gen_design_mixes_in_two_output_designs() {
     let mut rng = Rng::new(DEFAULT_SEED);
-    let designs: Vec<String> = (0..400).map(|i| gen_design(&mut rng, 1 + i % 8)).collect();
+    let designs: Vec<String> = (0..400).map(|i| gen_design(&mut rng, 1 + i % 15)).collect();
     let two: Vec<&String> = designs.iter().filter(|d| d.starts_with("p = ")).collect();
     assert!((60..=140).contains(&two.len()), "{} of 400", two.len());
     for d in two {

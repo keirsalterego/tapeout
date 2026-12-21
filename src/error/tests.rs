@@ -75,8 +75,8 @@ fn synthesis_error_texts_word_for_word() {
     let needs_input = "give it at least one input, e.g. 'a & b'";
     let cases = [
         (
-            Error::TooLarge { gates: 13 },
-            "too large: 13 gates (max 8)",
+            Error::TooLarge { gates: 16 },
+            "too large: 16 gates (max 15)",
             "drop a term (repeats count too); majority 'a&b | a&c | b&c' is 6 gates",
         ),
         (

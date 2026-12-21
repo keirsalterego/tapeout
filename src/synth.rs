@@ -179,7 +179,7 @@
 //!   DAGON (1987) on, cut the graph into trees and map each tree with a
 //!   dynamic program like this one.
 //! - The cost the DP computes for a root is exactly the number of gates I
-//!   emit for it, so the 8-gate limit is checked against the true size.
+//!   emit for it, so the gate limit is checked against the true size.
 //! - Every gate output drives exactly one place, its parent gate or an output
 //!   pin; only inputs fan out. A formula that uses each input once therefore
 //!   becomes a fanout-free circuit, the simplest kind to test.
@@ -221,16 +221,18 @@ use std::collections::BTreeSet;
 
 /// The most gates a design may synthesise to, over all its outputs together.
 ///
-/// Eight cells keep the drawn chip small enough to read in a terminal, and
-/// they bound everything after synthesis: the die size, the number of nets,
-/// the work every check does. They also give each output a bit in the `u8`
-/// that [`simulate`] returns, because every output I accept needs at least
-/// one gate of its own, so a ninth output can only arrive with a ninth gate.
+/// Fifteen cells bound everything after synthesis: the die size, the number
+/// of nets, the work every check does. They keep the factory test's fault
+/// list at 98 or fewer, so its coverage sets fit a `u128` and its verdict
+/// line fits 80 columns (at 104 faults, which 16 gates allow, it wouldn't).
+/// They also give each output a bit in the `u16` that [`simulate`] returns,
+/// because every output I accept needs at least one gate of its own, so a
+/// seventeenth output could only arrive with a seventeenth gate.
 ///
 /// The limit counts the gates synthesis actually emits, after folding and
 /// after the dynamic program has picked the cheapest form, so a formula that
 /// looks big but simplifies is fine.
-pub const MAX_GATES: usize = 8;
+pub const MAX_GATES: usize = 15;
 
 /// The identity of one net (one electrical wire) in a [`Netlist`].
 ///
@@ -351,7 +353,7 @@ impl Netlist {
     /// whose output is just an input wire. So the order of the first two
     /// checks only matters for broken netlists, and there the input name wins.
     ///
-    /// This is a linear scan over at most 4 inputs and 8 outputs, so a lookup
+    /// This is a linear scan over at most 4 inputs and 15 outputs, so a lookup
     /// table would cost more than it saves.
     #[must_use]
     pub fn net_name(&self, net: NetId) -> String {
@@ -732,8 +734,8 @@ fn emit(e: &Expr, neg: bool, inputs: &[String], gates: &mut Vec<Gate>) -> NetId 
 /// broken in ways a synthesised netlist never is. So nothing here can panic
 /// in a release build: a net past `net_count` reads as 0 and a write to one
 /// is dropped, a gate with pins missing reads them as 0, and an output past
-/// the eighth has no bit in a `u8` and is left out. A debug build asserts
-/// there are at most eight outputs instead, which every netlist synthesis or
+/// the sixteenth has no bit in a `u16` and is left out. A debug build asserts
+/// there are at most [`MAX_GATES`] outputs instead, which every netlist synthesis or
 /// LVS builds keeps (each output needs a gate, and the limit is
 /// [`MAX_GATES`]). A broken netlist then gives some fixed answer, and the
 /// comparison that called this reports the mismatch.
@@ -751,7 +753,7 @@ fn emit(e: &Expr, neg: bool, inputs: &[String], gates: &mut Vec<Gate>) -> NetId 
 /// # Ok::<(), tapeout::error::Error>(())
 /// ```
 #[must_use]
-pub fn simulate(n: &Netlist, row: u32) -> u8 {
+pub fn simulate(n: &Netlist, row: u32) -> u16 {
     let mut value = vec![false; n.net_count];
     for (i, (_, net)) in n.inputs.iter().enumerate() {
         // Numbered as in `eval`: an input past bit 31 reads as 0.
@@ -770,12 +772,12 @@ pub fn simulate(n: &Netlist, row: u32) -> u8 {
             *v = out;
         }
     }
-    let mut bits = 0u8;
-    // `take`: a `u8` has eight bits, so `1 << k` can't overflow. It never
+    let mut bits = 0u16;
+    // `take`: a `u16` has sixteen bits, so `1 << k` can't overflow. It never
     // drops an output: each one is driven by a gate of its own (a bare wire
-    // is refused), so there are at most `MAX_GATES` = 8 of them.
+    // is refused), so there are at most `MAX_GATES` = 15 of them.
     debug_assert!(n.outputs.len() <= MAX_GATES, "{} outputs", n.outputs.len());
-    for (k, (_, net)) in n.outputs.iter().enumerate().take(u8::BITS as usize) {
+    for (k, (_, net)) in n.outputs.iter().enumerate().take(u16::BITS as usize) {
         if value.get(net.0).copied().unwrap_or(false) {
             bits |= 1 << k;
         }

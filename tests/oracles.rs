@@ -44,7 +44,7 @@ fn report(src: &str) -> Report {
 
 /// The extracted netlist's output bits for every row, in row order: the
 /// truth table of the chip as drawn, read back from its metal.
-fn table(r: &Report) -> Vec<u8> {
+fn table(r: &Report) -> Vec<u16> {
     (0..1u32 << r.extracted.inputs.len())
         .map(|row| simulate(&r.extracted, row))
         .collect()
@@ -346,7 +346,7 @@ fn run_all(formulas: &[(String, u8)], allowed: fn(&Error) -> bool) -> (usize, us
                 // over a, b, c; `project_row` drops the inputs it doesn't use.
                 for row in 0..8u32 {
                     let got = simulate(&r.extracted, project_row(&r.extracted, &names, row)) & 1;
-                    assert_eq!(got, mask >> row & 1, "'{f}' row {row:03b}");
+                    assert_eq!(got, u16::from(mask >> row & 1), "'{f}' row {row:03b}");
                 }
                 ok += 1;
             }

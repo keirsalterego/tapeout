@@ -103,8 +103,8 @@ fn small_run_passes_with_the_fixed_layout() {
         lines[6],
         format!("  layout edits caught or harmless    {t}/{t} on 12 layouts")
     );
-    assert_eq!(lines[7], "  skipped as bad input               1");
-    assert_eq!(lines[8], "    (1 constant, 0 just a wire, 0 too large)");
+    assert_eq!(lines[7], "  skipped as bad input               2");
+    assert_eq!(lines[8], "    (2 constant, 0 just a wire, 0 too large)");
     assert!(lines[9].starts_with("verify: PASS  12 designs · "));
 }
 
@@ -153,7 +153,7 @@ fn skip_reason_needs_a_fair_and_true_refusal() {
     };
     assert_eq!(skip("a & 0"), Some(0));
     assert_eq!(skip("a & 1"), Some(1));
-    assert_eq!(skip("a&b | c&d | a&c | b&d | a&d | b&c"), Some(2));
+    assert_eq!(skip("a&b|c&d|a&c|b&d|a&d|b&c|a^d"), Some(2));
     let d = parse("a & b").unwrap();
     let false_constant = Error::Constant {
         output: None,

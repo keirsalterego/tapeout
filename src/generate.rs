@@ -30,7 +30,7 @@
 //! One formula in four gets a named output (`y = ...`).
 //!
 //! Generation is recursive, and the recursion depth is at most one more
-//! than the size, which callers keep at 8 or below. So unlike the parser,
+//! than the size, which callers keep at 15 or below. So unlike the parser,
 //! which faces hostile input, this needs no explicit depth guard.
 //!
 //! # Reproducing a case
@@ -86,7 +86,7 @@ const BINARY_OPS: [&str; 3] = ["&", "|", "^"];
 ///
 /// The result is always syntactically valid, but it may still be rejected
 /// later, and that's on purpose: it can fold to a constant (`a & 0`), reduce
-/// to a bare wire (`~~a`), or synthesise to more than 8 gates. Callers count
+/// to a bare wire (`~~a`), or synthesise to more than 15 gates. Callers count
 /// those rejections instead of treating them as failures.
 ///
 /// # Examples
@@ -111,14 +111,14 @@ pub fn gen_expr(rng: &mut Rng, size: u32) -> String {
 
 // ANCHOR: gen_design
 /// Writes a random design: usually one output with `size` operators, but one
-/// time in four two named outputs, `p` and `q`, each with 1 to 4 operators.
+/// time in four two named outputs, `p` and `q`, each with 1 to 7 operators.
 ///
 /// Two-output designs are where the shared parts of the pipeline get tested
 /// hardest: both outputs read the same input pins, the outputs' gates share
 /// columns and routing gaps, and LVS and the factory test must compare every
 /// output bit, not just the first. The names `p` and `q` can never clash
-/// with an input, because the generator's inputs are `a` to `d`. Four
-/// operators per output keeps a pair inside the 8-gate limit most of the
+/// with an input, because the generator's inputs are `a` to `d`. Seven
+/// operators per output keeps a pair inside the 15-gate limit most of the
 /// time; when it doesn't, the design is rejected cleanly and counted.
 ///
 /// # Examples
@@ -132,8 +132,8 @@ pub fn gen_design(rng: &mut Rng, size: u32) -> String {
     if rng.below(4) != 0 {
         return gen_expr(rng, size);
     }
-    let p_size = 1 + u32::try_from(rng.below(4)).unwrap_or(0);
-    let q_size = 1 + u32::try_from(rng.below(4)).unwrap_or(0);
+    let p_size = 1 + u32::try_from(rng.below(7)).unwrap_or(0);
+    let q_size = 1 + u32::try_from(rng.below(7)).unwrap_or(0);
     let p = gen_node(rng, p_size);
     let q = gen_node(rng, q_size);
     format!("p = {p}; q = {q}")
@@ -141,7 +141,7 @@ pub fn gen_design(rng: &mut Rng, size: u32) -> String {
 
 /// Whether `e` is a fair way for tapeout to refuse a formula from
 /// [`gen_design`]: the formula has nothing to build (it folds to a constant
-/// or a bare wire) or too much (more than 8 gates).
+/// or a bare wire) or too much (more than 15 gates).
 ///
 /// Everything the generator writes is valid syntax over the inputs `a` to
 /// `d`, short and shallow, with output names that can't clash with an input.
@@ -232,11 +232,12 @@ fn pick(rng: &mut Rng, len: usize) -> usize {
 }
 
 // ANCHOR: cases
-/// The size of case `index` out of `cases`: from 1 operator up to 8, small
-/// first.
+/// The size of case `index` out of `cases`: from 1 operator up to 15, small
+/// first. Synthesis makes about one gate per operator, so the largest sizes
+/// reach the 15-gate limit, and the few that pass it are refused and counted.
 ///
-/// `1 + index * 8 / cases` puts the first eighth of the cases at size 1, the
-/// next eighth at size 2, and so on up to 8. Small cases come first, so a
+/// `1 + index * 15 / cases` puts the first fifteenth of the cases at size 1,
+/// the next at size 2, and so on up to 15. Small cases come first, so a
 /// basic bug fails on a tiny, readable formula before the large ones run. The
 /// arithmetic is in `u128`, so no index and case count can overflow it.
 #[must_use]
@@ -244,10 +245,10 @@ pub fn case_size(index: u64, cases: u64) -> u32 {
     if cases == 0 {
         return 1;
     }
-    let step = u128::from(index) * 8 / u128::from(cases);
-    // `index < cases` gives a step of at most 7; clamping keeps an
+    let step = u128::from(index) * 15 / u128::from(cases);
+    // `index < cases` gives a step of at most 14; clamping keeps an
     // out-of-range index from producing an absurd size.
-    1 + u32::try_from(step.min(7)).unwrap_or(7)
+    1 + u32::try_from(step.min(14)).unwrap_or(14)
 }
 
 /// The generator seed for case `index` under `base`:

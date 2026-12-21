@@ -67,8 +67,8 @@ fn assert_invariants(n: &Netlist, context: &str) {
     assert!(n.outputs.iter().all(|(_, net)| driven(net)), "{context}");
 }
 
-/// The gate counts the dual-polarity DP must reach, and one formula well
-/// past the 8-gate limit (13 gates, the count the `TooLarge` docs
+/// The gate counts the dual-polarity DP must reach, and one formula just
+/// past the 15-gate limit (16 gates, the count the `TooLarge` docs
 /// quote). Each count is the cheapest NAND/NOR/XOR/INV tree for its
 /// formula, so one gate too many means a polarity choice went wrong
 /// somewhere.
@@ -83,13 +83,14 @@ fn dp_gate_counts() {
         ("a^b^c", 2),
         ("y = a&b | a&c | b&c", 6),
         ("a&~b|c^d", 5),
+        ("a&b|c&d|a&c|b&d|a&d|b&c", 13),
     ];
     for (src, gates) in cases {
         assert_eq!(netlist(src).gates.len(), gates, "{src}");
     }
     assert_eq!(
-        try_synth("a&b|c&d|a&c|b&d|a&d|b&c"),
-        Err(Error::TooLarge { gates: 13 })
+        try_synth("a&b|c&d|a&c|b&d|a&d|b&c|a^d"),
+        Err(Error::TooLarge { gates: 16 })
     );
 }
 
@@ -279,15 +280,58 @@ fn xor_inverts_whichever_operand_is_cheaper() {
     assert_eq!(netlist("~(~a^b)").gates, [gate(Xor2, &[0, 1], 2)]);
 }
 
-/// The limit is exactly [`MAX_GATES`]: `a&b|c&d|a&c|b&d` is 8 gates and
-/// accepted, and its complement is 9 and refused with that count.
+/// The limit is exactly [`MAX_GATES`]: `~(a&b|c&d|a&c|b&d|a&d|b&c|a^d)`
+/// is 15 gates and accepted, and without its outer NOT it is 16 and
+/// refused with that count.
 #[test]
-fn gate_limit_is_eight() {
-    assert_eq!(netlist("a&b|c&d|a&c|b&d").gates.len(), 8);
+fn gate_limit_is_fifteen() {
+    assert_eq!(netlist("~(a&b|c&d|a&c|b&d|a&d|b&c|a^d)").gates.len(), 15);
     assert_eq!(
-        try_synth("~(a&b|c&d|a&c|b&d)"),
-        Err(Error::TooLarge { gates: 9 })
+        try_synth("a&b|c&d|a&c|b&d|a&d|b&c|a^d"),
+        Err(Error::TooLarge { gates: 16 })
     );
+}
+
+/// Fifteen outputs of one gate each, the most outputs the gate limit
+/// allows. Every output has its own bit in the word [`simulate`] and
+/// [`simulate_with_fault`] return, and every bit is read: on every row,
+/// each of the 15 bits matches its formula, and a fault on the last
+/// gate changes the last bit on some row. With an 8-bit word, the
+/// ninth to fifteenth outputs would have been silently dropped.
+///
+/// [`simulate_with_fault`]: crate::atpg::simulate_with_fault
+#[test]
+fn fifteen_outputs_each_keep_their_bit() {
+    let pairs = ["a,b", "a,c", "a,d", "b,c", "b,d", "c,d"];
+    let forms: Vec<String> = ["~({x}&{y})", "~({x}|{y})", "{x}^{y}"]
+        .iter()
+        .flat_map(|op| pairs.map(|p| op.replace("{x}", &p[..1]).replace("{y}", &p[2..])))
+        .take(15)
+        .collect();
+    let src: Vec<String> = forms
+        .iter()
+        .enumerate()
+        .map(|(k, f)| format!("o{k} = {f}"))
+        .collect();
+    let src = src.join("; ");
+    let d = crate::parse::parse(&src).unwrap();
+    let n = netlist(&src);
+    assert_eq!((n.gates.len(), n.outputs.len()), (15, 15), "{src}");
+    let names = d.inputs();
+    for row in 0..16 {
+        let bits = simulate(&n, project_row(&n, &names, row));
+        for (k, (_, e)) in d.outputs.iter().enumerate() {
+            let want = crate::parse::eval(e, &names, row);
+            assert_eq!(bits >> k & 1 == 1, want, "output o{k} row {row:04b}");
+        }
+    }
+    let last = crate::atpg::Fault {
+        site: crate::atpg::FaultSite::Stem(n.gates[14].output),
+        stuck_at: false,
+    };
+    assert!((0..16).any(|row| {
+        crate::atpg::simulate_with_fault(&n, &last, row) >> 14 & 1 != simulate(&n, row) >> 14 & 1
+    }));
 }
 
 /// Synthesis builds exactly the netlists the placement fixtures derive by

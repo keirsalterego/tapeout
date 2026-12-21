@@ -196,8 +196,8 @@ pub enum Error {
     /// after the dynamic program has picked the cheapest mix of NAND, NOR,
     /// XOR and INV, summed over every output. So the number in the message is
     /// the size the chip would have had, not a guess from the formula's
-    /// length: `a&b|c&d|a&c|b&d|a&d|b&c` reads as 11 operators and needs 13
-    /// gates.
+    /// length: `a&b|c&d|a&c|b&d|a&d|b&c|a^d` reads as 13 operators and needs
+    /// 16 gates.
     TooLarge {
         /// How many gates the design needed, always above [`MAX_GATES`].
         gates: usize,

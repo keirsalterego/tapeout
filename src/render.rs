@@ -385,7 +385,7 @@ fn art(c: &Cell, dx: usize, dy: usize) -> char {
 ///
 /// Each tile looks through the cells once, so the time is O(w · h · cells):
 /// the widest die the property tests build is 78 tiles and the tallest 37,
-/// with at most 8 cells, so a drawing takes well under a millisecond.
+/// with at most 15 cells, so a drawing takes well under a millisecond.
 #[must_use]
 pub fn die(n: &Netlist, l: &Layout, marks: &[(usize, usize)], color: bool) -> String {
     let (w, h) = (l.grid.width(), l.grid.height());
@@ -493,7 +493,7 @@ pub const DRC_PASS: &str = "wiring rules: 0 violations";
 /// "no 3 can" can only mean "no 3 tests can". The words follow the counts
 /// ("1 test catches", "1 catchable stuck wire"), and with one test there is
 /// no smaller set to rule out, so the clause is left off. The worst case,
-/// 16 tests and 56 wires, is exactly 80 columns with the `ATPG  pass  `
+/// 16 tests and 98 wires, is exactly 80 columns with the `ATPG  pass  `
 /// prefix.
 ///
 /// # Examples

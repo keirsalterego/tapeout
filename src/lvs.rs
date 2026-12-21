@@ -381,7 +381,7 @@ fn pins(g: &Gate) -> impl Iterator<Item = NetId> {
 /// folding removed; an input the chip lost by mistake stays in when it
 /// matters on that row.
 /// `verify`'s check 0 runs this same walk on the synthesised netlist.
-/// Outputs past the eighth have no bit in [`simulate`]'s `u8`, and
+/// Outputs past the sixteenth have no bit in [`simulate`]'s `u16`, and
 /// synthesis never makes one.
 pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
     debug_assert!(d.outputs.len() <= crate::synth::MAX_GATES);
@@ -391,8 +391,8 @@ pub(crate) fn functional(d: &Design, ext: &Netlist) -> Result<(), String> {
     // `u32` can't number the rows; `parse` stops at 4, so that never happens.
     for row in 0..row_count(names.len()).unwrap_or(0) {
         let drawn = simulate(ext, project_row(ext, &names, row));
-        for (j, (output, e)) in d.outputs.iter().enumerate().take(u8::BITS as usize) {
-            let (layout, formula) = (drawn >> j & 1, u8::from(eval(e, &names, row)));
+        for (j, (output, e)) in d.outputs.iter().enumerate().take(u16::BITS as usize) {
+            let (layout, formula) = (drawn >> j & 1, u16::from(eval(e, &names, row)));
             if layout != formula {
                 // The row names the die's inputs and any input this output
                 // depends on here: one folding removed has no pin and

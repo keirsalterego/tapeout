@@ -50,7 +50,7 @@ fn verdict_lines_word_for_word() {
 
 /// The ATPG verdict in all its grammatical forms, plus the two widths
 /// that matter: the full adder's line is 78 columns, and the
-/// worst case (16 tests, 56 faults) is exactly 80.
+/// worst case (16 tests, 98 faults) is exactly 80.
 #[test]
 fn atpg_verdict_word_for_word() {
     assert_eq!(
@@ -71,7 +71,7 @@ fn atpg_verdict_word_for_word() {
         "ATPG  pass  factory test: 6 tests catch all 34 catchable stuck wires; no 5 can"
     );
     assert_eq!(adder.chars().count(), 78);
-    assert_eq!(verdict("ATPG", &atpg_pass(16, 56)).chars().count(), 80);
+    assert_eq!(verdict("ATPG", &atpg_pass(16, 98)).chars().count(), 80);
 }
 
 /// The `--break` blocks: the status padded to 7 columns plus 2 spaces,

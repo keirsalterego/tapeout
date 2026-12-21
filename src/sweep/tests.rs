@@ -131,7 +131,7 @@ fn relabel_sweep_is_always_caught() {
     // README.
     assert_eq!(
         (designs, all.lvs_only, all.per_rule, all.total),
-        (179, 3322, [571, 459, 1797, 0, 0, 0], 6149),
+        (184, 8845, [1007, 717, 4835, 0, 0, 0], 15404),
         "the README quotes this tally"
     );
 }

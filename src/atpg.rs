@@ -70,9 +70,9 @@
 //! ([`Netlist::net_name`]: `a/0`, `n3/1`, `out/0`), a branch by its cell and
 //! pin (`c1.A/0` is pin A of cell 1 stuck at 0; cell `i` is gate `i`).
 //!
-//! The limits bound the list. At most 4 inputs and 8 gates make at most 12
-//! nets, so 24 stem faults, and at most 16 gate input pins, so 32 branch
-//! faults: 56 faults in all.
+//! The limits bound the list. At most 4 inputs and 15 gates make at most 19
+//! nets, so 38 stem faults, and at most 30 gate input pins, so 60 branch
+//! faults: 98 faults in all.
 //!
 //! # Faults no test can catch
 //!
@@ -128,7 +128,7 @@
 //!
 //! Here the instance is tiny. There are at most 16 rows, so at most 2^16 =
 //! 65,536 sets of rows, and I check every one. Each row's caught faults go
-//! in a `u64`, one bit per fault (56 at most), and a dynamic program fills in
+//! in a `u128`, one bit per fault (98 at most), and a dynamic program fills in
 //! what every set of rows catches, one table entry per set, written as a
 //! bitmask `m` of rows:
 //!
@@ -139,7 +139,7 @@
 //!
 //! Each entry is one OR with an entry already filled in, because clearing
 //! the lowest set bit (`m & (m - 1)`) always gives a smaller number. The
-//! table is at most 65,536 `u64`s, 512 KiB, built once per call. Then I take
+//! table is at most 65,536 `u128`s, 1 MiB, built once per call. Then I take
 //! the mask with the fewest rows whose entry holds every catchable fault,
 //! and among those the smallest mask, so the answer is the same on every run
 //! and every machine. Every candidate was looked at, so the test set is the
@@ -276,15 +276,15 @@ pub fn coverage(a: &Atpg) -> (usize, usize) {
 /// detect set from the bit-parallel simulator, and the smallest test set.
 ///
 /// `n` is meant to be the netlist LVS extracted from the layout, so that the
-/// test is for the chip as drawn. The cost is one simulation of at most 8
-/// gates per fault, at most 57 runs (56 faults and the good circuit), then
+/// test is for the chip as drawn. The cost is one simulation of at most 15
+/// gates per fault, at most 99 runs (98 faults and the good circuit), then
 /// the exhaustive search over at most 2^16 sets of rows.
 ///
 /// # Panics
 ///
-/// If `n` has more than 4 inputs or more than 64 faults. The words hold 16
-/// rows and the coverage sets 64 faults; parsing and synthesis never build
-/// such a netlist (at most 4 inputs and 8 gates, so 56 faults), so this is a
+/// If `n` has more than 4 inputs or more than 128 faults. The words hold 16
+/// rows and the coverage sets 128 faults; parsing and synthesis never build
+/// such a netlist (at most 4 inputs and 15 gates, so 98 faults), so this is a
 /// bug in the caller, and I'd rather stop than answer wrongly.
 ///
 /// # Examples
@@ -306,8 +306,8 @@ pub fn coverage(a: &Atpg) -> (usize, usize) {
 pub fn atpg(n: &Netlist) -> Atpg {
     let faults = fault_list(n);
     assert!(
-        n.inputs.len() <= 4 && faults.len() <= 64,
-        "atpg handles at most 4 inputs and 64 faults, got {} and {}",
+        n.inputs.len() <= 4 && faults.len() <= 128,
+        "atpg handles at most 4 inputs and 128 faults, got {} and {}",
         n.inputs.len(),
         faults.len()
     );
@@ -343,20 +343,20 @@ pub fn atpg(n: &Netlist) -> Atpg {
 ///
 /// `detect` holds each fault's detect set, and `rows` is how many rows the
 /// truth table has, at most 16. The cost is one table entry per set of rows,
-/// one OR each, then one pass to pick the best: 65,536 steps and 512 KiB at
+/// one OR each, then one pass to pick the best: 65,536 steps and 1 MiB at
 /// 4 inputs, 256 steps at 3.
 fn minimum_tests(detect: &[u32], rows: usize) -> Vec<u32> {
     // Turn the detect sets around: bit i of row_cov[r] is set when row r
     // catches fault i. Redundant faults set no bit anywhere, so `need` is
     // exactly the catchable faults.
-    let mut row_cov = vec![0u64; rows];
+    let mut row_cov = vec![0u128; rows];
     for (i, caught_by) in detect.iter().enumerate() {
         for (r, cov) in row_cov.iter_mut().enumerate() {
-            *cov |= u64::from(caught_by >> r & 1) << i;
+            *cov |= u128::from(caught_by >> r & 1) << i;
         }
     }
     let need = row_cov.iter().fold(0, |all, cov| all | cov);
-    let mut cov = vec![0u64; 1 << rows];
+    let mut cov = vec![0u128; 1 << rows];
     for m in 1..cov.len() {
         cov[m] = cov[m & (m - 1)] | row_cov[m.trailing_zeros() as usize];
     }
@@ -410,7 +410,7 @@ fn fault_list(n: &Netlist) -> Vec<Fault> {
 ///
 /// Only the low `2^inputs` bits mean anything. The gates run in netlist
 /// order, which is topological, so each gate's input words are ready when
-/// it runs: one pass, at most 8 gates.
+/// it runs: one pass, at most 15 gates.
 fn simulate_rows(n: &Netlist, fault: Option<&Fault>) -> Vec<u16> {
     let forced = |stuck_at: bool| if stuck_at { u16::MAX } else { 0 };
     // A stem fault overrides its net's word as soon as the net is driven,
@@ -469,7 +469,7 @@ fn simulate_rows(n: &Netlist, fault: Option<&Fault>) -> Vec<u16> {
 /// operators. Only the rule for where a fault goes is shared, because that
 /// rule is the definition; the hand-worked tests pin it down separately.
 ///
-/// Like [`simulate`], it reports at most 8 outputs, the most the limits
+/// Like [`simulate`], it reports at most 15 outputs, the most the limits
 /// allow.
 ///
 /// [`simulate`]: crate::synth::simulate
@@ -490,7 +490,7 @@ fn simulate_rows(n: &Netlist, fault: Option<&Fault>) -> Vec<u16> {
 /// # Ok::<(), tapeout::error::Error>(())
 /// ```
 #[must_use]
-pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u8 {
+pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u16 {
     let stem = |net: NetId, value: bool| match *fault {
         Fault {
             site: FaultSite::Stem(at),
@@ -512,10 +512,10 @@ pub fn simulate_with_fault(n: &Netlist, fault: &Fault, row: u32) -> u8 {
         };
         value[gate.output.0] = stem(gate.output, gate.kind.eval(&[pin(0), pin(1)]));
     }
-    // `take`, as in `simulate`: a `u8` has eight bits, so the shift can't
-    // overflow, and no output is dropped because there are at most eight.
+    // `take`, as in `simulate`: a `u16` has sixteen bits, so the shift can't
+    // overflow, and no output is dropped because there are at most fifteen.
     debug_assert!(n.outputs.len() <= crate::synth::MAX_GATES);
-    let outputs = n.outputs.iter().enumerate().take(u8::BITS as usize);
+    let outputs = n.outputs.iter().enumerate().take(u16::BITS as usize);
     outputs
         .filter(|(_, (_, net))| value[net.0])
         .map(|(k, _)| 1 << k)
