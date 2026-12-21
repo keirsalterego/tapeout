@@ -97,7 +97,9 @@ fn constant_output_note() {
 
 /// The command line's refusal by truth table: `a | ~a` gets the error
 /// `a | 1` gets, `a & ~a` the one `a & 0` gets, and `a & a` and `a | a&b`
-/// the one `a & 1` gets, naming the output when the user did. An output
+/// the one `a & 1` gets, naming the output when the user did. That
+/// includes `out` beside a second output, where only the count of outputs
+/// says to name it (a mutation run found nothing checked that). An output
 /// that needs a gate passes, even with an input that can't change it.
 #[test]
 fn refuse_trivial_by_truth_table() {
@@ -109,6 +111,7 @@ fn refuse_trivial_by_truth_table() {
         ("a & a", "a & 1"),
         ("a | a&b", "a & 1"),
         ("x = b & (a | b); y = a & c", "x = b & 1; y = a & c"),
+        ("out = a | ~a; y = a & b", "out = a | 1; y = a & b"),
     ] {
         assert!(folded(by_folding).is_err(), "{by_folding}");
         assert_eq!(refused(by_logic), folded(by_folding), "{by_logic}");

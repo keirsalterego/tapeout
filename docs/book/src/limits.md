@@ -80,7 +80,7 @@ c ║────●│▒▒▒▒▒  │  ●┼─▒▒▒▒  │         
 
 (The key and the check lines below the die left out.) Two `INV` cells in the first column, both reading `a`. The full adder in the README builds `a^b` twice for the same reason, once for each output. The chip is correct, LVS proves that, but it isn't the smallest chip for the function. Sharing would need synthesis to recognise equal subtrees, and then placement, routing and every test that counts gates would see netlists where one gate's output feeds two different outputs. That's ordinary work for a real synthesis tool, and it's first on my list in the last chapter.
 
-Tautology detection is the command line's, not synthesis's. `a & 0` folds to a constant and synthesis refuses it, because folding removes literal `0`s and `1`s (and double NOTs). `a & ~a` is also always 0, but there's no literal to fold, so synthesis would build two gates for a function that needs none. The command line reads the truth table first and refuses it the way it refuses `a & 0`:
+Tautology detection is the command line's, not synthesis's. `a & 0` folds to a constant and synthesis refuses it, because folding removes literal `0`s and `1`s (and double NOTs). `a & ~a` is also always 0, but there's no literal to fold, so synthesis would build two gates for a function that needs none. The command line reads the truth table first and refuses it the way it refuses `a & 0` (this block is from a build of commit `3442619`, where that went in):
 
 ```text
 $ tapeout --no-color 'a & ~a'

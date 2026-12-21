@@ -51,7 +51,7 @@ A second simulator, `simulate_with_fault`, does the same job the slow way, one r
 
 ## Faults no test can catch
 
-Some faults change nothing an output can show. Here's `a | ~a&b`, which is `a | b` written the long way. Synthesis builds it as written: `c0` and `c1` both invert `a`, since nothing shares gates, `c2` is the NAND for `~a&b`, and `c3` the NAND for the `|` (the drawing and the key line left out):
+Some faults change nothing an output can show. Here's `a | ~a&b`, which is `a | b` written the long way. Synthesis builds it as written: `c0` and `c1` both invert `a`, since nothing shares gates, `c2` is the NAND for `~a&b`, and `c3` the NAND for the `|` (from a build of commit `3442619`, where the command line began refusing `a | ~a`, this chapter's example until then; the drawing and the key line left out):
 
 ```text
 $ tapeout --no-color 'a | ~a&b'
