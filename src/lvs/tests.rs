@@ -50,7 +50,7 @@ fn design_of(n: &Netlist) -> Design {
 
 /// Every fixture (the examples' hand-derived netlists, the half adder
 /// and both full adders) and 300 random netlists: one or two outputs
-/// (synthesis allows up to 8), every gate kind, inputs that fan out. On
+/// (synthesis allows up to 15), every gate kind, inputs that fan out. On
 /// each, the extracted netlist is the one that was laid out, field for
 /// field: canonical renumbering lands every net on its synthesis number.
 #[test]

@@ -15,7 +15,7 @@ These are the limits a user meets. tapeout checks the length before anything els
 | 3 | Names | a lowercase letter, then lowercase letters, digits or `_`; at most 8 characters (`a1` and `b0` are fine); `n` followed only by digits is later reserved for the chip's internal wires |
 | 4 | Outputs | one for now; a two-output design such as a full adder is planned, with every output named. (Built since: outputs are separated by `;`, each one named, and only the gate limit caps how many.) |
 | 5 | Distinct inputs | at most 4 |
-| 6 | Gates after synthesis | at most 8 |
+| 6 | Gates after synthesis | at most 15 |
 
 ### Why 4 inputs
 
@@ -35,7 +35,7 @@ At 15 gates the same count gives at most 19 nets and 30 input pins, so 98 faults
 
 These two protect the program from hostile input rather than from big designs.
 
-Length is checked before anything else, so a 30,000-byte argument is turned away without being parsed. 256 bytes is plenty for 4 inputs and 8 gates, and still fits 15 one-gate outputs with 8-character names written without spaces. The limit counts bytes, not characters: `é` takes two bytes in UTF-8, so 129 of them already come to 258 bytes, over the limit.
+Length is checked before anything else, so a 30,000-byte argument is turned away without being parsed. 256 bytes is plenty for 4 inputs and 15 gates, and still fits 15 one-gate outputs with 8-character names written without spaces. The limit counts bytes, not characters: `é` takes two bytes in UTF-8, so 129 of them already come to 258 bytes, over the limit.
 
 Depth is about the stack. The parser I'm planning is recursive descent, which means each `(`, `~` or `!` is one function call deeper than the last. The parser counts its depth and stops at 32 before it recurses any further, so the recursion never goes deeper than 32 levels, whatever the input. One planned test feeds it 255 `~` in a row, the deepest nesting a 256-byte formula can hold, and that test has to pass on Windows, which gives the main thread a smaller stack (1 MB by default) than Linux and macOS usually do.
 
