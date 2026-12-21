@@ -1,0 +1,82 @@
+# Mutation testing in CI, so the README's mutation score is a public run
+# anyone can open, not a number from my laptop. cargo-mutants changes the
+# code in small ways (flips a comparison, deletes a statement, returns a
+# default) and runs the tests against each change; a change the tests don't
+# notice is a gap. A shard fails if any of its mutants is missed or times out.
+#
+# About 1,400 mutants take over an hour on one runner, so I split them into
+# 16 shards that run side by side, then add up their counts in one summary.
+name: mutants
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push makes an older run's numbers stale, so it cancels it.
+concurrency:
+  group: mutants-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_PIN: "1.98.1"
+  # Fewer random cases per property test keeps each mutant's run short; the
+  # fixed and exhaustive tests run as they always do.
+  TAPEOUT_CASES: "100"
+
+jobs:
+  shard:
+    name: mutants (shard ${{ matrix.shard }} of 16)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install "$RUST_PIN" --profile minimal && rustup default "$RUST_PIN"
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: cargo mutants, this shard
+        run: cargo mutants --shard ${{ matrix.shard }}/16 -j2 --timeout 120
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mutants-shard-${{ matrix.shard }}
+          path: mutants.out
+
+  summary:
+    name: mutants (all 16 shards)
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutants-shard-*
+          path: shards
+      # I count the shards too: a shard that died before writing its
+      # outcomes would otherwise just shrink the totals.
+      - name: Add up the shards
+        run: |
+          n=$(ls shards/*/outcomes.json | wc -l)
+          jq -s '{total: (map(.total_mutants) | add), caught: (map(.caught) | add),
+                  missed: (map(.missed) | add), timeout: (map(.timeout) | add),
+                  unviable: (map(.unviable) | add)}' shards/*/outcomes.json > totals.json
+          read -r total caught missed timeout unviable < <(jq -r '"\(.total) \(.caught) \(.missed) \(.timeout) \(.unviable)"' totals.json)
+          {
+            echo "## Mutation testing at ${GITHUB_SHA::7}"
+            echo
+            echo "| Shards | Mutants | Didn't compile | Compiled | Caught | Missed | Timed out |"
+            echo "|---|---|---|---|---|---|---|"
+            echo "| $n of 16 | $total | $unviable | $((total - unviable)) | $caught | $missed | $timeout |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$n" = 16 ] && [ "$missed" = 0 ] && [ "$timeout" = 0 ]
