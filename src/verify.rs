@@ -44,8 +44,9 @@
 //!    scalar simulator, row by row, gives exactly the detection sets the fast
 //!    bit-parallel simulator computed.
 //! 5. **Layout edits caught or harmless**: on 20 of the layouts, spread
-//!    across the sizes, every corruption-sweep edit is caught by DRC or LVS,
-//!    or proven harmless by the independent oracle. The same 20 also get the
+//!    across the sizes, every corruption-sweep edit is caught by DRC itself
+//!    or proven harmless by the independent oracle; an edit only LVS caught
+//!    still fails, because DRC should have. The same 20 also get the
 //!    relabel sweep: every pair of sink pins swaps nets before routing, and
 //!    each swap must be caught, most of them by LVS. Without it no wrong
 //!    layout would reach LVS here, since a metal edit that passes DRC can't
@@ -308,11 +309,14 @@ fn run_checks(src: &str, v: &mut Verification, sweep_it: bool) -> Option<Result<
         return Some(Err(check));
     }
     if sweep_it {
-        let mut t = sweep(&design, &netlist, &l, v.swept);
-        t.add(&relabel_sweep(&design, &netlist));
-        v.edits.add(&t);
+        // I keep the two tallies apart until the check: an LVS catch means
+        // something different in each (see `sweep_clean`).
+        let metal = sweep(&design, &netlist, &l, v.swept);
+        let swaps = relabel_sweep(&design, &netlist);
+        v.edits.add(&metal);
+        v.edits.add(&swaps);
         v.swept += 1;
-        if let Err(check) = sweep_clean(&t) {
+        if let Err(check) = sweep_clean(&metal, &swaps) {
             return Some(Err(check));
         }
     }
@@ -510,11 +514,25 @@ pub fn report(v: &Verification) -> String {
 }
 
 /// Check 5: no edit got past every check while changing which pins are
-/// connected, or `Err(5)`. Its own function, like the other checks, so a
-/// test can hand it a tally with a miss (the real sweep, being sound, never
-/// produces one) and see the failure come back under its own number.
-fn sweep_clean(t: &SweepTally) -> Result<(), usize> {
-    (t.missed == 0).then_some(()).ok_or(5)
+/// connected, and DRC caught every metal edit that mattered on its own, or
+/// `Err(5)`.
+///
+/// `metal` is the corruption sweep's tally and `swaps` the relabel sweep's.
+/// The second rule is why they arrive apart. A metal edit that passes DRC
+/// can't change what LVS sees (`drc_clean_edits_never_fail_lvs`), so with a
+/// working DRC the metal sweep's LVS-only bucket is empty by construction.
+/// An edit in it means DRC let wrong wiring through and LVS covered for it,
+/// which still counts as a hole in DRC. Without this rule a DRC that saw
+/// nothing passed on any seed where LVS happened to catch every edit. A
+/// label swap is different: catching it is LVS's job, so the relabel
+/// sweep's LVS catches are fine.
+///
+/// It's its own function, like the other checks, so a test can hand it
+/// tallies the real, sound sweeps never produce and see the failure come
+/// back under its own number.
+fn sweep_clean(metal: &SweepTally, swaps: &SweepTally) -> Result<(), usize> {
+    let sound = metal.missed == 0 && swaps.missed == 0 && metal.lvs_only == 0;
+    sound.then_some(()).ok_or(5)
 }
 
 #[cfg(test)]

@@ -118,11 +118,11 @@ A self-check you have only ever seen pass proves little, so you can break a chec
 |---|---|---|---|---|
 | `blind-lvs` | LVS's structural half, the pin-by-pin comparison | case 0, `layout edits caught or harmless` | swapping two pins' wires before routing; on `c&b` the swap leaves the answer right, so only the pins could tell | `verify_catches_a_blind_lvs` |
 | `blind-rows` | LVS's functional half, the truth-table check | case 0, `LVS structural and functional` | the chip signed off against the formula's complement, every output inverted: every pin matches, only the rows differ | `verify_catches_a_blind_lvs_rows_half` |
-| `blind-drc` | DRC, which then reports nothing | case 1, `layout edits caught or harmless` | single edits to the metal: on case 1 one gets past LVS and changes which pins connect | `verify_catches_a_blind_drc` |
+| `blind-drc` | DRC, which then reports nothing | case 0, `layout edits caught or harmless` | single edits to the metal: on `c&b` edits DRC must catch reach LVS instead, and an edit only LVS caught fails the check | `verify_catches_a_blind_drc` |
 
 Until a review tried it, a build with no functional half passed `verify`, since every pin swap also breaks the structural half; the complement attack closed that.
 
-The table is for the default seed. The LVS switches are caught on every seed: `verify 20` fails on all of seeds 0 to 255 with either one. DRC's blind spot only shows when a layout the sweep attacks has an edit that gets past LVS and changes which pins connect, and on some seeds none does: with `blind-drc`, seeds 87 and 89 pass `verify 20`, and seeds 2, 54 and 172 pass even the full 10,000-design run. Each seed was checked with `tapeout verify 20 --seed S` (and `verify --seed S`) in that build. So a `verify` pass is strong evidence about DRC, not proof; the hostile review at H62 found this.
+The table is for the default seed, and each switch is caught on every seed: with any one of them, `verify 20` fails on all of seeds 0 to 255, and with `blind-drc` so does the full 10,000-design run (each seed checked with `tapeout verify 20 --seed S` and `verify --seed S` in that build). DRC's row used to have a gap, which the hostile review at H62 found. A blind DRC was caught only when a swept edit also got past LVS and changed which pins connect, and on some seeds none did: seeds 87 and 89 passed `verify 20`, and 2, 54 and 172 passed the full run. Once DRC passes, a metal edit can't fail LVS (`drc_clean_edits_never_fail_lvs`), so an edit only LVS caught is one DRC missed, and `layout edits caught or harmless` now fails on it (`a_metal_edit_only_lvs_caught_fails_the_sweep`). The default build's edit counts didn't change.
 
 ```sh
 cargo run --features blind-lvs --target-dir target/blind -- verify 20   # exit 2
@@ -138,7 +138,7 @@ error: verify failed; the 'failed:' line above says where
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
-A blind binary names its switch in `--version` and in its last line, where a real build says where to report a bug, and two switches at once don't compile (CI's lint job tries each pair). CI runs each test above in its own build: `cargo test --features blind-rows --target-dir target/blind-rows --test cli blind`, and likewise for the other two. Built blind, 30 other tests fail (36 with `blind-drc`), as they should; `--no-fail-fast` shows them all.
+A blind binary names its switch in `--version` and in its last line, where a real build says where to report a bug, and two switches at once don't compile (CI's lint job tries each pair). CI runs each test above in its own build: `cargo test --features blind-rows --target-dir target/blind-rows --test cli blind`, and likewise for the other two. Built blind, 30 other tests fail (40 with `blind-drc`), as they should; `--no-fail-fast` shows them all.
 
 Here you could test every input: 8 rows for `(a&b)|~c`. A production chip can have 2^100 rows, so the factory needs the fewest that still catch every stuck wire. Try `./tapeout 'eq = ~(a1^b1) & ~(a0^b0)'` (are two 2-bit numbers equal?): 4 of its 16 inputs suffice, and no 3 do. (test: `atpg_minimum_sizes`)
 
@@ -243,11 +243,11 @@ One module per stage, each a function from the last stage's output to its own:
 | render | `src/render.rs` | 249 | report → the drawing and the lines under it |
 | plant | `src/plant.rs` | 232 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 370 | the edit injector, the union-find oracle, the corruption sweep |
-| verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 414 | `tapeout verify`: random designs and the self-checks, inside the binary |
+| verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 416 | `tapeout verify`: random designs and the self-checks, inside the binary |
 | CLI | `src/main.rs`, `src/error.rs` | 746 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 135 | formula → report: the stages above in order, and the checks between them |
 
-4,026 lines of code in `src/` outside tests: each file up to the `#[cfg(test)]` that declares its unit tests, which live beside it in `<module>/tests.rs`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do case "$f" in */tests.rs) ;; *) sed '/^#\[cfg(test)\]/,$d' "$f";; esac; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
+4,028 lines of code in `src/` outside tests: each file up to the `#[cfg(test)]` that declares its unit tests, which live beside it in `<module>/tests.rs`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do case "$f" in */tests.rs) ;; *) sed '/^#\[cfg(test)\]/,$d' "$f";; esac; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
 
 ## Design decisions
 

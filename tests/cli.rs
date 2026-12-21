@@ -581,7 +581,7 @@ fn verify_catches_a_blind_lvs_rows_half() {
 #[cfg(feature = "blind-drc")]
 #[test]
 fn verify_catches_a_blind_drc() {
-    let failed = "case 1 'p = ~(c); q = (d ^ c)': layout edits caught or harmless";
+    let failed = "case 0 'c&b': layout edits caught or harmless";
     blind_build_fails_verify("blind-drc", "DRC reports no violations", failed);
 }
 

@@ -271,9 +271,33 @@ fn each_check_can_fail() {
         total: 1,
         ..SweepTally::default()
     };
-    assert_eq!(sweep_clean(&tally), Ok(()));
+    let none = SweepTally::default();
+    assert_eq!(sweep_clean(&tally, &none), Ok(()));
     (tally.harmless, tally.missed) = (0, 1);
-    assert_eq!(sweep_clean(&tally), Err(5));
+    assert_eq!(sweep_clean(&tally, &none), Err(5));
+    assert_eq!(sweep_clean(&none, &tally), Err(5));
+}
+
+/// A metal edit that only LVS caught fails check 5 even though nothing got
+/// through. With a working DRC that bucket is empty by construction
+/// (`drc_clean_edits_never_fail_lvs`), so an edit in it is a DRC hole that
+/// LVS happened to cover. It's what makes a blinded DRC fail on every seed,
+/// not only on seeds where an edit also slips past LVS. Catching a label
+/// swap is LVS's job, though, so the relabel sweep's LVS catches still pass.
+#[test]
+fn a_metal_edit_only_lvs_caught_fails_the_sweep() {
+    let lvs_caught = SweepTally {
+        lvs_only: 1,
+        total: 1,
+        ..SweepTally::default()
+    };
+    let drc_caught = SweepTally {
+        per_rule: [1, 0, 0, 0, 0, 0],
+        total: 1,
+        ..SweepTally::default()
+    };
+    assert_eq!(sweep_clean(&lvs_caught, &drc_caught), Err(5));
+    assert_eq!(sweep_clean(&drc_caught, &lvs_caught), Ok(()));
 }
 
 /// A failure report names the case, the formula and the check, and ends
