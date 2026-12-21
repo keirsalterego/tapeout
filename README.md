@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/banner.png" alt="tapeout: formula in, chip out, proof attached." width="100%"></p>
+
 # tapeout
 
 *Code Olympics Winter 2026, Precision lane.* A chip can't be patched after it's made, so chip design checks every layout twice: against its wiring rules and against its schematic. tapeout does both, then checks the checkers.
