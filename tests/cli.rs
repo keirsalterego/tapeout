@@ -29,7 +29,7 @@ const HERO: &str = "(a&b)|~c";
 /// The help text. I write it out in full here, instead of importing the
 /// binary's copy, so the test is an independent statement of the help: a typo
 /// in either copy fails it.
-const HELP: &str = "tapeout 0.1.0: a boolean formula in, a verified two-layer chip layout out
+const HELP: &str = "tapeout 0.1.1: a boolean formula in, a verified two-layer chip layout out
 
 usage:
   tapeout '<formula>' [--no-color] [--break KIND]
@@ -257,7 +257,7 @@ fn no_color_with_value_is_usage() {
 fn version_wins() {
     let r = tapeout(["-V", "a&b"]);
     assert_eq!(r.code, 0);
-    assert!(r.stdout.starts_with("tapeout 0.1.0"), "{}", r.stdout);
+    assert!(r.stdout.starts_with("tapeout 0.1.1"), "{}", r.stdout);
     assert_eq!(r.stdout.lines().count(), 1, "no chip after the version");
 }
 
@@ -273,7 +273,7 @@ fn help_and_version() {
 
     let r = tapeout(["-V"]);
     assert_eq!(r.code, 0);
-    assert!(r.stdout.starts_with("tapeout 0.1.0 ("), "{}", r.stdout);
+    assert!(r.stdout.starts_with("tapeout 0.1.1 ("), "{}", r.stdout);
     assert_eq!(r.stdout.lines().count(), 1, "{}", r.stdout);
 }
 

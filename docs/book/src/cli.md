@@ -281,7 +281,7 @@ Making it a function of its inputs, instead of reading the environment inside it
 
 The help text is one string literal, `HELP`, because every character of it is fixed, down to the column where the example descriptions start, and a literal is the only form where what I read in the source is exactly what the user gets. `tests/cli.rs` holds a second, independent copy and compares the two, so a typo in either fails a test.
 
-The version line is `tapeout 0.1.0 (dev, linux-x86_64)` on my laptop. A CI or release build bakes in the first 7 characters of the commit from `GITHUB_SHA`; a local build has no such variable and prints `dev` instead of guessing, so a hand-built binary can never pass itself off as a release.
+The version line is `tapeout 0.1.1 (dev, linux-x86_64)` on my laptop. A CI or release build bakes in the first 7 characters of the commit from `GITHUB_SHA`; a local build has no such variable and prints `dev` instead of guessing, so a hand-built binary can never pass itself off as a release.
 
 ## Fuzzing the argument list
 

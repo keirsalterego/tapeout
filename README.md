@@ -115,6 +115,8 @@ A self-check you have only ever seen pass proves little, so you can break a chec
 
 Until a review tried it, a build with no functional half passed `verify`, since every pin swap also breaks the structural half; the complement attack closed that.
 
+The table is for the default seed. The LVS switches are caught on every seed: `verify 20` fails on all of seeds 0 to 255 with either one. DRC's blind spot only shows when a layout the sweep attacks has an edit that gets past LVS and changes which pins connect, and on some seeds none does: with `blind-drc`, seeds 87 and 89 pass `verify 20`, and seeds 2, 54 and 172 pass even the full 10,000-design run. Each seed was checked with `tapeout verify 20 --seed S` (and `verify --seed S`) in that build. So a `verify` pass is strong evidence about DRC, not proof; the hostile review at H62 found this.
+
 ```sh
 cargo run --features blind-lvs --target-dir target/blind -- verify 20   # exit 2
 ```
@@ -125,7 +127,7 @@ failed: case 0 'c&b': layout edits caught or harmless
 verify: FAIL
 error: verify failed; the 'failed:' line above says where
   this is a bug in tapeout, not in anything you typed
-  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.0 blind-lvs linux-x86_64)
+  repro: tapeout verify 20 --seed 0x5EED   (tapeout 0.1.1 blind-lvs linux-x86_64)
   blind-lvs: this build's LVS skips its structural half on purpose
 ```
 
@@ -202,7 +204,7 @@ Measured at commit `9c5f9d5` on my laptop (Linux, x86-64, 16 threads), each with
 - **Mutation testing:** cargo-mutants made 1,371 small changes to the code at commit `9c5f9d5`, and the tests caught all 1,297 that compile: 100% (3 of them by hanging in a loop, which counts as caught). Earlier runs left survivors: real gaps, each now tested, and mutants that computed the same thing as the code, which I rewrote away rather than tell the tool to skip (the book's properties chapter lists them). About 27 minutes, after `cargo install cargo-mutants`: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`.
 - **The corruption sweep:** 5,615 single edits on 8 layouts (the six example formulas in `src/generate.rs`, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by a second extractor, written separately with union-find, 0 missed (`cargo test sweep_breakdown -- --nocapture`). The larger run CI makes on every push: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of sink pins (cell inputs and die outputs) with different nets swaps labels before routing. 6,149 swaps on 179 designs: 3,322 caught by LVS, 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
-- **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 20,911 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.6 s with the static release binary (v0.1.0), 1.0 s built from source with `cargo build --release`: `tapeout verify`.
+- **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 20,911 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.6 s with the static release binary (v0.1.1), 1.0 s built from source with `cargo build --release`: `tapeout verify`.
 - **Every small formula:** all 2,565 formulas with at most 2 operators over `a, b, c, 0, 1` pass or are clean user errors; all 14,133 with at most 3 operators over `a, b, c` were run, 14,127 pass and exactly the 6 bare wires are refused: `cargo test --release --test oracles -- --include-ignored --nocapture`.
 - **Routing can't fail:** every one of the 434 designs the property tests build (`tests/regressions.txt`, designs with 1 to 8 outputs that once broke something, then the generated cases) routes and passes, in 113 die sizes, from 11×6 up to 78 tiles wide (78×20) and 37 tiles tall (17×37): `cargo test --test properties prop_always -- --nocapture`.
 - **Fuzzing:** 10,000 random and mutated inputs per default run, 0 panics (`fuzz_run_never_panics`, `fuzz_mutated_valid_exprs`). The soak: 10 million inputs (5 million random strings, 5 million generated formulas with 1 to 3 characters changed), 0 panics, 31 s in release: `TAPEOUT_CASES=5000000 cargo test --release --test properties fuzz_soak -- --ignored --nocapture`.

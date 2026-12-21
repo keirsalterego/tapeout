@@ -681,7 +681,7 @@ fn unknown_option(arg: &str) -> Error {
 /// ```text
 /// error: tapeout rejected its own layout: DRC found 2 violations; first: SHORT at x=2 y=0: ...
 ///   this is a bug in tapeout, not in your formula; no layout was accepted
-///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.0 abc1234 linux-x86_64)
+///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.1 abc1234 linux-x86_64)
 ///   report: https://github.com/keirsalterego/tapeout/issues/new
 /// ```
 ///
@@ -876,7 +876,7 @@ const ECHO_MAX: usize = 20;
 /// ```text
 /// internal error: tapeout crashed (a bug in tapeout, not in your formula)
 ///   at src/route.rs:123: index out of bounds
-///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.0 abc1234 linux-x86_64)
+///   repro: tapeout '(a&b)|~c'   (tapeout 0.1.1 abc1234 linux-x86_64)
 ///   report: https://github.com/keirsalterego/tapeout/issues/new
 /// ```
 ///
@@ -964,7 +964,7 @@ fn commit() -> &'static str {
     BLIND.map_or(sha, |(name, _)| name)
 }
 
-/// The one-line build identity: `tapeout 0.1.0 (abc1234, linux-x86_64)`.
+/// The one-line build identity: `tapeout 0.1.1 (abc1234, linux-x86_64)`.
 ///
 /// A judge (or me, reading a bug report) sees three things at a glance:
 /// the crate version, the exact commit (see [`commit`]) and the platform.
@@ -1013,12 +1013,12 @@ mod tests {
         (code, String::from_utf8(buf).unwrap())
     }
 
-    /// The smoke job in `release.yml` matches the prefix `tapeout 0.1.0 (`,
+    /// The smoke job in `release.yml` matches the prefix `tapeout 0.1.1 (`,
     /// so this pins the exact shape it relies on.
     #[test]
     fn version_line_shape() {
         let line = version_line();
-        assert!(line.starts_with("tapeout 0.1.0 ("), "{line}");
+        assert!(line.starts_with("tapeout 0.1.1 ("), "{line}");
         assert!(line.ends_with(')'), "{line}");
     }
 
@@ -1393,7 +1393,7 @@ mod tests {
         ]);
         let lvs = Error::Lvs("structural: cell 0 (ND2) pin A: expected net a, found net b".into());
         let build = format!(
-            "(tapeout 0.1.0 {} {}-{})",
+            "(tapeout 0.1.1 {} {}-{})",
             commit(),
             std::env::consts::OS,
             std::env::consts::ARCH
@@ -1430,7 +1430,7 @@ mod tests {
     #[test]
     fn internal_error_lines_format() {
         let build = format!(
-            "(tapeout 0.1.0 {} {}-{})",
+            "(tapeout 0.1.1 {} {}-{})",
             commit(),
             std::env::consts::OS,
             std::env::consts::ARCH
