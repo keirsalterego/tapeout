@@ -57,7 +57,7 @@ The book has four parts.
 - **Part III, Checking the checkers**, is about testing the checks themselves. If DRC and LVS say pass, how do I know they would have said fail?
 - **Part IV, Shipping**, covers the README, the demo, how I used AI tools, and what I'd do next.
 
-A stage's chapter was written only after its code had merged, and checked line by line against that code before it was committed. Code in the book is included straight from the repository's source files, so the book can't drift from what ships. Terminal output is pasted from running the program, and the chapter says which commit it came from.
+A stage's chapter was written only after its code had merged, and checked line by line against that code before it was committed. Code in the book is included straight from the repository's source files, so the book can't drift from what ships. Terminal output is pasted from running the program, and the chapter says which commit it came from. When a chapter says a review found something, a label like H31 names the round by the hour of the 72-hour build it ran in, counted from kickoff at H0; H50b and H50c were re-checks after the H50 round. The AI-tools chapter says who the reviewers were.
 
 ## How this book was written
 

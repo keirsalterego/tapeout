@@ -36,7 +36,7 @@ The binary and `tapeout verify` need nothing installed.
 
 On Windows, from a terminal (double-clicking a console app only flashes a window): `curl.exe -fsSLo tapeout.exe https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-Windows-x86_64.exe`, then `.\tapeout.exe "(a&b)|~c"`.
 
-`cargo test` needs Rust 1.87 or newer ([rustup.rs](https://rustup.rs)): about 10 s to build, then 1 to 2 s. Its 3 ignored tests are larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`.
+`cargo test` needs Rust 1.87 or newer ([rustup.rs](https://rustup.rs)): about 5 s to build the tests the first time, then 1 to 2 s to run them. Its 3 ignored tests are larger runs of the same checks, which CI runs on every push: `TAPEOUT_CASES=10000 cargo test --release -- --include-ignored`.
 
 Before a chip is manufactured it goes through these same steps: synthesis, placement, routing, design-rule checks (DRC), layout-versus-schematic (LVS) and test generation. tapeout runs all of them on your formula, and its checkers work every connection out again from the drawn metal alone (test: `extracted_netlist_equals_the_netlist_laid_out`).
 
@@ -264,7 +264,7 @@ Production chips go through these steps in tools like [OpenROAD](https://theopen
 cargo run --release -- '(a&b)|~c'
 ```
 
-A cold build takes under 3 seconds; there is nothing to download. Built with Rust 1.98; CI also runs `cargo test` on 1.87, the oldest supported version.
+A cold release build takes under 3 seconds; there is nothing to download. Built with Rust 1.98; CI also runs `cargo test` on 1.87, the oldest supported version.
 
 ## Platform notes
 

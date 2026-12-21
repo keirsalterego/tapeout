@@ -783,6 +783,7 @@ fn sweep_many_layouts() {
     let mut all = SweepTally::default();
     let layouts: Vec<_> = accepted().collect();
     let step = (layouts.len() / 200).max(1);
+    let mut swept = 0;
     for (i, (case, r)) in layouts.iter().step_by(step).take(200).enumerate() {
         let t = sweep(&r.design, &r.netlist, &r.layout, i as u64);
         assert_eq!(
@@ -792,6 +793,7 @@ fn sweep_many_layouts() {
             repro(case, "sweep_many_layouts", &format!("{t:?}"))
         );
         all.add(&t);
+        swept += 1;
     }
     let caught = (all.per_rule.iter())
         .zip(["SHORT", "OPEN", "OBSTRUCTION", "BOUNDS", "DANGLING", "VIA"])
@@ -799,7 +801,7 @@ fn sweep_many_layouts() {
         .collect::<Vec<_>>()
         .join(", ");
     eprintln!(
-        "sweep: {} edits: {caught}, LVS {}, harmless {}, missed {}",
+        "sweep on {swept} layouts, {} edits: {caught}, LVS {}, harmless {}, missed {}",
         all.total, all.lvs_only, all.harmless, all.missed
     );
 }
