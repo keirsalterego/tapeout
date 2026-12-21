@@ -267,14 +267,21 @@ fn cli() -> i32 {
         cfg!(windows),
     );
     // A plain run and a `--break` run fail the same way, so one error path
-    // serves both.
-    let done = match brk {
-        None => tapeout::run(formula).map(|r| emit(&render(&r, color))),
-        Some(kind) => plant(formula, kind).map(|p| {
-            let printed = emit(&render_break(&p, color));
-            break_exit(&p, kind, formula, printed, &mut io::stderr())
-        }),
-    };
+    // serves both. Both start with the truth-table refusal: the library
+    // builds `a | ~a` as two gates (see `tapeout::refuse_trivial` for why),
+    // but here it's the same request as `1` and gets the same answer. That
+    // parses the formula twice, here and again in `run` or `plant`; at 256
+    // bytes at most it costs microseconds, and it leaves `run` exactly the
+    // pipeline the oracles test.
+    let done = tapeout::parse::parse(formula)
+        .and_then(|d| tapeout::refuse_trivial(&d))
+        .and_then(|()| match brk {
+            None => tapeout::run(formula).map(|r| emit(&render(&r, color))),
+            Some(kind) => plant(formula, kind).map(|p| {
+                let printed = emit(&render_break(&p, color));
+                break_exit(&p, kind, formula, printed, &mut io::stderr())
+            }),
+        });
     done.unwrap_or_else(|e| {
         let e = flag_in_formula(e, formula, dashes);
         report(&e, Some(formula), &mut io::stderr())

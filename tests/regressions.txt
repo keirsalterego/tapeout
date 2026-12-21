@@ -4,7 +4,8 @@
 # the date, the seed and what broke.
 #
 # Edge cases checked from the start (18 Dec 2026, not past failures):
-# a tautology: built, not rejected (no tautology detection)
+# a tautology: the library builds it, not rejects it (only the command line
+# refuses it, by its truth table)
 a | ~a
 # an input that folds away, and one that cancels out
 a & 0 | b & c

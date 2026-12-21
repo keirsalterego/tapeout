@@ -208,10 +208,11 @@ pub enum Error {
     /// A constant output is a wire tied to the supply or to ground.
     /// Production chips do that with "tie cells", which my four-cell library
     /// doesn't have, and a chip with nothing on it gives placement, routing
-    /// and the factory test nothing to do. So I refuse it here, with the
-    /// value, rather than draw an empty die. Synthesis only notices constants
-    /// that folding finds (`a & 0`, `1`); a tautology such as `a | ~a` is not
-    /// detected and becomes 2 real gates.
+    /// and the factory test nothing to do. So I refuse it, with the value,
+    /// rather than draw an empty die. Synthesis notices only the constants
+    /// folding finds (`a & 0`, `1`); the command line also refuses the ones
+    /// only the truth table shows (`a | ~a`), through
+    /// [`crate::refuse_trivial`], which builds this same error.
     Constant {
         /// The output's name when the design has two or more outputs or its
         /// one output has a name other than the default `out`, so the
@@ -221,16 +222,18 @@ pub enum Error {
         /// The value the output is stuck at.
         value: bool,
         /// `false` when the formula was a bare `0` or `1`; `true` when it
-        /// only folded to a constant, from an operator on inputs (`a & 0`) or
-        /// on constants alone (`~0`, `1|0`). The hints differ: the first
-        /// needs an input, the second needs to know the operators cancelled.
+        /// only reduces to a constant, from an operator on inputs (`a & 0`,
+        /// `a | ~a`) or on constants alone (`~0`, `1|0`). The hints differ:
+        /// the first needs an input, the second needs to know the operators
+        /// cancelled.
         simplified: bool,
     },
     /// An output is just one of the inputs, passed straight through, so the
     /// chip would have no gate to build for it.
     ///
-    /// That happens for a bare name (`a`) and for anything that folds down to
-    /// one (`~~a`, `a & 1`, `a ^ 0`). A bare name is often a shell accident:
+    /// That happens for a bare name (`a`), for anything that folds down to
+    /// one (`~~a`, `a & 1`, `a ^ 0`), and, at the command line, for anything
+    /// whose truth table is one input's (`a & a`, `a | a&b`). A bare name is often a shell accident:
     /// typed unquoted, `a&b` loses everything after the `a` to the shell,
     /// which reads `&` as its own operator and runs `tapeout a` in the
     /// background. The two cases get different hints, which is what
@@ -242,7 +245,7 @@ pub enum Error {
         /// The input the output reduces to.
         input: String,
         /// `true` when the output's formula held an operator or a constant
-        /// and only folded down to the wire (`~~a`, `a&1`); `false` when it
+        /// and only reduces to the wire (`~~a`, `a&1`, `a&a`); `false` when it
         /// was the bare name. Only the hint depends on it: the shell-quoting
         /// advice fits a bare name, and would only confuse someone who typed
         /// `~~a` on purpose.

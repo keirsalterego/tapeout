@@ -34,8 +34,8 @@ use tapeout::generate::{DEFAULT_SEED, case_seed, fair_rejection, gen_design};
 use tapeout::parse::{Expr, parse};
 use tapeout::render::render;
 use tapeout::rng::Rng;
-use tapeout::synth::{GateKind, Netlist, project_row, simulate};
-use tapeout::{Report, run};
+use tapeout::synth::{GateKind, Netlist, project_row, simulate, synth};
+use tapeout::{Report, refuse_trivial, run};
 
 /// Runs a formula that must be accepted.
 fn report(src: &str) -> Report {
@@ -390,6 +390,39 @@ fn all_exprs_up_to_2_ops() {
         "{} formulas, up to 2 operators: {ok} pass, {rejected} clean user errors",
         all.len()
     );
+}
+
+/// The command line's refusal by truth table, against the enumerator's
+/// truth tables, which never went near the parser: of the 2,565 formulas
+/// with at most 2 operators, `refuse_trivial` refuses exactly the ones
+/// whose table is all 0s, all 1s or one input's, with the right value or
+/// input, and wherever synthesis refuses one too, the two errors are the
+/// same error.
+#[test]
+fn refuse_trivial_is_exactly_the_trivial_tables() {
+    let leaves = ["a", "b", "c", "0", "1"];
+    let all: Vec<(String, u8)> = (0..=2).flat_map(|k| all_exprs(k, &leaves)).collect();
+    let mut refused = 0;
+    for (f, mask) in &all {
+        let d = parse(f).unwrap_or_else(|e| panic!("'{f}': {e}"));
+        let got = refuse_trivial(&d);
+        match &got {
+            Ok(()) => assert!(![0x00, 0xFF, 0xAA, 0xCC, 0xF0].contains(mask), "'{f}'"),
+            Err(Error::Constant { value, .. }) => {
+                assert_eq!(*mask, if *value { 0xFF } else { 0x00 }, "'{f}'");
+            }
+            Err(Error::JustWire { input, .. }) => assert_eq!(*mask, leaf_mask(input), "'{f}'"),
+            Err(e) => panic!("'{f}': {e}"),
+        }
+        if let Err(e @ (Error::Constant { .. } | Error::JustWire { .. })) = synth(&d) {
+            assert_eq!(got, Err(e), "'{f}'");
+        }
+        refused += usize::from(got.is_err());
+    }
+    // Pinned: 1,128 of these fold, and synthesis refuses them too
+    // (`all_exprs_up_to_2_ops`); the other 396 are constants and wires only
+    // the truth table sees, `(a | ~a)` and `(a & a)` among them.
+    assert_eq!(refused, 1524);
 }
 
 /// Tier 2: every expression with at most 3 operators over `a, b, c` (no

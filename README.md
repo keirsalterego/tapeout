@@ -180,8 +180,8 @@ Every row below is a test. A user error exits 1 and says how to fix the input, a
 | `a & false`, `y = true \| a` | refused: the constants are 0 and 1, and the hint names the digit | `notation_hints` |
 | an input or output named `n3` | refused: `n0`, `n1`, ... name the chip's internal wires, and one label must mean one wire | `notation_hints` |
 | `--break` or `--seed` twice; `verify +5` | refused: plant one fault per run; one seed per run; a count is plain digits, and a seed is digits or 0x hex | `break_unknown_kind_usage`, `every_user_error_has_hint` |
-| a constant that doesn't fold, `a \| ~a` | built, with a note that the output is always 1 (only folding refuses a constant; see Known limits) | `rejects_constant`, `constant_output_note` |
-| `a & a`, `a \| a&b` | built, with a note that the output always equals input a | `wire_by_logic_note` |
+| a constant that doesn't fold, `a \| ~a`, `a & ~a` | refused like `a \| 1` and `a & 0`, exit 1: the command line reads the truth table before building | `logic_constants_and_wires_refused_like_folded_ones`, `refuse_trivial_is_exactly_the_trivial_tables` |
+| `a & a`, `a \| a&b` | refused like `a & 1`: the output always equals input a | `refuse_trivial_by_truth_table`, `refuse_trivial_agrees_with_synth_on_folds` |
 | **The environment** | | |
 | a closed pipe, `\| head -1` | exit 0, quietly | `broken_pipe_no_panic` |
 | stdout on a full disk (`> /dev/full`) | exit 1 with the OS's reason, and a hint to check where the output goes | `stdout_full_errors_cleanly` |
@@ -189,12 +189,12 @@ Every row below is a test. A user error exits 1 and says how to fix the input, a
 | `NO_COLOR=1`, a pipe, `TERM=dumb` | no colour codes | `color_enabled_truth_table`, `piped_output_has_no_color` |
 | **The one DRC can't see** | | |
 | `--break swap` | DRC passes, both halves of LVS catch it (output above) | `break_verdict_lines` |
-| a fault with nowhere to go: `~a --break swap`, `~a --break short`, `a^a --break open` | refused, exit 1: no two-input cell to swap, no two inputs to short, no wire long enough to cut; with a hint | `break_no_site_exit_1`, `no_site_is_a_clean_error` |
+| a fault with nowhere to go: `~a --break swap`, `~a --break short`, `~(a&a) --break open` | refused, exit 1: no two-input cell to swap, no two inputs to short, no wire long enough to cut; with a hint | `break_no_site_exit_1`, `no_site_is_a_clean_error` |
 
 ## Known limits
 
 - No gate sharing between or within outputs: `~a&b | ~a&c` builds the inverter of `a` twice, and the full adder builds `a^b` twice (test: `no_gate_sharing`).
-- Only folding refuses a constant or a bare wire: `a & 0` and `a & 1` fold and are refused, but `a & ~a`, `a | ~a` and `a & a` don't fold, so they're built, with a note that the output never changes or always equals input a (tests: `rejects_constant`, `constant_output_note`, `wire_by_logic_note`, `wire_hint_matches_input`).
+- The truth-table refusal is the command line's. Synthesis refuses only what folding finds, so the library's `run` still builds `a | ~a` as two gates and `a & a` as one, with a note that the output never changes or always equals input a: those chips are where ATPG's redundant faults get tested (tests: `rejects_constant`, `constant_output_note`, `wire_by_logic_note`).
 - Single stuck-at faults only, not bridges or delays. The minimal test set is minimal for this fault list (stuck at 0 and stuck at 1 on every net, and on every fan-out branch, each extra place a net is read) on this netlist, not for the formula in general (test: `fanout_branches_listed`).
 - Dies are larger than a search router's, because every wire gets private tracks: a deep random design can be 78 tiles wide and an 8-output one 37 tall, more than a terminal's 80 × 40. The designs on this page fit (test: `showcase_fits_80x40`).
 - Two wire ends of different nets can sit side by side in the picture (`●●`) without being connected: the checkers read connections, not adjacency (test: `half_links_and_wrong_way_bits_never_connect`).
@@ -244,10 +244,10 @@ One module per stage, each a function from the last stage's output to its own:
 | plant | `src/plant.rs` | 232 | `--break`: a planted fault and which check caught it |
 | corrupt, sweep | `src/corrupt.rs`, `src/oracle.rs`, `src/sweep.rs` | 370 | the edit injector, the union-find oracle, the corruption sweep |
 | verify | `src/verify.rs`, `src/generate.rs`, `src/rng.rs` | 416 | `tapeout verify`: random designs and the self-checks, inside the binary |
-| CLI | `src/main.rs`, `src/error.rs` | 746 | arguments, errors, exit codes, output plumbing |
-| pipeline | `src/lib.rs` | 135 | formula → report: the stages above in order, and the checks between them |
+| CLI | `src/main.rs`, `src/error.rs` | 748 | arguments, errors, exit codes, output plumbing |
+| pipeline | `src/lib.rs` | 172 | formula → report: the stages above in order, and the checks between them |
 
-4,028 lines of code in `src/` outside tests: each file up to the `#[cfg(test)]` that declares its unit tests, which live beside it in `<module>/tests.rs`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do case "$f" in */tests.rs) ;; *) sed '/^#\[cfg(test)\]/,$d' "$f";; esac; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
+4,067 lines of code in `src/` outside tests: each file up to the `#[cfg(test)]` that declares its unit tests, which live beside it in `<module>/tests.rs`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do case "$f" in */tests.rs) ;; *) sed '/^#\[cfg(test)\]/,$d' "$f";; esac; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
 
 ## Design decisions
 

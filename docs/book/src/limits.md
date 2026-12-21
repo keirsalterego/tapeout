@@ -80,15 +80,15 @@ c ║────●│▒▒▒▒▒  │  ●┼─▒▒▒▒  │         
 
 (The key and the check lines below the die left out.) Two `INV` cells in the first column, both reading `a`. The full adder in the README builds `a^b` twice for the same reason, once for each output. The chip is correct, LVS proves that, but it isn't the smallest chip for the function. Sharing would need synthesis to recognise equal subtrees, and then placement, routing and every test that counts gates would see netlists where one gate's output feeds two different outputs. That's ordinary work for a real synthesis tool, and it's first on my list in the last chapter.
 
-There's no tautology detection either. `a & 0` folds to a constant and is refused, because folding removes literal `0`s and `1`s (and double NOTs). `a & ~a` is also always 0, but there's no literal to fold, so it's built:
+Tautology detection is the command line's, not synthesis's. `a & 0` folds to a constant and synthesis refuses it, because folding removes literal `0`s and `1`s (and double NOTs). `a & ~a` is also always 0, but there's no literal to fold, so synthesis would build two gates for a function that needs none. The command line reads the truth table first and refuses it the way it refuses `a & 0`:
 
 ```text
 $ tapeout --no-color 'a & ~a'
-note: input a does not affect the output
-note: the output is always 0, so some stuck wires can never change it
+error: constant output (always 0): nothing to fabricate
+hint: it simplifies to always 0; use one whose output can change, e.g. 'a & b'
 ```
 
-(The drawing, the key, and the `tests`, `redundant` and verdict lines left out.) tapeout notices afterwards, from the truth table, and says so, but it builds a chip with two gates for a function that needs none. The same goes for a formula that is a wire by logic: `a & a` is built as an AND gate, and its note reads `the output always equals input a: the gates simplify to a wire`, while `a & 1`, which folds to `a`, is refused.
+A wire by logic goes the same way: `a & a` gets the error `a & 1` gets. Until the review panel after submission (agents reading the repo the way a judge would), both were built, with a note, and seven of its eight reviewers tripped over `1` being refused while `a | ~a` drew a chip. `refuse_trivial` makes the error field for field as synthesis does, so a formula that also folds gets the identical message, and `refuse_trivial_is_exactly_the_trivial_tables` checks it against the enumerator's own truth tables: of the 2,565 formulas with at most 2 operators it refuses 1,524, the 1,128 that fold and 396 only the truth table sees. The library's `run` still builds them, with the note, because a chip whose output never changes is where ATPG's redundant faults get tested.
 
 ## Big dies
 

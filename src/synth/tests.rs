@@ -141,9 +141,10 @@ fn folds_constants() {
     assert_eq!(names, ["b", "c"]);
 }
 
-/// A formula that folds to a constant is refused, but only folding finds
-/// constants: `a | ~a` is always 1, and still becomes 2 real gates,
-/// because tautology detection is out of scope.
+/// A formula that folds to a constant is refused, but synthesis finds
+/// constants only by folding: `a | ~a` is always 1, and still becomes 2
+/// real gates here. (The command line refuses it before synthesis, by its
+/// truth table; that's `refuse_trivial`'s test.)
 #[test]
 fn rejects_constant() {
     assert_eq!(

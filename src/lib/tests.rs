@@ -72,8 +72,8 @@ fn hero_has_no_notes() {
     assert!(notes(&parse("(a&b)|~c").unwrap()).is_empty());
 }
 
-/// `a | ~a` is always 1 (synthesis has no tautology check, so it reaches
-/// the drawing). Both rules fire: `a` can't change the output, and the
+/// `a | ~a` is always 1 (synthesis has no tautology check, so `run`
+/// draws it; only the command line refuses it). Both rules fire: `a` can't change the output, and the
 /// output never changes; the input line comes first.
 #[test]
 fn constant_output_note() {
@@ -93,6 +93,55 @@ fn constant_output_note() {
             "note: the output is always 0, so some stuck wires can never change it",
         ]
     );
+}
+
+/// The command line's refusal by truth table: `a | ~a` gets the error
+/// `a | 1` gets, `a & ~a` the one `a & 0` gets, and `a & a` and `a | a&b`
+/// the one `a & 1` gets, naming the output when the user did. An output
+/// that needs a gate passes, even with an input that can't change it.
+#[test]
+fn refuse_trivial_by_truth_table() {
+    let refused = |src: &str| refuse_trivial(&parse(src).unwrap());
+    let folded = |src: &str| synth::synth(&parse(src).unwrap()).map(|_| ());
+    for (by_logic, by_folding) in [
+        ("a | ~a", "a | 1"),
+        ("a & ~a", "a & 0"),
+        ("a & a", "a & 1"),
+        ("a | a&b", "a & 1"),
+        ("x = b & (a | b); y = a & c", "x = b & 1; y = a & c"),
+    ] {
+        assert!(folded(by_folding).is_err(), "{by_folding}");
+        assert_eq!(refused(by_logic), folded(by_folding), "{by_logic}");
+    }
+    for f in ["(a&b)|~c", "a & 0 | b & c", "~(a & a)", "a | ~a&b"] {
+        assert_eq!(refused(f), Ok(()), "{f}");
+    }
+}
+
+/// Whatever synthesis refuses for folding, `refuse_trivial` refuses with
+/// the identical error, hints and all: the bare `a` still gets the
+/// shell-quoting hint and `(a)` the one asking for a gate. So at the
+/// command line it never shows which of the two got there first.
+#[test]
+fn refuse_trivial_agrees_with_synth_on_folds() {
+    for f in [
+        "1",
+        "~0",
+        "a & 0",
+        "a",
+        "(a)",
+        "y = a",
+        "out = a",
+        "~~a",
+        "a & 1",
+        "x = a & b; y = 1",
+        "x = b; y = a & c",
+    ] {
+        let d = parse(f).unwrap();
+        let folded = synth::synth(&d).map(|_| ());
+        assert!(folded.is_err(), "{f}");
+        assert_eq!(refuse_trivial(&d), folded, "{f}");
+    }
 }
 
 /// The 256-byte limit fits the largest design the other limits allow,

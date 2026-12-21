@@ -831,8 +831,9 @@ fn drawing(stdout: &str) -> String {
 }
 
 /// Formulas with no site for the fault get a clean error, a hint, and
-/// exit 1. `a^a` builds (one XOR with both pins on `a`, always 0), but
-/// none of its wires is long enough to cut.
+/// exit 1. `~(a&a)` builds (one NAND with both pins on `a`, an inverter by
+/// logic but not a wire, so the command line keeps it), and none of its
+/// wires is long enough to cut.
 #[test]
 fn break_no_site_exit_1() {
     for (src, kind, first) in [
@@ -842,7 +843,7 @@ fn break_no_site_exit_1() {
             "error: --break swap: no two-input cell with two different inputs to swap",
         ),
         (
-            "a&a",
+            "~(a&a)",
             "swap",
             "error: --break swap: no two-input cell with two different inputs to swap",
         ),
@@ -852,7 +853,7 @@ fn break_no_site_exit_1() {
             "error: --break short: needs two inputs to short together",
         ),
         (
-            "a^a",
+            "~(a&a)",
             "open",
             "error: --break open: no wire long enough to cut",
         ),
@@ -862,6 +863,31 @@ fn break_no_site_exit_1() {
         assert_eq!(r.stderr.lines().next(), Some(first));
         assert!(r.stderr.contains("\nhint: "), "{}", r.stderr);
     }
+}
+
+/// A formula that is a constant or a wire by logic, not by folding, gets
+/// exactly what its folded twin gets at the command line, `--break` or
+/// not: `a | ~a` what `a | 1` gets, `a & a` what `a & 1` gets. The library
+/// still builds them (`constant_output_note`), because ATPG's redundant
+/// faults need chips like that to be tested on.
+#[test]
+fn logic_constants_and_wires_refused_like_folded_ones() {
+    let first = "error: constant output (always 1): nothing to fabricate";
+    for (by_logic, by_folding) in [
+        (&["a | ~a"][..], &["a | 1"][..]),
+        (
+            &["a & ~a", "--break", "stuck"],
+            &["a & 0", "--break", "stuck"],
+        ),
+        (&["a & a"], &["a & 1"]),
+        (&["x = b & (a | b); y = a & c"], &["x = b & 1; y = a & c"]),
+    ] {
+        let (r, folded) = (tapeout(by_logic), tapeout(by_folding));
+        assert_eq!((r.code, folded.code), (1, 1), "{by_logic:?}");
+        assert_eq!(r.stderr, folded.stderr, "{by_logic:?}");
+        assert!(r.stdout.is_empty(), "{by_logic:?}: {}", r.stdout);
+    }
+    assert_eq!(tapeout(["a | ~a"]).stderr.lines().next(), Some(first));
 }
 
 /// A misspelled kind, a missing one and a second `--break` are
@@ -1006,10 +1032,12 @@ fn unused_input_note() {
 }
 
 /// The same note when the input drops out by logic rather than by a
-/// constant: `b | ~b` is always 1, so `b` can't change the output.
+/// constant: `b | ~b` is always 1, so `b` can't change the output. (`a &
+/// (b|~b)` alone is just `a` by logic, which the command line refuses; the
+/// `c` keeps a gate in it.)
 #[test]
 fn semantic_dont_care_note() {
-    let r = tapeout(["--no-color", "a & (b|~b)"]);
+    let r = tapeout(["--no-color", "a & c & (b|~b)"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(
         r.stdout

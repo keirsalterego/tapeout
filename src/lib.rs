@@ -192,7 +192,9 @@ pub fn run(src: &str) -> Result<Report, Error> {
 /// An output whose every row equals one input's (`a & a`, `a | a&b`) gets a
 /// note too: its gates simplify to a wire. Synthesis refuses a formula that
 /// *folds* to a wire (`~~a`, `a&1`), but it doesn't simplify by logic, so
-/// these get built as written, and the note says what the chip amounts to.
+/// [`run`] builds these as written, and the note says what the chip amounts
+/// to. The command line never gets that far with one: it calls
+/// [`refuse_trivial`] first, which refuses both kinds.
 ///
 /// The order is fixed, so the output is the same on every run: the inputs in
 /// sorted order, then one line per constant output or wire, in formula
@@ -249,24 +251,20 @@ pub fn notes(d: &Design) -> Vec<String> {
         // than the default `out`, as the errors do: `y = a & a` and `y = a`
         // both say `output y`.
         let named = named || name != DEFAULT_OUTPUT;
-        let first = eval(e, &vars, 0);
-        if (0..rows).all(|r| eval(e, &vars, r) == first) {
-            let v = u8::from(first);
-            out.push(if named {
-                format!(
-                    "note: output {name} is always {v}, so some stuck wires can never change it"
-                )
-            } else {
-                format!("note: the output is always {v}, so some stuck wires can never change it")
-            });
-            continue;
-        }
-        // The input this output copies, if any: bit `i` of the row is input
-        // `i`'s value. Two different inputs differ on some row, so at most
-        // one can match.
-        let copies = (0..vars.len()).find(|&i| (0..rows).all(|r| eval(e, &vars, r) == bit(r, i)));
-        if let Some(input) = copies.and_then(|i| vars.get(i)) {
-            out.push(if named {
+        match reduced(e, &vars, rows) {
+            Some(Expr::Const(first)) => {
+                let v = u8::from(first);
+                out.push(if named {
+                    format!(
+                        "note: output {name} is always {v}, so some stuck wires can never change it"
+                    )
+                } else {
+                    format!(
+                        "note: the output is always {v}, so some stuck wires can never change it"
+                    )
+                });
+            }
+            Some(Expr::Var(input)) => out.push(if named {
                 format!(
                     "note: output {name} always equals input {input}: its gates simplify to a wire"
                 )
@@ -274,12 +272,105 @@ pub fn notes(d: &Design) -> Vec<String> {
                 format!(
                     "note: the output always equals input {input}: the gates simplify to a wire"
                 )
-            });
+            }),
+            _ => {}
         }
     }
     out
 }
+
+/// What an output's truth table says it is when it needs no gate at all:
+/// `Expr::Const` when every row gives the same value, `Expr::Var` when every
+/// row equals one input's, and `None` for an output that needs a gate.
+///
+/// `vars` and `rows` are the whole design's, so the rows cover inputs this
+/// output never reads. That can't make it look constant or like a wire
+/// when it isn't: an input it doesn't read can't change it.
+fn reduced(e: &Expr, vars: &[String], rows: u32) -> Option<Expr> {
+    let first = eval(e, vars, 0);
+    if (0..rows).all(|r| eval(e, vars, r) == first) {
+        return Some(Expr::Const(first));
+    }
+    // The input this output copies, if any: bit `i` of the row is input
+    // `i`'s value. Two different inputs differ on some row, so at most one
+    // can match.
+    let i = (0..vars.len()).find(|&i| (0..rows).all(|r| eval(e, vars, r) == bit(r, i)))?;
+    vars.get(i).cloned().map(Expr::Var)
+}
 // ANCHOR_END: notes
+
+// ANCHOR: refuse_trivial
+/// Refuses a design with an output that needs no gate by its truth table,
+/// one that never changes (`a | ~a`, `a & ~a`) or always equals one input
+/// (`a & a`, `a | a&b`), with the error synthesis gives the same output
+/// written so that it folds (`a | 1`, `a & 0`, `a & 1`).
+///
+/// Synthesis refuses only what folding finds, so on its own it builds
+/// `a | ~a` as two real gates, and [`run`] draws that chip and checks it
+/// with a note. I keep the library that way on purpose: a chip whose
+/// output never changes is where ATPG's redundant faults get tested, and
+/// the exhaustive oracles drive [`run`] over every formula synthesis
+/// accepts. To someone typing formulas, though, `a | ~a` and `1` are the
+/// same request, and they should get the same answer, so the command line
+/// calls this first.
+///
+/// The error is built field for field as synthesis builds its own: the
+/// output named when the user named it, `simplified` false only for a bare
+/// `0`, `1` or name, `quoted` from the text. So a formula that also folds
+/// gets the identical error from either, hints and all, and it never shows
+/// which of the two refused it.
+///
+/// Cost: one pass over at most 16 rows for each output, with at most 4
+/// more for the wire test; a formula is at most 256 bytes.
+///
+/// # Errors
+///
+/// [`Error::Constant`] or [`Error::JustWire`] for the first such output in
+/// source order.
+///
+/// # Examples
+///
+/// ```
+/// use tapeout::error::Error;
+/// use tapeout::parse::parse;
+/// use tapeout::refuse_trivial;
+///
+/// let always_1 = refuse_trivial(&parse("a | ~a")?);
+/// assert!(matches!(always_1, Err(Error::Constant { value: true, .. })));
+/// assert_eq!(refuse_trivial(&parse("(a&b)|~c")?), Ok(()));
+/// # Ok::<(), Error>(())
+/// ```
+pub fn refuse_trivial(d: &Design) -> Result<(), Error> {
+    let vars = d.inputs();
+    // `parse` allows at most 4 inputs, so `rows` always exists.
+    let Some(rows) = row_count(vars.len()) else {
+        return Ok(());
+    };
+    let named = d.outputs.len() > 1;
+    for (name, e) in &d.outputs {
+        let output = (named || name != DEFAULT_OUTPUT).then(|| name.clone());
+        match reduced(e, &vars, rows) {
+            Some(Expr::Const(value)) => {
+                return Err(Error::Constant {
+                    output,
+                    value,
+                    simplified: !matches!(e, Expr::Const(_)),
+                });
+            }
+            Some(Expr::Var(input)) => {
+                return Err(Error::JustWire {
+                    output,
+                    input,
+                    simplified: !matches!(e, Expr::Var(_)),
+                    quoted: !d.bare_name,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+// ANCHOR_END: refuse_trivial
 
 // ANCHOR: signoff
 /// Checks a finished layout: extracts its connectivity from the metal, runs

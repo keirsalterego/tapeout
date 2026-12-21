@@ -70,7 +70,7 @@ The cost is real. A property-testing library would shrink a failing case down to
 
 ## What I'm not building
 
-Naming the cases I don't handle is part of the lane, so here they are, up front. tapeout has no sequential logic (no flip-flops, no clock), no timing analysis, no transistor-level or analogue layout, no process data, and no GDS output (GDSII is a standard file format for handing a layout to a factory). There's no GUI and no way to bring your own gate library. It doesn't share gates between parts of a formula: `~a&b | ~a&c` builds the inverter for `a` twice. And it doesn't simplify tautologies away: `a | ~a` is built from gates, even though its output is always 1; the report only adds a note saying so, and lists the stuck wires that can never change it.
+Naming the cases I don't handle is part of the lane, so here they are, up front. tapeout has no sequential logic (no flip-flops, no clock), no timing analysis, no transistor-level or analogue layout, no process data, and no GDS output (GDSII is a standard file format for handing a layout to a factory). There's no GUI and no way to bring your own gate library. It doesn't share gates between parts of a formula: `~a&b | ~a&c` builds the inverter for `a` twice. And synthesis doesn't simplify tautologies away: the library builds `a | ~a` from gates, even though its output is always 1, and notes it. The command line reads the truth table first and refuses it, as it refuses `1`.
 
 ## What's next
 

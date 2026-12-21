@@ -499,7 +499,9 @@ pub fn synth(d: &Design) -> Result<Netlist, Error> {
 ///
 /// This doesn't simplify anything else: `a & ~a` stays two gates' worth of
 /// formula, because spotting that needs reasoning about values, not just
-/// about constants (tautology detection is out of scope).
+/// about constants. Synthesis leaves that to its callers: the command line
+/// refuses such a formula from its truth table first
+/// ([`crate::refuse_trivial`]).
 fn fold(e: &Expr) -> Expr {
     match e {
         Expr::Var(_) | Expr::Const(_) => e.clone(),

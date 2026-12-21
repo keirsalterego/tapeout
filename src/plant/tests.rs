@@ -277,7 +277,12 @@ fn stuck_tile_is_on_the_stuck_net() {
 /// or a fake fault.
 #[test]
 fn no_site_is_a_clean_error() {
-    for (src, kind) in [("~a", Kind::Swap), ("a&a", Kind::Swap), ("~a", Kind::Short)] {
+    for (src, kind) in [
+        ("~a", Kind::Swap),
+        ("a&a", Kind::Swap),
+        ("~a", Kind::Short),
+        ("a^a", Kind::Open),
+    ] {
         assert_eq!(
             plant(src, kind),
             Err(Error::BreakNotApplicable { kind }),

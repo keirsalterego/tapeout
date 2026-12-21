@@ -69,7 +69,7 @@ hint: it simplifies to always 0; use one whose output can change, e.g. 'a & b'
 
 Removing `~~` during folding is what makes the `~~a` case work. Without it, `~~a` would reach the gate picker, cost nothing, and come out as a netlist whose output pin is its input pin.
 
-**Folding only knows about constants.** `a | ~a` is always 1, but no folding rule sees that, so it becomes two real gates, an `INV` and a `ND2`. Tautology detection is one of the things I said up front I wouldn't build (`rejects_constant` pins the two gates). The chip is still built and checked, and the report adds a note that the output is always 1.
+**Folding only knows about constants.** `a | ~a` is always 1, but no folding rule sees that, so synthesis makes it two real gates, an `INV` and a `ND2` (`rejects_constant` pins the two gates). I said up front I wouldn't build tautology detection into synthesis, and it isn't there: the library's `run` builds and checks that chip and adds a note that the output is always 1. The command line reads the truth table before synthesis runs and refuses `a | ~a` the way it refuses `1`; the limits chapter has the details.
 
 ## Step 2: two polarities
 

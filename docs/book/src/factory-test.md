@@ -51,21 +51,18 @@ A second simulator, `simulate_with_fault`, does the same job the slow way, one r
 
 ## Faults no test can catch
 
-Some faults change nothing an output can show. Here's `a | ~a`, which synthesis builds as `NAND(INV(a), a)` and whose output is always 1 (commit `9c5f9d5`, the drawing and the key line left out):
+Some faults change nothing an output can show. Here's `a | ~a&b`, which is `a | b` written the long way. Synthesis builds it as written: `c0` and `c1` both invert `a`, since nothing shares gates, `c2` is the NAND for `~a&b`, and `c3` the NAND for the `|` (the drawing and the key line left out):
 
 ```text
-$ tapeout --no-color 'a | ~a'
-note: input a does not affect the output
-note: the output is always 1, so some stuck wires can never change it
-tests (a): 0 1
-redundant: 6 of 10 stuck wires can never change an output: a/0 a/1 n1/0 out/1
-  c0.A/1 c1.B/0
+$ tapeout --no-color 'a | ~a&b'
+tests (a b): 00 10 01
+redundant: 2 of 16 stuck wires can never change an output: n3/1 c1.A/0
 DRC   pass  wiring rules: 0 violations
-LVS   pass  the drawn chip computes your formula (pins + 2/2 rows)
-ATPG  pass  factory test: 2 tests catch all 4 catchable stuck wires; no 1 can
+LVS   pass  the drawn chip computes your formula (pins + 4/4 rows)
+ATPG  pass  factory test: 3 tests catch all 14 catchable stuck wires; no 2 can
 ```
 
-If `a` sticks at 0, the inverter gives 1 and the NAND sees 1 and 0: still 1. No input can tell that chip from a good one. Such a fault is **redundant**, and it's a fact about the circuit, not a gap in the test. tapeout lists redundant faults on their own line rather than hiding them, and the verdict says "catchable" because it counts only the faults some row can catch. Because every row was tried, "no row catches it" is a proof. Tools for large circuits can't try every input, so they sometimes give up on a fault without knowing whether it's hard or impossible; with 16 rows at most, tapeout never has to.
+If `n3`, the output of the second inverter, sticks at 1, the NAND for `~a&b` sees only `b`, and the chip computes `a | b`, which is what `a | ~a&b` was all along: when `a` is 1 the output is 1 whatever that term says. `c1.A/0`, the second inverter's own branch of `a` stuck at 0, makes `n3` 1 the same way. No input can tell either chip from a good one. The extreme case is an output that never changes, `a | ~a`, with 6 of its 10 stuck wires redundant; the command line refuses that one like `1`, but the library still builds it, and the ATPG tests use it. Such a fault is **redundant**, and it's a fact about the circuit, not a gap in the test. tapeout lists redundant faults on their own line rather than hiding them, and the verdict says "catchable" because it counts only the faults some row can catch. Because every row was tried, "no row catches it" is a proof. Tools for large circuits can't try every input, so they sometimes give up on a fault without knowing whether it's hard or impossible; with 16 rows at most, tapeout never has to.
 
 ## The smallest set, exactly
 
