@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/banner.png" alt="tapeout: formula in, chip out, proof attached. One binary, zero dependencies, Linux, macOS and Windows; beside it, the full adder tapeout drew in the terminal, with DRC, LVS and the factory test all passing." width="100%"></p>
 
-<p align="center"><a href="https://youtu.be/viHqRptGBK4"><b>▶ Watch the 2-minute launch video</b></a></p>
+<p align="center"><a href="https://youtu.be/viHqRptGBK4"><b>▶ Watch the 2-minute launch video</b></a><br><sub>recorded at v0.1.1; its numbers (357 tests, 1,297 mutants) are older than the re-measured ones under <a href="#evidence">Evidence</a></sub></p>
 
 # tapeout
 
@@ -23,6 +23,7 @@ Precision asks for three things, and each has its place here. The edge cases I h
 ```sh
 git clone https://github.com/keirsalterego/tapeout && cd tapeout
 curl -fsSLo tapeout https://github.com/keirsalterego/tapeout/releases/latest/download/tapeout-$(uname -s)-$(uname -m) && chmod +x tapeout
+curl -fsSLO https://github.com/keirsalterego/tapeout/releases/latest/download/SHA256SUMS && grep "$( (sha256sum tapeout 2>/dev/null || shasum -a 256 tapeout) | cut -c1-64)" SHA256SUMS   # prints its line if the binary matches the release's checksum
 # no binary for your machine? cargo build --release && cp target/release/tapeout .
 ./tapeout '(a&b)|~c'                  # a chip, its proof, its factory test
 ./tapeout '(a&b)|~c' --break swap     # exit 0 = caught, 2 = missed: a wiring bug only the schematic check catches
@@ -208,7 +209,7 @@ Measured at commit `30e1a03` on my laptop (Linux, x86-64, 16 threads), each with
 
 - **Tests:** 363 in the default run, 1.8 s after the build: 262 unit tests, 50 CLI tests that run the binary, 14 property and fuzz tests, 10 oracle tests (checks against answers worked out independently), 1 snapshot test, 6 tests of this README and the manifest, and 20 doc tests: `cargo test`. Three more CLI tests need a blind build, one per switch, and CI runs each with its feature.
 - **Coverage:** 98.9% of lines, 98.8% of regions: `cargo llvm-cov --summary-only` (after `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview`). CI fails below 97%.
-- **Mutation testing:** cargo-mutants made 1,390 small changes to the code at commit `30e1a03`, and the tests caught all 1,315 that compile: 100% (3 of them by hanging in a loop, which counts as caught). Earlier runs left survivors: real gaps, each now tested, and mutants that computed the same thing as the code, which I rewrote away rather than tell the tool to skip (the book's properties chapter lists them). About 28 minutes, after `cargo install cargo-mutants`: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`.
+- **Mutation testing:** cargo-mutants made 1,390 small changes to the code at commit `30e1a03`, and the tests caught all 1,315 that compile: 100% (3 of them by hanging in a loop, which counts as caught). Earlier runs left survivors: real gaps, each now tested, and mutants that computed the same thing as the code, which I rewrote away rather than tell the tool to skip (the book's properties chapter lists them). About 28 minutes, after `cargo install cargo-mutants`: `TAPEOUT_CASES=100 cargo mutants -j2 --timeout 120`. Every mutant of that run and what happened to it: [`docs/evidence/mutants-30e1a03.txt`](docs/evidence/mutants-30e1a03.txt).
 - **The corruption sweep:** 5,615 single edits on 8 layouts (the six example formulas in `src/generate.rs`, `~(a&b)` and a half adder): 61 caught as SHORT, 766 OPEN, 770 OBSTRUCTION, 198 BOUNDS, 1,861 DANGLING, 1,653 VIA, 306 proven harmless by a second extractor, written separately with union-find, 0 missed (`cargo test sweep_breakdown -- --nocapture`). The larger run CI makes on every push: 201,175 edits on 200 layouts, 0 missed (`TAPEOUT_CASES=10000 cargo test --release --test properties sweep_many_layouts -- --include-ignored --nocapture`).
 - **LVS's own sweep:** an edit to the metal that gets past DRC can't change what LVS sees, so the sweep above never reaches LVS. This one lies to the router instead: every pair of sink pins (cell inputs and die outputs) with different nets swaps labels before routing. 6,149 swaps on 179 designs: 3,322 caught by LVS, 2,827 by DRC (571 SHORT, 459 OPEN, 1,797 OBSTRUCTION), 0 missed (`cargo test relabel_sweep_is_always_caught -- --nocapture`).
 - **verify:** `tapeout verify` checks 10,000 random designs, then attacks 20 of their layouts with 20,911 edits: every single-tile edit, and every swap of two pins' wires before routing, the attack that reaches LVS. 1.6 s with the static release binary (v0.1.2), 1.0 s built from source with `cargo build --release`: `tapeout verify`.
@@ -295,7 +296,8 @@ I built tapeout with Claude Code (Anthropic's coding agent, running Claude Opus 
 - **In the two hours after kickoff**, Claude Code agents wrote the stages in parallel from that plan, each in its own git branch, and I reviewed and merged them. That's why the history shows the pipeline working about 90 minutes after kickoff. Every commit is timestamped inside the window.
 - **After that**, the code and tests were written in a single session, and independent review agents acted as judges: a hostile tester, a fresh-clone reviewer and a code reviewer. Their findings were fixed, each in its own commit, and every finding about what tapeout does got a test (for example `invisible_chars_escaped_in_error_echo`); a finding about wording was fixed in the text it was about.
 - The [book](https://keir.is-a.dev/tapeout/) (source in `docs/book/`) was drafted by an agent from the code and checked against it; its code samples are included from `src/`, so they can't drift.
-- The [launch video](https://youtu.be/viHqRptGBK4) was made with AI tools too. Its voice is AI-generated with Kokoro (the `af_heart` voice, run locally), and I composed it with HyperFrames from vhs recordings of tapeout itself. Every claim it makes is one this README makes.
+- The [launch video](https://youtu.be/viHqRptGBK4) was made with AI tools too. Its voice is AI-generated with Kokoro (the `af_heart` voice, run locally), and I composed it with HyperFrames from vhs recordings of tapeout itself. Every claim in it was one this README made at v0.1.1, when it was recorded; the numbers have been measured again since (357 tests then, 363 now).
+- **After submitting**, on the morning of 21 December, I had review agents judge it again the way the organisers describe, 5 to 8 minutes each, and Claude Code fixed what they found, each fix in its own commit, all before the deadline.
 
 ## Licence
 
