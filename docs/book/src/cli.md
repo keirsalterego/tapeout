@@ -291,7 +291,7 @@ Every run must end the way the exit-code table says a user can make it end: 0, o
 
 ## How it's tested
 
-At commit `9c5f9d5` there are 15 unit tests in `src/main.rs`, 9 in `src/error.rs`, and 49 tests in `tests/cli.rs` that run the real binary, plus the three that need a blind build (the verify chapter's switches), which CI runs one feature at a time. All of them pass at that commit, on my Linux machine and in CI on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
+At commit `9c5f9d5` there are 15 unit tests of `src/main.rs`, 9 of `src/error.rs`, and 49 tests in `tests/cli.rs` that run the real binary, plus the three that need a blind build (the verify chapter's switches), which CI runs one feature at a time. All of them pass at that commit, on my Linux machine and in CI on Linux, macOS and Windows. The README's "Try to break it" table names a test for every row, and `readme_claims_name_real_tests` fails if any of those names stops being a real test.
 
 ## What's next
 

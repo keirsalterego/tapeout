@@ -247,7 +247,7 @@ One module per stage, each a function from the last stage's output to its own:
 | CLI | `src/main.rs`, `src/error.rs` | 746 | arguments, errors, exit codes, output plumbing |
 | pipeline | `src/lib.rs` | 135 | formula → report: the stages above in order, and the checks between them |
 
-4,026 lines of code in `src/` outside tests: each file up to where its tests start at `#[cfg(test)]`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do sed '/^#\[cfg(test)\]/,$d' "$f"; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
+4,026 lines of code in `src/` outside tests: each file up to the `#[cfg(test)]` that declares its unit tests, which live beside it in `<module>/tests.rs`, without blank or comment lines (`for f in src/*.rs src/parse/*.rs; do case "$f" in */tests.rs) ;; *) sed '/^#\[cfg(test)\]/,$d' "$f";; esac; done | grep -cvE '^\s*(//|$)'`); every stage's module opens with what the stage does in chip terms, and [the book](https://keir.is-a.dev/tapeout/) walks through each with its code.
 
 ## Design decisions
 

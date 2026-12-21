@@ -19,19 +19,22 @@ fn repo_file(name: &str) -> String {
 }
 
 /// Every `.rs` file under `src/` and `tests/`, one level of modules deep,
-/// joined into one string to search.
+/// joined into one string to search. I list `src/`'s subfolders as I find
+/// them rather than by name: every module keeps its unit tests in its own
+/// folder (`src/drc/tests.rs`), and a test cited from a folder I forgot to
+/// list would read as missing.
 fn rust_sources() -> String {
+    let root = env!("CARGO_MANIFEST_DIR");
+    let subfolders = std::fs::read_dir(format!("{root}/src"))
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.path());
+    let dirs: [std::path::PathBuf; 2] =
+        [format!("{root}/src").into(), format!("{root}/tests").into()];
     let mut sources = String::new();
-    for dir in [
-        "src",
-        "src/corrupt",
-        "src/drc",
-        "src/lvs",
-        "src/parse",
-        "src/render",
-        "tests",
-    ] {
-        let Ok(entries) = std::fs::read_dir(format!("{}/{dir}", env!("CARGO_MANIFEST_DIR"))) else {
+    for dir in dirs.into_iter().chain(subfolders) {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
         for e in entries.flatten() {
@@ -287,8 +290,8 @@ fn with_comma(n: usize) -> String {
 
 /// The code tour's line counts are measured, not remembered: each table row
 /// is the sum of the files it names, and the total in the prose is the sum
-/// over `src/*.rs` and `src/parse/*.rs`, the files
-/// the README's own command counts, and the rows add up to that total. A
+/// over `src/*.rs` and `src/parse/*.rs` without the parser's `tests.rs`, the
+/// files the README's own command counts, and the rows add up to that total. A
 /// count that goes stale when the code changes fails here, before a judge
 /// runs the command and gets a different number. And the command misses no
 /// shipped code: see [`other_subfolders_are_test_only`].
@@ -310,8 +313,8 @@ fn readme_line_counts_match_the_code() {
     for dir in ["src", "src/parse"] {
         let root = format!("{}/{dir}", env!("CARGO_MANIFEST_DIR"));
         for e in std::fs::read_dir(root).unwrap().flatten() {
-            if e.path().extension().is_some_and(|x| x == "rs") {
-                let name = e.file_name().into_string().unwrap();
+            let name = e.file_name().into_string().unwrap();
+            if name.ends_with(".rs") && name != "tests.rs" {
                 total += code_lines(&format!("{dir}/{name}"));
             }
         }
@@ -326,10 +329,13 @@ fn readme_line_counts_match_the_code() {
     assert!(readme.contains(&claim), "README lacks \"{claim}\"");
 }
 
-/// Every file in a subfolder of `src/` other than `src/parse` is test code:
-/// its parent declares it right under a `#[cfg(test)]`. The README's
-/// command counts only `src/*.rs` and `src/parse/*.rs`, so a shipped module
-/// in `src/render/` would escape the budget; this makes that a failure.
+/// Every file in a subfolder of `src/` is test code, except the parser's
+/// shipped helpers in `src/parse/`: its parent declares it under a
+/// `#[cfg(test)]`, with at most a `#[path]` in between (the two crate roots,
+/// `lib.rs` and `main.rs`, can't both own `src/tests.rs`). The README's
+/// command counts `src/*.rs` and `src/parse/*.rs` and skips each `tests.rs`,
+/// so a shipped module in `src/render/`, or a `src/parse/tests.rs` that
+/// shipped, would escape the budget; this makes either a failure.
 fn other_subfolders_are_test_only() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut checked = 0;
@@ -339,19 +345,26 @@ fn other_subfolders_are_test_only() {
         .filter(|e| e.path().is_dir())
     {
         let name = dir.file_name().into_string().unwrap();
-        if name == "parse" {
-            continue;
-        }
         let parent = repo_file(&format!("src/{name}.rs"));
         let lines: Vec<&str> = parent.lines().collect();
         for file in std::fs::read_dir(dir.path()).unwrap().flatten() {
             let path = file.path();
             let module = path.file_stem().unwrap().to_string_lossy();
+            // src/parse/ keeps shipped code beside its tests, and the README
+            // counts it; only its tests.rs has to be test-only.
+            if name == "parse" && module != "tests" {
+                continue;
+            }
             let decl = format!("mod {module};");
             let at = lines.iter().position(|l| l.ends_with(&decl));
             let at = at.unwrap_or_else(|| panic!("src/{name}.rs never declares {decl}"));
+            // I walk up over the declaration's attributes, so the cfg can sit
+            // above a #[path] as well as right above the `mod` line.
+            let test_only = (lines[..at].iter().rev())
+                .take_while(|l| l.starts_with("#["))
+                .any(|l| *l == "#[cfg(test)]");
             assert!(
-                at > 0 && lines[at - 1] == "#[cfg(test)]",
+                test_only,
                 "src/{name}/{module}.rs ships, but the README's command doesn't count it"
             );
             checked += 1;
