@@ -2,7 +2,7 @@
 # anyone can open, not a number from my laptop. cargo-mutants changes the
 # code in small ways (flips a comparison, deletes a statement, returns a
 # default) and runs the tests against each change; a change the tests don't
-# notice is a gap. A shard fails if any of its mutants is missed or times out.
+# notice is a gap. A shard fails if any of its mutants is missed.
 #
 # About 1,400 mutants take over an hour on one runner, so I split them into
 # 16 shards that run side by side, then add up their counts in one summary.
@@ -30,6 +30,11 @@ env:
   # Fewer random cases per property test keeps each mutant's run short; the
   # fixed and exhaustive tests run as they always do.
   TAPEOUT_CASES: "100"
+  # A mutant that allocates without end would take the whole runner down
+  # (it did, in shard 3). Capped at 4 GiB, its test aborts and counts as
+  # caught; the real suite passes under the same cap. The cap reaches the
+  # tapeout processes the CLI tests start, as limits pass to children.
+  CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: "prlimit --as=4294967296 --"
 
 jobs:
   shard:
@@ -47,8 +52,11 @@ jobs:
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
         with:
           tool: cargo-mutants@27.1.0
+      # Exit 3 means some mutants only timed out: they made the code loop
+      # forever, so the suite never passes. The summary counts them apart;
+      # a missed mutant (exit 2) or anything else still fails the shard.
       - name: cargo mutants, this shard
-        run: cargo mutants --shard ${{ matrix.shard }}/16 -j2 --timeout 120
+        run: cargo mutants --shard ${{ matrix.shard }}/16 -j2 --timeout 120 || [ $? = 3 ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -82,4 +90,4 @@ jobs:
             echo "|---|---|---|---|---|---|---|"
             echo "| $n of 16 | $total | $unviable | $((total - unviable)) | $caught | $missed | $timeout |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$n" = 16 ] && [ "$missed" = 0 ] && [ "$timeout" = 0 ]
+          [ "$n" = 16 ] && [ "$missed" = 0 ]
