@@ -4,7 +4,7 @@ The parser hands over a tree. Synthesis turns that tree into a **netlist**: a li
 
 A note on order: I wrote synthesis after placement and routing, which ran in parallel on hand-built netlists. This book follows the data through the pipeline, not the calendar, so synthesis comes here.
 
-The code is in `src/synth.rs`, as of commit `5ac1963`.
+The code is in `src/synth.rs`, as of commit `9c5f9d5`.
 
 ## Four cells, three of them inverting
 
@@ -39,7 +39,7 @@ Folding before anything else has three consequences.
 
 **An input can disappear.** `a & 0 | b & c` doesn't depend on `a`, so its netlist has only `b` and `c` as inputs: `ND2(b, c)`, then an `INV`. The chip can then have fewer pins than the formula has names, so every check that compares the two walks the rows of the formula's own inputs and maps each row onto the chip's pins (`project_row`). The parsing chapter's `eval` reads a missing name as 0, but no check leans on that: walking the chip's inputs instead would read an input synthesis wrongly dropped as 0 on every row, and a broken chip would pass.
 
-**An output can turn out to be a constant or a bare input.** A chip for either would have no gate on it, so synthesis refuses both. For a bare input the error tells three cases apart: a formula that really simplified to the wire, the text `a` and nothing else, which usually means the shell ate the operators, and a name with anything around it, such as `(a)`, which can't be the shell's doing. Here are real runs from commit `5ac1963`, each exiting 1:
+**An output can turn out to be a constant or a bare input.** A chip for either would have no gate on it, so synthesis refuses both. For a bare input the error tells three cases apart: a formula that really simplified to the wire, the text `a` and nothing else, which usually means the shell ate the operators, and a name with anything around it, such as `(a)`, which can't be the shell's doing. Here are real runs from commit `9c5f9d5`, each exiting 1:
 
 ```text
 $ tapeout '~~a'
@@ -168,7 +168,7 @@ Outputs don't share either: each one is synthesised on its own, over the same in
 
 ## The size limit
 
-After emission, a design that needs more than 8 gates in total is refused. The limit counts the gates synthesis actually emits, after folding and after the cheapest form has been picked, so a formula that looks big but simplifies is fine. `gate_limit_is_eight` checks the edge: `a&b|c&d|a&c|b&d` is exactly 8 gates and accepted, and its complement is 9 and refused. From commit `5ac1963`, exit code 1:
+After emission, a design that needs more than 8 gates in total is refused. The limit counts the gates synthesis actually emits, after folding and after the cheapest form has been picked, so a formula that looks big but simplifies is fine. `gate_limit_is_eight` checks the edge: `a&b|c&d|a&c|b&d` is exactly 8 gates and accepted, and its complement is 9 and refused. From commit `9c5f9d5`, exit code 1:
 
 ```text
 $ tapeout 'a&b|c&d|a&c|b&d|a&d|b&c'
@@ -194,7 +194,7 @@ LVS runs `simulate` on netlists rebuilt from a drawn layout, which can be broken
 
 Synthesis is the stage where a mistake changes what the chip computes, so its tests compare it against two things it didn't produce.
 
-**The formula itself.** `generated_formulas_keep_their_function` draws 500 random formulas, with the same seeds and sizes the property tests use. For every one synthesis accepts, the netlist must keep its ordering invariants and `simulate` must equal `eval` on every row. For every one it refuses, the formula must really be the constant or the wire the error names, checked by evaluating it on every row. The commit that added it, `0cfd8b2`, reported 438 accepted, 33 constant, 16 wires and 13 too large. The generator's seeds changed later (`0d9b0d6`), and at commit `5ac1963` the same 500 draws give 436 accepted, 34 constant, 19 wires and 11 too large. The test also fails unless more than half are accepted, so it can't pass by refusing everything.
+**The formula itself.** `generated_formulas_keep_their_function` draws 500 random formulas, with the same seeds and sizes the property tests use. For every one synthesis accepts, the netlist must keep its ordering invariants and `simulate` must equal `eval` on every row. For every one it refuses, the formula must really be the constant or the wire the error names, checked by evaluating it on every row. The commit that added it, `0cfd8b2`, reported 438 accepted, 33 constant, 16 wires and 13 too large. The generator's seeds changed later (`0d9b0d6`), and at commit `9c5f9d5` the same 500 draws give 436 accepted, 34 constant, 19 wires and 11 too large. The test also fails unless more than half are accepted, so it can't pass by refusing everything.
 
 **A second reading of the spec.** Placement and routing were written before synthesis existed, so their tests needed netlists from somewhere: nine of them, derived by hand from my synthesis rules, gate by gate (the six example formulas, a half adder and the two full adders). Once synthesis merged, `synth_matches_hand_fixtures` required it to build every one of those nine exactly: every gate, every pin order, every net number. They agree on all nine. If a tie rule ever changes, this is where two readings of the spec will disagree.
 
@@ -202,7 +202,7 @@ Two more tables pin specific answers. `dp_gate_counts` lists the gate counts the
 
 The commit that added synthesis records one more check on the tests themselves: a bug planted in each rule made a test fail, and two rules, the XOR side choice and the exact 8-gate limit, needed one more test each before that was true.
 
-At commit `5ac1963`, the synthesis module has 22 tests, and all of them pass.
+At commit `9c5f9d5`, the synthesis module has 22 tests, and all of them pass.
 
 ## What's next
 

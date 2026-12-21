@@ -8,7 +8,7 @@ tapeout '(a&b)|~c' --break short
 
 There are four kinds of damage, and between them they reach all three checks: DRC catches two, LVS one and the factory test one. That last part is the point. A demonstration where DRC catches everything would show that DRC works; this one shows why each check exists.
 
-The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs` and `src/sweep.rs`, as of commit `5ac1963`. Every output block below is from a build of that commit.
+The code is in `src/plant.rs`, with the fault sites in `src/corrupt.rs` and `src/sweep.rs`, as of commit `9c5f9d5`. Every output block below is from a build of that commit.
 
 ## The four kinds
 
@@ -202,7 +202,7 @@ The examples in this chapter are one formula. `every_kind_is_caught_on_the_examp
 
 ## How it's tested
 
-At commit `5ac1963` there are 10 tests in `src/plant.rs`, 7 `--break` tests in `tests/cli.rs` (`break_verdict_lines`, `break_marks_the_spot`, `break_swap_falls_back_to_one_gate`, `break_no_site_exit_1`, `break_unknown_kind_usage`, `break_kinds_in_help` and `break_stuck_caught_on_examples`), and the property above, and CI passed on that commit on Linux, macOS and Windows.
+At commit `9c5f9d5` there are 12 tests in `src/plant.rs`, 7 `--break` tests in `tests/cli.rs` (`break_verdict_lines`, `break_marks_the_spot`, `break_swap_falls_back_to_one_gate`, `break_no_site_exit_1`, `break_unknown_kind_usage`, `break_kinds_in_help` and `break_stuck_caught_on_examples`), and the property above, and CI passed on that commit on Linux, macOS and Windows.
 
 ## What's next
 
